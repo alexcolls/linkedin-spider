@@ -261,6 +261,20 @@ class TestGoogleSearch:
 
         assert search._scrape_current_page() == ["https://es.linkedin.com/in/ana"]
 
+    def test_interrupt_keeps_the_urls_found(self, monkeypatch):
+        browser = MagicMock()
+        monkeypatch.setattr(search_module, "browser", browser)
+        monkeypatch.setattr(search_module.time, "sleep", MagicMock())
+        monkeypatch.setattr(
+            search, "_scrape_current_page", lambda: ["https://es.linkedin.com/in/ana"]
+        )
+        monkeypatch.setattr(
+            search, "_go_to_next_page", MagicMock(side_effect=KeyboardInterrupt)
+        )
+
+        assert search.search(["x"], 5) == ["https://www.linkedin.com/in/ana"]
+        browser.stop.assert_called_once()
+
 
 def test_logging_bracket_text_doesnt_raise():
     logger.error("Failed: selenium said [/div] boom")
