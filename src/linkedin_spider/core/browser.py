@@ -254,6 +254,7 @@ class BrowserManager:
 
         except Exception as e:
             logger.error(f"LinkedIn login failed: {e}")
+            logger.debug("Login error details", exc_info=True)
             return False
 
     def _visible(self, selector: str) -> Any:
