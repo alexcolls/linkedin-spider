@@ -351,6 +351,7 @@ def run_find_jobs(
     output: str = "jobs",
     rank: bool = True,
     min_fit: int = 4,
+    confirm: bool = True,
 ) -> Optional[Path]:
     """Plan a search with Claude, run it, rank the results and save them as CSV."""
     plan = plan_search(request, ask_user)
@@ -379,7 +380,7 @@ def run_find_jobs(
         Panel("\n".join(lines), title="Search plan", border_style="cyan")
     )
 
-    if not display.confirm("Search with this plan?", default=True):
+    if confirm and not display.confirm("Search with this plan?", default=True):
         return None
 
     jobs = search_jobs(plan)

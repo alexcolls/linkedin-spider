@@ -55,7 +55,6 @@ def interactive_menu():
         elif choice == "9":
             commands.help_command()
         elif choice == "0":
-            display.console.print("\n[cyan]👋 Goodbye![/cyan]\n")
             break
         else:
             display.warning(f"Invalid option: {choice}")
@@ -69,7 +68,7 @@ def callback(
     """
     LinkedIn Spider - Professional profile scraping tool.
 
-    By default, runs in interactive mode with a menu.
+    By default, opens a chat: say what you want and confirm the task it sets up.
     Use subcommands for specific operations.
     """
     # These write nothing but what they're asked to, not even a log
@@ -80,10 +79,11 @@ def callback(
     if ctx.invoked_subcommand is not None:
         return
 
-    # No subcommand provided - run interactive menu
+    # No subcommand: the intro, then the chat (the classic menu is behind /menu)
     try:
-        # Run interactive menu (it will show welcome screen)
-        interactive_menu()
+        from linkedin_spider.cli import chat
+
+        chat.run(menu=interactive_menu)
 
     except KeyboardInterrupt:
         display.console.print("\n\n[yellow]⚠️  Interrupted by user[/yellow]")

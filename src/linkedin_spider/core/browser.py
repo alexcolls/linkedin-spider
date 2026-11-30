@@ -2,6 +2,7 @@
 
 import os
 import random
+import threading
 import time
 from pathlib import Path
 from typing import Any, Optional
@@ -68,6 +69,12 @@ class BrowserManager:
         # A Chrome driver and its WebDriverWait once start() has run, otherwise None
         self.driver: Any = None
         self.wait: Any = None
+        # Set to stop a background task: its next page load or wait acts like Ctrl+C
+        self.cancelled = threading.Event()
+
+    def _check_cancelled(self):
+        if self.cancelled.is_set():
+            raise KeyboardInterrupt
 
     def create_driver(self) -> webdriver.Chrome:
         """
@@ -310,7 +317,8 @@ class BrowserManager:
         # A max below the min is a config mistake: honour the larger minimum
         delay = random.uniform(min_delay, max(min_delay, max_delay))
         logger.debug(f"Waiting {delay:.1f} seconds...")
-        time.sleep(delay)
+        self.cancelled.wait(delay)
+        self._check_cancelled()
 
     def get(self, url: str):
         """
@@ -319,6 +327,7 @@ class BrowserManager:
         Args:
             url: URL to navigate to
         """
+        self._check_cancelled()
         if self.driver is None:
             self.start()
 
