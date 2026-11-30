@@ -1,5 +1,7 @@
 """Tests for configuration loading."""
 
+from pathlib import Path
+
 import pytest
 
 from linkedin_spider.utils.config import Config
@@ -142,5 +144,5 @@ def test_chrome_profile_defaults_and_none(tmp_path, monkeypatch):
     assert config.chrome_profile == ""
 
     monkeypatch.setenv("CHROME_PROFILE", "~/spider-profile")
-    assert config.chrome_profile.endswith("/spider-profile")
+    assert config.chrome_profile == str(Path("~/spider-profile").expanduser())
     assert "~" not in config.chrome_profile

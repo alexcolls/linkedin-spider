@@ -250,7 +250,7 @@ class TestCoverLetters:
 
         assert path.parent.name == "cover-letters"
         assert private(path)
-        text = path.with_suffix(".txt").read_text()
+        text = path.with_suffix(".txt").read_text(encoding="utf-8")
         assert text.startswith("Dear Hiring Team,") and text.endswith("Ana García")
         assert m.find_cover_letter("42") == path
         # Cover letters are never mistaken for CVs
