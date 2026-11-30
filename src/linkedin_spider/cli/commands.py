@@ -185,7 +185,10 @@ def export_results_command():
     display.console.print("  2. JSON")
     display.console.print("  3. Excel")
 
-    format_choice = display.prompt("Choose format", default="1")
+    default_choice = {"json": "2", "excel": "3", "xlsx": "3"}.get(
+        str(config.default_export_format).lower(), "1"
+    )
+    format_choice = display.prompt("Choose format", default=default_choice)
 
     format_map = {
         "1": "csv",
