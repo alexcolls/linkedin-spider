@@ -303,9 +303,20 @@ def me(
         None, help="Your LinkedIn profile URL (default: found from your login)"
     ),
     refresh: bool = typer.Option(False, "--refresh", help="Re-read it from LinkedIn"),
+    photo_only: bool = typer.Option(
+        False, "--photo-only", help="Only save your profile photo for your CVs"
+    ),
 ):
     """Read your LinkedIn profile into data/me.json, the source of every CV."""
-    _run(lambda: commands.run_capture_me(profile_url, refresh))
+    if photo_only:
+        _run(lambda: commands.run_capture_photo(profile_url))
+    else:
+        _run(lambda: commands.run_capture_me(profile_url, refresh))
+
+
+DESIGN_HELP = "Let the design agent restyle CVs (default: cv.design in config)"
+PHOTO_HELP = "Put your LinkedIn photo on CVs and letters (default: cv.photo)"
+REVIEW_HELP = "Have the review agent check CVs and letters (default: cv.review)"
 
 
 @app.command()
@@ -319,9 +330,20 @@ def cv(
     cover_letters: bool = typer.Option(
         False, "--cover-letters", help="Also write a one-page cover letter per job"
     ),
+    design: Optional[bool] = typer.Option(
+        None, "--design/--no-design", help=DESIGN_HELP
+    ),
+    photo: Optional[bool] = typer.Option(None, "--photo/--no-photo", help=PHOTO_HELP),
+    review: Optional[bool] = typer.Option(
+        None, "--review/--no-review", help=REVIEW_HELP
+    ),
 ):
-    """Build a CV for each job, written from your profile and focused on the job."""
-    _run(lambda: commands.run_build_cvs(jobs_file, pages, rebuild, docx, cover_letters))
+    """Build a CV for each job: written, reviewed and designed by agents, then shown to you."""
+    _run(
+        lambda: commands.run_build_cvs(
+            jobs_file, pages, rebuild, docx, cover_letters, design, photo, review
+        )
+    )
 
 
 @app.command()

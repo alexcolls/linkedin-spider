@@ -4,6 +4,7 @@ import importlib
 import json
 import stat
 from pathlib import Path
+from unittest.mock import MagicMock
 
 import pytest
 
@@ -157,7 +158,9 @@ class TestBuildCv:
         replies += [bad, make_cv(), make_cv()]
         pages += [3, 1]
 
-        path = m.build_cv(make_me(), JOB, max_pages=2)
+        path = m.build_cv(
+            make_me(), JOB, max_pages=2, design=False, review=False, photo=False
+        )
 
         assert 'language "German"' in feedback[0]
         assert "3 pages" in feedback[1]
@@ -173,7 +176,9 @@ class TestBuildCv:
         pages += [5] * m.MAX_CV_ATTEMPTS
 
         with pytest.raises(m.CVError):
-            m.build_cv(make_me(), JOB, max_pages=1)
+            m.build_cv(
+                make_me(), JOB, max_pages=1, design=False, review=False, photo=False
+            )
 
 
 class TestFiles:
@@ -217,7 +222,9 @@ class TestWordVersion:
         monkeypatch.setattr(cv_module, "html_to_pdf", lambda html: b"pdf")
         monkeypatch.setattr(cv_module, "pdf_page_count", lambda pdf: 1)
 
-        path = m.build_cv(make_me(), JOB, docx=True)
+        path = m.build_cv(
+            make_me(), JOB, docx=True, design=False, review=False, photo=False
+        )
 
         assert path.with_suffix(".docx").exists()
 
@@ -238,7 +245,7 @@ class TestCoverLetters:
         monkeypatch.setattr(cv_module, "html_to_pdf", lambda html: b"pdf")
         monkeypatch.setattr(cv_module, "pdf_page_count", lambda pdf: pages.pop(0))
 
-        path = m.build_cover_letter(make_me(), JOB)
+        path = m.build_cover_letter(make_me(), JOB, review=False, photo=False)
 
         assert path.parent.name == "cover-letters"
         assert stat.S_IMODE(path.stat().st_mode) == 0o600
@@ -281,3 +288,205 @@ class TestCaptureMe:
         assert visited[1] == "https://www.linkedin.com/in/ana-garcia/"
         assert all("/in/ana-garcia/" in url for url in visited[1:])
         assert me.contact.links == ["https://www.linkedin.com/in/ana-garcia"]
+
+
+agents = importlib.import_module("linkedin_spider.core.agents")
+
+
+class Claude:
+    """Answers by schema, in order, and records what each agent was told."""
+
+    def __init__(self, monkeypatch, **replies):
+        self.replies = {name: list(items) for name, items in replies.items()}
+        self.seen = []
+        for module in (cv_module, agents):
+            monkeypatch.setattr(module.ai, "ask", self.ask)
+
+    def ask(self, schema, system, messages, effort="medium"):
+        self.seen.append((schema.__name__, messages[-1]["content"]))
+        messages.append({"role": "assistant", "content": "{}"})
+        return self.replies[schema.__name__].pop(0)
+
+
+@pytest.fixture
+def printer(monkeypatch):
+    """Fake PDF printing: records the HTML, one page each."""
+    printed = []
+    monkeypatch.setattr(
+        cv_module, "html_to_pdf", lambda html: printed.append(html) or b"pdf"
+    )
+    monkeypatch.setattr(cv_module, "pdf_page_count", lambda pdf: 1)
+    return printed
+
+
+def design(**fields):
+    values = dict(
+        layout="sidebar",
+        accent="#123456",
+        css="h2 { color: teal; }",
+        approved=False,
+        notes="",
+    )
+    values.update(fields)
+    return agents.Design(**values)
+
+
+class TestReviewAgent:
+    def test_reviewer_changes_go_back_to_the_writer(self, monkeypatch, printer):
+        claude = Claude(
+            monkeypatch,
+            TailoredCV=[make_cv(), make_cv()],
+            Review=[
+                agents.Review(approved=False, issues=["Lead with the API work"]),
+                agents.Review(approved=True, issues=[]),
+            ],
+        )
+
+        m.build_cv(make_me(), JOB, design=False, review=True, photo=False)
+
+        writer_turns = [
+            content for name, content in claude.seen if name == "TailoredCV"
+        ]
+        assert "Lead with the API work" in writer_turns[1]
+
+    def test_review_rounds_are_capped(self, monkeypatch, printer):
+        no = agents.Review(approved=False, issues=["More"])
+        Claude(
+            monkeypatch,
+            TailoredCV=[make_cv()] * 3,
+            Review=[no] * agents.MAX_REVIEW_ROUNDS,
+        )
+
+        assert m.build_cv(make_me(), JOB, design=False, review=True, photo=False)
+
+    def test_letter_reviewer_changes_go_back_to_the_writer(self, monkeypatch, printer):
+        claude = Claude(
+            monkeypatch,
+            CoverLetter=[make_letter(), make_letter()],
+            Review=[
+                agents.Review(approved=False, issues=["Name the role"]),
+                agents.Review(approved=True, issues=[]),
+            ],
+        )
+
+        m.build_cover_letter(make_me(), JOB, review=True, photo=False)
+
+        writer_turns = [
+            content for name, content in claude.seen if name == "CoverLetter"
+        ]
+        assert "Name the role" in writer_turns[1]
+
+
+class TestDesignAgent:
+    def test_designer_sees_its_work_and_its_design_is_kept(self, monkeypatch, printer):
+        claude = Claude(
+            monkeypatch,
+            TailoredCV=[make_cv()],
+            Design=[
+                design(
+                    css="h2 { color: teal; }\n@import url(https://evil.example/x.css);"
+                ),
+                design(approved=True),
+            ],
+        )
+
+        path = m.build_cv(make_me(), JOB, design=True, review=False, photo=False)
+
+        assert "layout-sidebar" in printer[-1] and "#123456" in printer[-1]
+        assert "evil.example" not in printer[-1]
+        # The second design request showed the designer its own rendered PDF
+        second = [content for name, content in claude.seen if name == "Design"][1]
+        assert second[0]["type"] == "document"
+        style = m.load_style("42")
+        assert style.layout == "sidebar" and "@import" not in style.css
+        assert path.with_name(f"{path.stem}.style.json").exists()
+
+    def test_a_design_that_overflows_falls_back_to_plain(self, monkeypatch, printer):
+        monkeypatch.setattr(
+            cv_module, "pdf_page_count", lambda pdf: 1 if len(printer) == 1 else 3
+        )
+        Claude(monkeypatch, TailoredCV=[make_cv()], Design=[design(), design()])
+
+        m.build_cv(make_me(), JOB, max_pages=1, design=True, review=False, photo=False)
+
+        assert m.load_style("42") is None
+
+    def test_sanitize_keeps_only_styling(self):
+        css = "a { color: red; }\n@import 'x';\nb { background: url(http://x) }\n</style><script>"
+
+        assert agents.sanitize_css(css) == "a { color: red; }"
+
+    def test_letter_takes_the_cv_design_and_photo(self, monkeypatch, printer):
+        Claude(
+            monkeypatch,
+            TailoredCV=[make_cv()],
+            Design=[design(), design(approved=True)],
+        )
+        m.build_cv(make_me(), JOB, design=True, review=False, photo=False)
+        Path("data/photo.jpg").write_bytes(b"\xff\xd8jpeg")
+        Claude(monkeypatch, CoverLetter=[make_letter()])
+
+        m.build_cover_letter(make_me(), JOB, review=False, photo=True)
+
+        letter_html = printer[-1]
+        assert "#123456" in letter_html and "doc-letter" in letter_html
+        assert 'class="photo" src="data:image/jpeg;base64,' in letter_html
+
+
+class TestYourApproval:
+    def test_your_changes_go_back_to_the_writer(self, monkeypatch, printer):
+        claude = Claude(monkeypatch, TailoredCV=[make_cv(), make_cv()])
+        answers = iter(["Drop the oldest role", "y"])
+        shown = []
+
+        def approve(path, kind):
+            shown.append((path.name, kind))
+            return next(answers)
+
+        m.build_cv(
+            make_me(), JOB, design=False, review=False, photo=False, approve=approve
+        )
+
+        assert [kind for _, kind in shown] == ["CV", "CV"]
+        assert "Drop the oldest role" in claude.seen[1][1]
+
+    def test_no_removes_it(self, monkeypatch, printer):
+        Claude(monkeypatch, TailoredCV=[make_cv()])
+
+        with pytest.raises(m.CVError):
+            m.build_cv(
+                make_me(),
+                JOB,
+                design=False,
+                review=False,
+                photo=False,
+                approve=lambda *_: "n",
+            )
+        assert m.find_cv("42") is None
+
+
+class TestPhoto:
+    def test_only_linkedin_photos_are_downloaded(self, monkeypatch):
+        opened = MagicMock()
+        monkeypatch.setattr(cv_module.urllib.request, "urlopen", opened)
+
+        assert m.save_photo("https://evil.example/x.jpg") is None
+        assert m.save_photo(None) is None
+        opened.assert_not_called()
+
+    def test_saved_photo_is_private_and_embedded(self, monkeypatch):
+        response = MagicMock()
+        response.__enter__.return_value.read.return_value = b"\x89PNG data"
+        monkeypatch.setattr(
+            cv_module.urllib.request, "urlopen", lambda *a, **k: response
+        )
+
+        path = m.save_photo(
+            "https://media.licdn.com/dms/image/v2/profile-displayphoto/x"
+        )
+
+        assert stat.S_IMODE(path.stat().st_mode) == 0o600
+        assert m.load_photo().startswith("data:image/png;base64,")
+        assert 'class="photo"' in m.render_html(
+            make_cv(), make_me(), photo=m.load_photo()
+        )

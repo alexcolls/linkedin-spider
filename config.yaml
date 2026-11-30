@@ -40,6 +40,17 @@ ai:
   # claude-sonnet-5-5 costs about half.
   model: "claude-opus-5-5"
 
+cv:
+  # A design agent looks at each rendered CV and restyles it
+  design: true
+
+  # Put your LinkedIn profile photo on CVs and cover letters (saved by `me`)
+  photo: true
+
+  # A review agent checks each CV and cover letter against the job before you
+  # see it, and sends changes back to the writer
+  review: true
+
 export:
   # Where everything is saved, relative to this folder
   data_dir: "data"
