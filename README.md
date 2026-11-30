@@ -11,9 +11,10 @@
 
 </div>
 
-LinkedIn Spider is a command-line tool that runs on your machine, in a real browser, at a human pace:
+LinkedIn Spider is a command-line tool that runs on your machine (macOS, Linux or Windows), in a real browser, at a human pace:
 
-- **Job hunter:** describe the job you want in plain words. It finds the open positions, ranks them, writes a CV and cover letter for each one from your own LinkedIn profile, and fills in the applications. You confirm every one before it's sent.
+- **Chat:** say what you're after. It sets up the steps as a task, and runs it in the background once you confirm.
+- **Job hunter:** describe the job you want in plain words. It finds the open positions, ranks them, writes a CV and cover letter for each one from your own LinkedIn profile, and fills in the applications. You confirm every one before it's sent, unless you turn on automatic mode.
 - **Profiles:** find LinkedIn profiles through Google Search, collect their public details, and export them to CSV, JSON or Excel.
 
 > The package is published on PyPI as **`linkedin-tarantula`**, because `linkedin-spider` was taken. The command is `linkedin-spider`.
@@ -37,32 +38,55 @@ LinkedIn Spider is a command-line tool that runs on your machine, in a real brow
 
 | | |
 |---|---|
+| 💬 **Chat** | Ask in plain words. Claude proposes a task built from the commands below, and runs it in the background once you confirm. |
 | 💼 **Job search from a prompt** | Describe the job you want. Claude asks about anything unclear, searches LinkedIn, ranks the results by fit and saves them as CSV. |
-| 📄 **Tailored CVs** | A 1–2 page PDF per job, written only from your LinkedIn profile and focused on that job, in the posting's language. Optional Word version and cover letter. |
+| 📄 **Tailored CVs** | A 1–2 page PDF per job, written only from your LinkedIn profile and focused on that job, in the posting's language. A review agent checks it against the job, a design agent styles it, and your profile photo goes on it. Optional Word version and cover letter. |
 | 🛡️ **Nothing made up** | Every CV is checked against your profile. Employers, titles, schools, degrees, dates and languages that aren't in it are sent back to be fixed. |
-| 🚀 **Guided applications** | Fills LinkedIn Easy Apply forms, and Greenhouse or Lever forms on company sites, with the job's CV and your answers. Nothing is sent until you say yes. |
+| 🚀 **Guided applications** | Fills LinkedIn Easy Apply forms, and Greenhouse or Lever forms on company sites, with the job's CV and your answers. Nothing is sent until you say yes, unless you turn on automatic mode. |
 | 🔍 **Profile search & scraping** | Finds profiles through Google Search and collects their public details, with resume, dry run and progress tracking. |
 | 🤝 **Guided connect** | Sends connection requests one person at a time, with your confirmation and a per-run limit. |
 | 🔐 **Private by default** | Credentials stay in a local `.env`; every file with personal data is readable only by you. |
 
 ## Requirements
 
-- **Python 3.11+**
+- **macOS, Linux or Windows**
 - **Google Chrome or Chromium**
+- **Python 3.11+**: the installer sets it up if yours is missing or older
 - **A LinkedIn account**, to scrape profiles, capture your own profile and apply
-- **Claude API access** for the job hunter: an [Anthropic API key](https://console.anthropic.com) or an `ant auth login` profile
+- **Claude API access** for the chat and the job hunter: an [Anthropic API key](https://console.anthropic.com) or an `ant auth login` profile
 
 ## Installation
 
-Install the command into its own isolated environment with [uv](https://docs.astral.sh/uv/) or [pipx](https://pipx.pypa.io):
+Paste one line into a terminal.
+
+**macOS and Linux**
 
 ```bash
-uv tool install "linkedin-tarantula[excel]"
-# or
-pipx install "linkedin-tarantula[excel]"
+curl -fsSL https://raw.githubusercontent.com/alexcolls/linkedin-spider/main/install.sh | bash
 ```
 
-`[excel]` adds Excel export. Upgrade with `uv tool upgrade linkedin-tarantula` (or `pipx upgrade linkedin-tarantula`) and remove it with `uv tool uninstall linkedin-tarantula` (or `pipx uninstall linkedin-tarantula`).
+**Windows** (PowerShell)
+
+```powershell
+powershell -ExecutionPolicy ByPass -c "irm https://raw.githubusercontent.com/alexcolls/linkedin-spider/main/install.ps1 | iex"
+```
+
+The installer gets [uv](https://docs.astral.sh/uv/) if you don't have it (or uses [pipx](https://pipx.pypa.io) if you do, on macOS and Linux). uv fetches Python 3.11+ if needed. The installer then installs the `linkedin-spider` command, with Excel export, into an isolated environment of its own, and tells you if Chrome is missing. If the command isn't found afterwards, open a new terminal.
+
+**Upgrade** by running the same line again. **Uninstall** with `uv tool uninstall linkedin-tarantula` (or `pipx uninstall linkedin-tarantula`). Your work folders are never touched.
+
+<details>
+<summary><b>With uv or pipx yourself</b></summary>
+
+```bash
+uv tool install "linkedin-tarantula[excel] @ https://github.com/alexcolls/linkedin-spider/archive/refs/heads/main.zip"
+# or
+pipx install "linkedin-tarantula[excel] @ https://github.com/alexcolls/linkedin-spider/archive/refs/heads/main.zip"
+```
+
+`[excel]` adds Excel export.
+
+</details>
 
 <details>
 <summary><b>From source</b></summary>
@@ -70,11 +94,9 @@ pipx install "linkedin-tarantula[excel]"
 ```bash
 git clone https://github.com/alexcolls/linkedin-spider.git
 cd linkedin-spider
-./install.sh      # installs the command with uv or pipx
+./install.sh      # installs this checkout (Windows: .\install.ps1)
 ./uninstall.sh    # removes it again, and anything older versions installed
 ```
-
-Or straight from GitHub: `uv tool install "linkedin-tarantula[excel] @ git+https://github.com/alexcolls/linkedin-spider.git"`.
 
 </details>
 
@@ -83,17 +105,38 @@ Or straight from GitHub: `uv tool install "linkedin-tarantula[excel] @ git+https
 Work in a folder of its own: your settings, credentials and results live there.
 
 ```bash
-mkdir -p ~/job-hunt && cd ~/job-hunt
+mkdir -p ~/job-hunt && cd ~/job-hunt     # Windows: mkdir ~\job-hunt; cd ~\job-hunt
 linkedin-spider init      # writes config.yaml and a private .env with your credentials
 linkedin-spider doctor    # checks Chrome, your LinkedIn login and Claude access
-linkedin-spider           # opens the interactive menu
+linkedin-spider           # opens the chat
 ```
 
 `doctor` makes no calls to LinkedIn or Claude, and tells you how to fix anything it finds.
 
+### The chat
+
+With no command, `linkedin-spider` opens a chat. Say what you want, for example:
+
+```
+› Read my LinkedIn profile
+› Find remote Python backend jobs in Spain posted this week
+› Build CVs and cover letters for the best 5 jobs, then apply
+```
+
+Claude reads what's saved and proposes a task: the steps, built from the commands below. Nothing runs until you confirm it. A task then runs in the background while you keep chatting. Its log goes to `data/tasks/`, and when a step needs you (a question, a CV to approve, a Submit to confirm) it asks in the chat.
+
+| Command | |
+|---|---|
+| `/status` | What's saved: profile, jobs, CVs, applications |
+| `/task` | The running or last task, with its log |
+| `/stop` | Stop the running task |
+| `/menu` | The classic menu |
+| `/clear` | Start a new conversation |
+| `/help`, `/exit` | |
+
 ## Job hunter
 
-Three steps. Each is a command and a menu item. Set LinkedIn's language to **English**: Easy Apply is driven by its English button labels.
+Three steps. Each is a command, a menu item, and something you can ask for in the chat. Set LinkedIn's language to **English** (Spanish works too): when LinkedIn's pages lack the hooks Easy Apply is driven by, its buttons are found by their text.
 
 ### 1. Find jobs
 
@@ -122,11 +165,11 @@ You confirm the plan, the search runs on LinkedIn's public job pages (no login n
 ### 2. Write CVs and cover letters
 
 ```bash
-linkedin-spider me https://www.linkedin.com/in/your-name     # once
+linkedin-spider me                                 # once
 linkedin-spider cv --pages 1 --cover-letters
 ```
 
-`me` reads your profile (About, experience, education, skills, languages, certifications, projects, volunteering, honors and courses) into `data/me.json`, and asks for the contact details to print. **Review and edit that file**: it's the only source of facts for every CV, cover letter and form answer. Run `me --refresh` after you update LinkedIn.
+`me` finds your profile from the logged-in session (or pass its URL) and reads it (About, experience, education, skills, languages, certifications, projects, volunteering, honors and courses) into `data/me.json`. It also saves your profile photo to `data/photo.jpg` and asks for the contact details to print. **Review and edit `me.json`**: it's the only source of facts for every CV, cover letter and form answer. Run `me --refresh` after you update LinkedIn, or `me --photo-only` to save just the photo.
 
 `cv` takes the newest jobs file (or `--jobs <file>`, which can also be a text file of job URLs) and writes, for each job:
 
@@ -135,12 +178,18 @@ linkedin-spider cv --pages 1 --cover-letters
 - skills ordered by the job's keywords, so applicant tracking systems find them;
 - all of it in the posting's language, on 1 or 2 A4 pages.
 
+Three agents work on each one. The **writer** drafts it from your profile. The **reviewer** checks it against the job: aimed at what the posting asks, strongest evidence first, nothing inappropriate to send, no facts missing from your profile. It sends concrete changes back to the writer. The **designer** looks at the rendered PDF and picks a layout, accent colour and styling for the employer, without changing the text. The main column stays first in the file, so applicant tracking systems read it the same way. Cover letters get the same review and the design of their CV.
+
+Each new CV and letter then **opens for you**: say yes, no, or type what to change and it's revised (up to 3 times).
+
 | Option | |
 |---|---|
 | `--pages 1` | Fit on one page (default: two) |
 | `--cover-letters` | Also write a one-page cover letter, as PDF and plain text |
 | `--docx` | Also save a Word version of each CV |
 | `--rebuild` | Write new ones for jobs that already have them |
+| `--no-review`, `--no-design`, `--no-photo` | Skip the reviewer, the designer or the photo |
+| `--auto` | Don't open each document for your approval |
 
 ### 3. Apply
 
@@ -148,7 +197,7 @@ linkedin-spider cv --pages 1 --cover-letters
 linkedin-spider apply --external
 ```
 
-For each job, the CV (and cover letter, if there is one) is attached and every question answered:
+For each job, the CV is attached and every question answered. A cover letter is attached too when the form has a place for one: an existing one, or one written there and then (turn that off with `--no-cover-letters`). Questions are answered:
 
 1. from `data/answers.yaml`, answers you've given before;
 2. otherwise by Claude, from your profile only, e.g. years of experience with a skill. Salary, notice period, visas and other personal questions are never guessed;
@@ -158,7 +207,9 @@ Before every Submit you see the answers and documents; press **v** to open the C
 
 With `--external`, jobs without Easy Apply follow their Apply link. **Greenhouse** and **Lever** forms are filled the same way, still waiting for your yes. If a CAPTCHA appears, solve it in the browser window. Other sites (Workday, Taleo, company portals) are logged with their link for you to apply by hand. Every outcome is recorded in `data/applications.csv`, and jobs you've applied to are skipped next time.
 
-**Cost:** with the default model, a CV or a cover letter costs a few cents. Planning and ranking a search, or answering a form, cost less.
+**Automatic mode:** with `--auto` (or `apply.auto: true`), applications are sent with no previews, questions or confirmations, still at most 10 per run. Jobs with questions that your profile and saved answers can't answer are skipped. Only use it once you trust the CVs and answers it produces.
+
+**Cost:** with the default model, a CV or a cover letter costs a few cents. The reviewer and designer add a few calls per document; `--no-review` and `--no-design` spend less. Planning and ranking a search, or answering a form, cost less.
 
 ## Profiles
 
@@ -174,16 +225,16 @@ linkedin-spider scrape --format csv                                    # → dat
 
 ## Commands
 
-Run `linkedin-spider` with no command for the interactive menu, or `linkedin-spider <command> --help` for every option.
+Run `linkedin-spider` with no command for the chat (`/menu` there opens the classic menu), or `linkedin-spider <command> --help` for every option.
 
 | Command | What it does |
 |---|---|
 | `init` | Write `config.yaml` and a private `.env` to the current folder |
 | `doctor` | Check Chrome, credentials and settings |
 | `jobs "<request>"` | Find, rank and save open jobs |
-| `me <profile-url>` | Capture your profile into `data/me.json` |
-| `cv` | Write a tailored CV (and cover letter) per job |
-| `apply` | Fill and submit applications, with your confirmation |
+| `me [profile-url]` | Capture your profile into `data/me.json`, and your photo |
+| `cv` | Write a tailored, reviewed and designed CV (and cover letter) per job |
+| `apply` | Fill and submit applications, with your confirmation or automatically |
 | `search <keywords>…` | Find profile URLs through Google Search |
 | `scrape` | Collect profile details from a URL file |
 | `sessions` | List or clean up scraping sessions |
@@ -208,6 +259,9 @@ Both files are read from the folder you run the command in, and `linkedin-spider
 | `browser.headless` | `false` | Run Chrome without a window (no CAPTCHA or 2FA solving then) |
 | `browser.binary` | | Chrome or Chromium to use, e.g. `/usr/bin/chromium` |
 | `ai.model` | `claude-opus-5-5` | Claude model; `claude-sonnet-5-5` costs about half |
+| `cv.review` / `cv.design` / `cv.photo` | `true` | The review agent, the design agent, your photo on CVs and letters |
+| `apply.cover_letters` | `true` | Write a cover letter when a form has a place for one |
+| `apply.auto` | `false` | Automatic mode: no previews, questions or confirmations |
 | `export.data_dir` | `data` | Where results are saved |
 | `export.default_format` | `csv` | `csv`, `json` or `excel` |
 
@@ -219,7 +273,9 @@ Everything is saved under `data/` in your working folder, readable only by you.
 |---|---|
 | `jobs_<timestamp>.csv` | Jobs found, with fit scores |
 | `me.json` | Your profile: the source of every CV and answer. Edit freely. |
-| `cvs/`, `cover-letters/` | PDFs (and `.docx`, `.txt`, `.json`) per job |
+| `photo.jpg` | Your profile photo for CVs and letters. Replace it with any JPEG or PNG. |
+| `cvs/`, `cover-letters/` | PDFs (and `.docx`, `.txt`, `.json`, `.style.json`) per job |
+| `tasks/` | A log per chat task |
 | `answers.yaml` | Answers you've given to application questions. Edit freely. |
 | `applications.csv` | Every application outcome |
 | `profile_urls.txt`, `profiles_<timestamp>.*` | Profile search and scrape results |
@@ -228,6 +284,18 @@ Everything is saved under `data/` in your working folder, readable only by you.
 Logs go to `logs/linkedin-spider.log`.
 
 ## Troubleshooting
+
+<details>
+<summary><b><code>linkedin-spider</code>: command not found, right after installing</b></summary>
+
+Open a new terminal: the installer added its folder to your PATH, and open terminals don't see that yet. If it's still not found, run `uv tool update-shell` (or `pipx ensurepath`) and open another one.
+</details>
+
+<details>
+<summary><b>"Chrome is already open with linkedin-spider's profile"</b></summary>
+
+Another run, or a Chrome window it left open, still uses the saved browser profile. Close that window or let the other run finish, then try again.
+</details>
 
 <details>
 <summary><b>Chrome won't start ("session not created", "only supports Chrome version …")</b></summary>
@@ -250,14 +318,14 @@ Use a visible browser (`browser.headless: false`), so you can complete 2FA or a 
 <details>
 <summary><b>Easy Apply buttons aren't found</b></summary>
 
-Set LinkedIn's language to English. If LinkedIn changed its layout, [open an issue](https://github.com/alexcolls/linkedin-spider/issues) with the job URL and the log from `logs/`.
+Set LinkedIn's language to English or Spanish. If LinkedIn changed its layout, [open an issue](https://github.com/alexcolls/linkedin-spider/issues) with the job URL and the log from `logs/`.
 </details>
 
 ## Responsible use
 
 - **LinkedIn's terms** prohibit automated access, and using this tool can get your account restricted. You're responsible for how you use it. Keep the delays.
 - **Personal data:** scraped profiles are personal data. Laws such as GDPR and CCPA may apply to collecting, storing and using them, even when the profile is public.
-- **Applications and connection requests reach real people.** Read each CV and the answers before you confirm, and only send what you'd send by hand.
+- **Applications and connection requests reach real people.** Read each CV and the answers before you confirm, and only send what you'd send by hand. Automatic mode skips that check, so only turn it on once you trust what it sends.
 - **AI-written documents** are drafted from your profile and checked against it, but you're responsible for what you send. Keep `data/me.json` accurate.
 
 ## Contributing
