@@ -131,6 +131,23 @@ class Config:
         return self.get("chrome_binary") or self.get("binary", "", "browser", env=False)
 
     @property
+    def chrome_profile(self) -> str:
+        """
+        Folder Chrome keeps its profile in, so a LinkedIn login lasts between runs.
+        "none" starts a fresh profile every time.
+        """
+        value = str(
+            self.get("chrome_profile")
+            or self.get("profile_dir", "", "browser", env=False)
+        )
+        if value.lower() == "none":
+            return ""
+        if value:
+            return str(Path(value).expanduser())
+        data_home = os.getenv("XDG_DATA_HOME") or str(Path.home() / ".local" / "share")
+        return str(Path(data_home) / "linkedin-spider" / "chrome-profile")
+
+    @property
     def vpn_enabled(self) -> bool:
         """Check if VPN switching is enabled."""
         return self.get("enable_vpn", False) or self.get(

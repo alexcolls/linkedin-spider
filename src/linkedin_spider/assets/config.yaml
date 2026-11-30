@@ -30,6 +30,11 @@ browser:
   # Google Chrome.
   binary: ""
 
+  # The Chrome profile linkedin-spider keeps, so you log in to LinkedIn once and
+  # stay logged in. Empty uses ~/.local/share/linkedin-spider/chrome-profile;
+  # "none" starts a fresh, logged-out profile every time.
+  profile_dir: ""
+
 ai:
   # Claude model for the job search, CVs, cover letters and form answers.
   # claude-sonnet-5-5 costs about half.

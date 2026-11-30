@@ -3,6 +3,7 @@
 import os
 import random
 import time
+from pathlib import Path
 from typing import Any, Optional
 from urllib.parse import urlparse
 
@@ -76,11 +77,20 @@ class BrowserManager:
         chrome_options.add_experimental_option("excludeSwitches", ["enable-automation"])
         chrome_options.add_experimental_option("useAutomationExtension", False)
 
+        # A profile of its own keeps the LinkedIn session between runs: log in once
+        profile = config.chrome_profile
+        if profile:
+            Path(profile).mkdir(mode=0o700, parents=True, exist_ok=True)
+            Path(profile).chmod(0o700)
+            chrome_options.add_argument(f"--user-data-dir={profile}")
+
         # Custom user agent
         if config.user_agent:
             chrome_options.add_argument(f"user-agent={config.user_agent}")
-        else:
-            # Use a realistic user agent
+        elif not profile:
+            # Without a saved session, pick a common user agent. With one, keep
+            # Chrome's real one: an account that changes OS between runs trips
+            # LinkedIn's security checks.
             user_agents = [
                 "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
                 "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
