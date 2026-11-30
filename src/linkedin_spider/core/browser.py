@@ -20,6 +20,12 @@ from linkedin_spider.utils import config, logger
 LOGIN_TIMEOUT_VISIBLE = 300
 LOGIN_TIMEOUT_HEADLESS = 15
 
+# Selenium Manager, which finds the driver, sends usage stats to plausible.io unless
+# told not to. It also prefers any chromedriver on PATH, which is often left over
+# from an older Chrome, so have it fetch the driver matching the installed browser.
+os.environ.setdefault("SE_AVOID_STATS", "true")
+os.environ.setdefault("SE_SKIP_DRIVER_IN_PATH", "true")
+
 
 def headless_chrome() -> webdriver.Chrome:
     """A plain, short-lived headless Chrome for printing PDFs and health checks."""

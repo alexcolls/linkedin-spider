@@ -26,8 +26,8 @@ browser:
   # Custom user agent (leave empty for the default)
   user_agent: ""
 
-  # Chrome or Chromium executable, e.g. /usr/bin/chromium. Set it when Chrome
-  # won't start because the chromedriver on your PATH is for another version.
+  # Chrome or Chromium executable, e.g. /usr/bin/chromium. Leave empty for
+  # Google Chrome.
   binary: ""
 
 ai:
