@@ -252,3 +252,31 @@ class TestCoverLetters:
         html = m.render_cover_html(make_letter(), make_me())
 
         assert "<b>led</b>" not in html and "&lt;b&gt;led&lt;/b&gt;" in html
+
+
+class TestCaptureMe:
+    def test_finds_your_profile_from_the_login(self, monkeypatch):
+        from unittest.mock import MagicMock
+
+        page = MagicMock()
+        page.login_linkedin.return_value = True
+        visited = []
+
+        def get(url):
+            visited.append(url)
+            page.current_url = (
+                "https://www.linkedin.com/in/ana-garcia/"
+                if url.endswith("/in/me/")
+                else url
+            )
+
+        page.get.side_effect = get
+        page.driver.execute_script.return_value = "page text"
+        monkeypatch.setattr(cv_module, "browser", page)
+        monkeypatch.setattr(cv_module.ai, "ask", lambda *a, **k: make_me())
+
+        me = m.capture_me()
+
+        assert visited[1] == "https://www.linkedin.com/in/ana-garcia/"
+        assert all("/in/ana-garcia/" in url for url in visited[1:])
+        assert me.contact.links == ["https://www.linkedin.com/in/ana-garcia"]

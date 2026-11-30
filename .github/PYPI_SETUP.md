@@ -1,6 +1,6 @@
 # 📦 PyPI Publishing Setup Guide
 
-This guide explains how to publish **linkedin-spider** to PyPI both manually and automatically via GitHub Actions.
+This guide explains how to publish **linkedin-spider** to PyPI, automatically through GitHub Actions or by hand.
 
 > **Note:** The PyPI package name is `linkedin-tarantula` (not `linkedin-spider`) because that name was already taken by another project. The CLI command remains `linkedin-spider`.
 
@@ -37,24 +37,21 @@ For testing, create a token at [https://test.pypi.org/manage/account/token/](htt
 
 ### Method 1: Automatic (via GitHub Release) ⭐ Recommended
 
-1. Update version in `pyproject.toml`:
+1. Update the version in `pyproject.toml` and add its section to `CHANGELOG.md`:
    ```bash
-   poetry version patch  # or minor, major
+   poetry version minor  # or patch, major
    ```
 
-2. Commit and push:
+2. Commit, and merge to `main`:
    ```bash
-   git add pyproject.toml
-   git commit -m "🔖 Bump version to $(poetry version -s)"
-   git push
+   git commit -am "chore(release): $(poetry version -s)"
    ```
 
-3. Create a GitHub Release:
-   - Go to **Releases** → **"Create a new release"**
-   - Tag: `v0.1.0` (match pyproject.toml version)
-   - Title: `v0.1.0 - Initial Release`
-   - Description: Changelog notes
-   - Click **"Publish release"**
+3. Publish a GitHub release, from the web or with the GitHub CLI:
+   ```bash
+   gh release create "v$(poetry version -s)" --title "v$(poetry version -s)" --notes-file <(sed -n "/^## \[$(poetry version -s)\]/,/^## \[/p" CHANGELOG.md | sed '1d;$d')
+   ```
+   The tag must match the version in `pyproject.toml`.
 
 4. The workflow will automatically:
    - Build the package

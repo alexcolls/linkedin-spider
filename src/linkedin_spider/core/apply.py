@@ -654,6 +654,15 @@ DISCARD_BUTTON = (
 )
 
 
+def is_submit_button(button: Any) -> bool:
+    """Whether a button would send the application."""
+    label = f"{button.get_attribute('aria-label') or ''} {button.text}".casefold()
+    return (
+        button.get_attribute("data-live-test-easy-apply-submit-button") is not None
+        or "submit" in label
+    )
+
+
 class LinkedInApplyPage:
     """Drives the Easy Apply modal in the logged-in browser."""
 
@@ -702,10 +711,18 @@ class LinkedInApplyPage:
         fill_field(field, value)
 
     def at_submit(self) -> bool:
-        return bool(self._dialog().find_elements(By.CSS_SELECTOR, SUBMIT_BUTTON))
+        return any(
+            b.is_displayed()
+            for b in self._dialog().find_elements(By.CSS_SELECTOR, SUBMIT_BUTTON)
+        )
 
     def next(self) -> None:
-        buttons = self._dialog().find_elements(By.CSS_SELECTOR, NEXT_BUTTON)
+        # Never let "next" send the application: only submit() may do that
+        buttons = [
+            b
+            for b in self._dialog().find_elements(By.CSS_SELECTOR, NEXT_BUTTON)
+            if b.is_displayed() and not is_submit_button(b)
+        ]
         if not buttons:
             raise RuntimeError("No Next or Review button on this step")
         buttons[0].click()

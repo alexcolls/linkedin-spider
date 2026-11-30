@@ -5,12 +5,20 @@ description = "LinkedIn CLI: find profiles and jobs, build tailored CVs with Cla
 authors = ["quantium <alexcollsoutumuro@gmail.com>"]
 readme = "README.md"
 license = "MIT"
+homepage = "https://github.com/alexcolls/linkedin-spider"
 repository = "https://github.com/alexcolls/linkedin-spider"
+documentation = "https://github.com/alexcolls/linkedin-spider#readme"
 keywords = ["linkedin", "scraper", "cli", "automation", "jobs", "cv", "resume", "claude"]
 classifiers = [
     "Development Status :: 3 - Alpha",
+    "Environment :: Console",
+    "Intended Audience :: End Users/Desktop",
     "Intended Audience :: Developers",
     "License :: OSI Approved :: MIT License",
+    "Operating System :: MacOS",
+    "Operating System :: POSIX :: Linux",
+    "Topic :: Office/Business",
+    "Topic :: Internet :: WWW/HTTP",
     "Programming Language :: Python :: 3",
     "Programming Language :: Python :: 3.11",
     "Programming Language :: Python :: 3.12",
@@ -31,6 +39,10 @@ pyyaml = "^6.0.2"
 anthropic = ">=2.14,<3"
 pydantic = "^2.7"
 openpyxl = {version = "^3.1.5", optional = true}
+
+[tool.poetry.urls]
+"Changelog" = "https://github.com/alexcolls/linkedin-spider/blob/main/CHANGELOG.md"
+"Issues" = "https://github.com/alexcolls/linkedin-spider/issues"
 
 [tool.poetry.extras]
 excel = ["openpyxl"]

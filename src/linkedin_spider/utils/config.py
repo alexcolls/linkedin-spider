@@ -19,8 +19,9 @@ class Config:
             config_path: Path to config.yaml file. If None, uses default location.
         """
         # Read .env from where the user runs the command. A bare load_dotenv()
-        # searches from the installed package's folder instead.
-        load_dotenv(find_dotenv(usecwd=True))
+        # searches from the installed package's folder instead. Values are taken
+        # literally: expanding ${...} would change passwords that contain it.
+        load_dotenv(find_dotenv(usecwd=True), interpolate=False)
 
         # Set default config path
         if config_path is None:
@@ -128,6 +129,23 @@ class Config:
     def chrome_binary(self) -> str:
         """Chrome or Chromium executable to use. Empty lets Selenium find one."""
         return self.get("chrome_binary") or self.get("binary", "", "browser", env=False)
+
+    @property
+    def chrome_profile(self) -> str:
+        """
+        Folder Chrome keeps its profile in, so a LinkedIn login lasts between runs.
+        "none" starts a fresh profile every time.
+        """
+        value = str(
+            self.get("chrome_profile")
+            or self.get("profile_dir", "", "browser", env=False)
+        )
+        if value.lower() == "none":
+            return ""
+        if value:
+            return str(Path(value).expanduser())
+        data_home = os.getenv("XDG_DATA_HOME") or str(Path.home() / ".local" / "share")
+        return str(Path(data_home) / "linkedin-spider" / "chrome-profile")
 
     @property
     def vpn_enabled(self) -> bool:

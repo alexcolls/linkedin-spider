@@ -72,7 +72,8 @@ def callback(
     By default, runs in interactive mode with a menu.
     Use subcommands for specific operations.
     """
-    if ctx.invoked_subcommand != "version":
+    # These write nothing but what they're asked to, not even a log
+    if ctx.invoked_subcommand not in ("version", "init", "doctor"):
         add_file_handler()
 
     # If a subcommand is provided, don't run the interactive menu
@@ -233,6 +234,31 @@ def scrape(
         scraper.close_browser()
 
 
+@app.command()
+def init(
+    force: bool = typer.Option(
+        False, "--force", help="Overwrite an existing .env and config.yaml"
+    ),
+):
+    """Set up this folder: write config.yaml and a private .env with your credentials."""
+    from linkedin_spider.cli.setup import run_init
+
+    run_init(force)
+
+
+@app.command()
+def doctor(
+    chrome: bool = typer.Option(
+        True, "--chrome/--no-chrome", help="Also check that Chrome starts"
+    ),
+):
+    """Check Chrome, credentials and settings, without calling LinkedIn or Claude."""
+    from linkedin_spider.cli.setup import run_doctor
+
+    if not run_doctor(chrome):
+        raise typer.Exit(1)
+
+
 JOBS_FILE_HELP = (
     "Jobs CSV from `jobs`, or a text file with one job URL per line "
     "(default: the newest data/jobs_*.csv)"
@@ -273,7 +299,9 @@ def jobs(
 
 @app.command()
 def me(
-    profile_url: str = typer.Argument(..., help="Your LinkedIn profile URL"),
+    profile_url: Optional[str] = typer.Argument(
+        None, help="Your LinkedIn profile URL (default: found from your login)"
+    ),
     refresh: bool = typer.Option(False, "--refresh", help="Re-read it from LinkedIn"),
 ):
     """Read your LinkedIn profile into data/me.json, the source of every CV."""
@@ -319,7 +347,7 @@ def apply(
 
 @app.command()
 def worker():
-    """Run in distributed worker mode (unsupported and not working, see README-K8S.md)."""
+    """Run in distributed worker mode (unsupported and not working, see docs/distributed/README-K8S.md)."""
     from linkedin_spider.core.worker import start_worker
 
     try:

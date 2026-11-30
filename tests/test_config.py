@@ -117,3 +117,30 @@ def test_log_file_is_owner_only(tmp_path):
     add_file_handler(str(log))
 
     assert stat.S_IMODE(log.stat().st_mode) == 0o600
+
+
+def test_env_values_are_taken_literally(tmp_path, monkeypatch):
+    import importlib
+
+    from dotenv import load_dotenv
+
+    config_module = importlib.import_module("linkedin_spider.utils.config")
+    monkeypatch.setattr(config_module, "load_dotenv", load_dotenv)
+    (tmp_path / ".env").write_text("LINKEDIN_PASSWORD='pa${HOME}ss'\n")
+    monkeypatch.setenv("LINKEDIN_PASSWORD", "")
+    monkeypatch.delenv("LINKEDIN_PASSWORD")
+
+    assert Config(tmp_path / "missing.yaml").linkedin_password == "pa${HOME}ss"
+
+
+def test_chrome_profile_defaults_and_none(tmp_path, monkeypatch):
+    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path))
+    config = Config(tmp_path / "missing.yaml")
+    assert config.chrome_profile == str(tmp_path / "linkedin-spider" / "chrome-profile")
+
+    monkeypatch.setenv("CHROME_PROFILE", "none")
+    assert config.chrome_profile == ""
+
+    monkeypatch.setenv("CHROME_PROFILE", "~/spider-profile")
+    assert config.chrome_profile.endswith("/spider-profile")
+    assert "~" not in config.chrome_profile

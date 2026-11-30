@@ -407,3 +407,27 @@ class TestCoverLetters:
         run(FakePage(), jobs(1))
 
         build.assert_not_called()
+
+
+class TestSubmitGuard:
+    def button(self, label="", submit_attr=None, text=""):
+        b = MagicMock(text=text)
+        b.get_attribute.side_effect = lambda name: {
+            "aria-label": label,
+            "data-live-test-easy-apply-submit-button": submit_attr,
+        }.get(name)
+        return b
+
+    def test_recognises_submit_buttons(self):
+        assert apply_module.is_submit_button(self.button("Submit application"))
+        assert apply_module.is_submit_button(self.button(submit_attr=""))
+        assert not apply_module.is_submit_button(self.button("Continue to next step"))
+        assert not apply_module.is_submit_button(self.button("Review your application"))
+
+    def test_next_never_clicks_submit(self, browser):
+        submit = self.button("Submit application")
+        browser.driver.find_element.return_value.find_elements.return_value = [submit]
+
+        with pytest.raises(RuntimeError):
+            apply_module.LinkedInApplyPage().next()
+        submit.click.assert_not_called()

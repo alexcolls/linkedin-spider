@@ -241,8 +241,8 @@ def show_help():
    what it can't answer, and waits for your yes before every Submit.
 
 [cyan]8. Configure Settings[/cyan]
-   Adjust delays, export formats, etc.
-   Edit config.yaml or .env file directly.
+   Shows the current settings. Edit config.yaml and .env in this folder;
+   `linkedin-spider init` writes both, `linkedin-spider doctor` checks them.
 
 [yellow]⚠️  Important Notes:[/yellow]
 • LinkedIn's terms prohibit automated access, and it can restrict your account
