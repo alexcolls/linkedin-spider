@@ -70,6 +70,9 @@ def add_file_handler(log_file: Optional[str] = None) -> None:
 
     log_path = Path(log_file)
     log_path.parent.mkdir(parents=True, exist_ok=True)
+    # The log names the people scraped, so only the owner may read it
+    log_path.touch(mode=0o600)
+    log_path.chmod(0o600)
 
     file_handler = logging.FileHandler(log_path, encoding="utf-8")
     file_handler.setLevel(logging.DEBUG)

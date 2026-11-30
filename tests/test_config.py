@@ -96,3 +96,14 @@ def test_env_file_is_read_from_the_working_directory(tmp_path, monkeypatch):
     monkeypatch.delenv("LINKEDIN_EMAIL")
 
     assert Config(tmp_path / "missing.yaml").linkedin_email == "me@example.com"
+
+
+def test_log_file_is_owner_only(tmp_path):
+    import stat
+
+    from linkedin_spider.utils.logger import add_file_handler
+
+    log = tmp_path / "logs" / "x.log"
+    add_file_handler(str(log))
+
+    assert stat.S_IMODE(log.stat().st_mode) == 0o600
