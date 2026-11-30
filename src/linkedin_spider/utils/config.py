@@ -19,8 +19,9 @@ class Config:
             config_path: Path to config.yaml file. If None, uses default location.
         """
         # Read .env from where the user runs the command. A bare load_dotenv()
-        # searches from the installed package's folder instead.
-        load_dotenv(find_dotenv(usecwd=True))
+        # searches from the installed package's folder instead. Values are taken
+        # literally: expanding ${...} would change passwords that contain it.
+        load_dotenv(find_dotenv(usecwd=True), interpolate=False)
 
         # Set default config path
         if config_path is None:
