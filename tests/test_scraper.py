@@ -363,3 +363,27 @@ class TestConnecting:
 
         connect.assert_not_called()
         assert counts["sent"] == 0
+
+
+class TestLogin:
+    @pytest.fixture
+    def manager(self, monkeypatch):
+        browser_module = importlib.import_module("linkedin_spider.core.browser")
+        monkeypatch.setenv("LINKEDIN_EMAIL", "me@example.com")
+        monkeypatch.setenv("LINKEDIN_PASSWORD", "pw")
+        monkeypatch.setattr(browser_module.time, "sleep", lambda _: None)
+        manager = browser_module.BrowserManager()
+        manager.driver = MagicMock()
+        manager.wait = MagicMock()
+        return manager
+
+    def test_existing_session_counts_as_logged_in(self, manager):
+        manager.driver.current_url = "https://www.linkedin.com/feed/"
+
+        assert manager.login_linkedin() is True
+        manager.driver.find_element.assert_not_called()
+
+    def test_feed_in_a_profile_slug_is_not_a_session(self, manager):
+        browser_module = importlib.import_module("linkedin_spider.core.browser")
+
+        assert not browser_module.is_logged_in_url("https://www.linkedin.com/in/feed")
