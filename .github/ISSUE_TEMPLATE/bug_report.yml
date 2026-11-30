@@ -1,0 +1,41 @@
+name: Bug report
+description: Something doesn't work as documented
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting! Remove credentials, API keys and other people's personal data from anything you paste.
+  - type: input
+    id: command
+    attributes:
+      label: Command
+      description: The command you ran, or the menu option
+      placeholder: linkedin-spider apply --external
+    validations:
+      required: true
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened
+      description: What you expected, what happened instead, and the job or page URL if it's about LinkedIn's pages.
+    validations:
+      required: true
+  - type: textarea
+    id: doctor
+    attributes:
+      label: Output of `linkedin-spider doctor`
+      render: text
+  - type: textarea
+    id: logs
+    attributes:
+      label: Log
+      description: The relevant part of `logs/linkedin-spider.log`
+      render: text
+  - type: input
+    id: environment
+    attributes:
+      label: Environment
+      placeholder: linkedin-spider 0.2.0, Ubuntu 24.04, Python 3.12, LinkedIn UI in English
+    validations:
+      required: true
