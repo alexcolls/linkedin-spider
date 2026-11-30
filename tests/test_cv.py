@@ -273,6 +273,7 @@ class TestCaptureMe:
         page.get.side_effect = get
         page.driver.execute_script.return_value = "page text"
         monkeypatch.setattr(cv_module, "browser", page)
+        monkeypatch.setattr(cv_module.time, "sleep", lambda _: None)
         monkeypatch.setattr(cv_module.ai, "ask", lambda *a, **k: make_me())
 
         me = m.capture_me()

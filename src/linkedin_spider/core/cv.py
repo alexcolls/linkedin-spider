@@ -2,6 +2,7 @@
 
 import base64
 import re
+import time
 import zipfile
 from html import escape
 from pathlib import Path
@@ -193,13 +194,20 @@ def capture_me(profile_url: Optional[str] = None) -> Me:
     if profile_url:
         base = normalize_profile_url(profile_url)
     else:
-        # LinkedIn sends /in/me/ on to the logged-in member's own profile
+        # LinkedIn's app moves /in/me/ on to the logged-in member's own profile,
+        # a moment after the page loads
         browser.get("https://www.linkedin.com/in/me/")
-        raise_if_blocked(browser.current_url)
-        if not is_profile_url(browser.current_url):
-            raise CVError("Couldn't find your profile. Pass its URL: me <url>")
-        base = normalize_profile_url(browser.current_url)
-        if base.endswith("/in/me"):
+        base = ""
+        for _ in range(15):
+            raise_if_blocked(browser.current_url)
+            url = browser.current_url
+            if is_profile_url(url) and not normalize_profile_url(url).endswith(
+                "/in/me"
+            ):
+                base = normalize_profile_url(url)
+                break
+            time.sleep(1)
+        if not base:
             raise CVError("Couldn't find your profile. Pass its URL: me <url>")
         logger.info(f"Your profile: {base}")
 
