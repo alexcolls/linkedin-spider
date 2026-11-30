@@ -34,6 +34,7 @@ CONFIG_ENV_VARS = [
     "CV_PHOTO",
     "CV_REVIEW",
     "COVER_LETTERS",
+    "AUTO_APPLY",
 ]
 
 

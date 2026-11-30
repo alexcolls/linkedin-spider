@@ -485,6 +485,11 @@ def _approve_document(path: Path, kind: str) -> str:
     )
 
 
+def _approver(auto: Optional[bool]) -> Any:
+    """Who approves new documents: you, unless running without a human."""
+    return None if (config.auto_apply if auto is None else auto) else _approve_document
+
+
 def run_build_cvs(
     jobs_file: Optional[Path],
     pages: int = 2,
@@ -494,11 +499,12 @@ def run_build_cvs(
     design: Optional[bool] = None,
     photo: Optional[bool] = None,
     review: Optional[bool] = None,
+    auto: Optional[bool] = None,
 ) -> List[Path]:
     """Build a tailored CV (and cover letter) for each job that doesn't have one."""
     me = _require_me()
     jobs = _jobs_from(jobs_file)
-    approve = _approve_document
+    approve = _approver(auto)
     paths = []
 
     for i, job in enumerate(jobs, 1):
@@ -582,34 +588,54 @@ def run_apply(
     pages: int = 2,
     cover_letters: Optional[bool] = None,
     external: bool = False,
+    auto: Optional[bool] = None,
     design: Optional[bool] = None,
     photo: Optional[bool] = None,
     review: Optional[bool] = None,
 ) -> Dict[str, int]:
-    """Guided applications over a jobs file."""
+    """Guided applications over a jobs file, or fully automatic ones."""
     me = _require_me()
     jobs = _jobs_from(jobs_file)
+    auto = config.auto_apply if auto is None else auto
 
     where = "your LinkedIn account" + (
         " and on Greenhouse and Lever company sites" if external else ""
     )
-    display.warning(
-        f"⚠️  This sends real job applications from {where}.\n"
-        "   New CVs and cover letters open for you to check, and you confirm "
-        f"each application, up to {MAX_APPLICATIONS_PER_RUN} per run."
-    )
-    if not display.confirm("Start?", default=False):
-        return {}
+    if auto:
+        display.warning(
+            f"⚠️  Automatic mode: applications are sent from {where} without "
+            f"previews or questions, up to {MAX_APPLICATIONS_PER_RUN} per run.\n"
+            "   Jobs with questions your profile and saved answers can't answer "
+            "are skipped."
+        )
+
+        def confirm(job: Job, answers: Dict[str, str], documents: List[Path]) -> bool:
+            logger.info(f"Submitting {job.label or job.url} ({len(answers)} answers)")
+            return True
+
+        def asker(questions: List[Question]) -> List[str]:
+            return [""] * len(questions)
+
+        approve = None
+    else:
+        display.warning(
+            f"⚠️  This sends real job applications from {where}.\n"
+            "   New CVs and cover letters open for you to check, and you confirm "
+            f"each application, up to {MAX_APPLICATIONS_PER_RUN} per run."
+        )
+        if not display.confirm("Start?", default=False):
+            return {}
+        confirm, asker, approve = _confirm_application, ask_user, _approve_document
 
     counts = apply_to_jobs(
         jobs,
         me,
-        _confirm_application,
-        ask_user,
+        confirm,
+        asker,
         pages,
         cover_letters=cover_letters,
         external=external,
-        approve=_approve_document,
+        approve=approve,
         design=design,
         photo=photo,
         review=review,
@@ -671,6 +697,10 @@ def apply_command():
             _pick_pages(),
             external=display.confirm(
                 "Also apply on Greenhouse and Lever company sites?"
+            ),
+            auto=display.confirm(
+                "Fully automatic (no previews or questions, submits by itself)?",
+                default=config.auto_apply,
             ),
         )
     )

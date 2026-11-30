@@ -512,3 +512,32 @@ class TestStuckSteps:
         )
 
         assert counts["skipped"] == 1 and page.discarded == ["0"]
+
+
+class TestAutomaticMode:
+    def test_auto_submits_without_asking_and_skips_what_it_cant_answer(
+        self, monkeypatch, claude
+    ):
+        from linkedin_spider.cli import commands
+
+        monkeypatch.setattr(commands, "_require_me", make_me)
+        monkeypatch.setattr(commands, "_jobs_from", lambda path: jobs(2))
+        seen = {}
+
+        def fake_apply(job_list, me, confirm, asker, pages, **options):
+            seen.update(options)
+            seen["confirm"] = confirm(job_list[0], {}, [CV])
+            seen["asked"] = asker(
+                [apply_module.Question(question="Salary?", options=[])]
+            )
+            return {"applied": 1}
+
+        monkeypatch.setattr(commands, "apply_to_jobs", fake_apply)
+        prompt = MagicMock()
+        monkeypatch.setattr(commands.display, "prompt", prompt)
+
+        commands.run_apply(None, auto=True)
+
+        assert seen["confirm"] is True and seen["asked"] == [""]
+        assert seen["approve"] is None
+        prompt.assert_not_called()

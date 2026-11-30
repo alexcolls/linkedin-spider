@@ -337,11 +337,14 @@ def cv(
     review: Optional[bool] = typer.Option(
         None, "--review/--no-review", help=REVIEW_HELP
     ),
+    auto: Optional[bool] = typer.Option(
+        None, "--auto/--no-auto", help="Don't open each document for your approval"
+    ),
 ):
     """Build a CV for each job: written, reviewed and designed by agents, then shown to you."""
     _run(
         lambda: commands.run_build_cvs(
-            jobs_file, pages, rebuild, docx, cover_letters, design, photo, review
+            jobs_file, pages, rebuild, docx, cover_letters, design, photo, review, auto
         )
     )
 
@@ -362,6 +365,12 @@ def apply(
         "--external",
         help="Also apply on Greenhouse and Lever company sites for jobs without Easy Apply",
     ),
+    auto: Optional[bool] = typer.Option(
+        None,
+        "--auto/--no-auto",
+        help="No human in the loop: no previews or questions, submits by itself "
+        "(default: apply.auto)",
+    ),
     design: Optional[bool] = typer.Option(
         None, "--design/--no-design", help=DESIGN_HELP
     ),
@@ -373,7 +382,7 @@ def apply(
     """Apply with Easy Apply: fills each form with the job's CV and letter, you confirm every Submit."""
     _run(
         lambda: commands.run_apply(
-            jobs_file, pages, cover_letters, external, design, photo, review
+            jobs_file, pages, cover_letters, external, auto, design, photo, review
         )
     )
 

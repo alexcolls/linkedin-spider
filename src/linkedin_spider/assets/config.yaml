@@ -55,6 +55,11 @@ apply:
   # Write a cover letter when an application form has a place for one
   cover_letters: true
 
+  # No human in the loop: no document previews, no questions, and applications
+  # are submitted by themselves (still at most 10 per run). Jobs with questions
+  # your profile and saved answers can't answer are skipped.
+  auto: false
+
 export:
   # Where everything is saved, relative to this folder
   data_dir: "data"

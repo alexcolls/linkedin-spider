@@ -201,6 +201,11 @@ class Config:
         return self._switch("cover_letters", "cover_letters", "apply", True)
 
     @property
+    def auto_apply(self) -> bool:
+        """No human in the loop: no previews, no questions, submit by itself."""
+        return self._switch("auto_apply", "auto", "apply", False)
+
+    @property
     def data_dir(self) -> Path:
         """Get data directory path (relative to user's working directory)."""
         dir_str = self.get("data_dir", "data", "export")
