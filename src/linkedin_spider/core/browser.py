@@ -80,6 +80,9 @@ class BrowserManager:
         if os.getenv("CHROME_NO_SANDBOX"):
             chrome_options.add_argument("--no-sandbox")
 
+        if config.chrome_binary:
+            chrome_options.binary_location = config.chrome_binary
+
         # Selenium Manager finds or downloads a matching driver
         driver = webdriver.Chrome(options=chrome_options)
 

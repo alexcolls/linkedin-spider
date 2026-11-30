@@ -83,6 +83,16 @@ def test_decimal_delays_are_numbers(tmp_path, monkeypatch):
     assert Config(tmp_path / "missing.yaml").min_delay == 2.5
 
 
+def test_ai_model_from_yaml_and_env(tmp_path, monkeypatch):
+    path = tmp_path / "config.yaml"
+    path.write_text("ai:\n  model: claude-sonnet-5-5\n")
+
+    assert Config(tmp_path / "missing.yaml").ai_model == "claude-opus-5-5"
+    assert Config(path).ai_model == "claude-sonnet-5-5"
+    monkeypatch.setenv("AI_MODEL", "claude-haiku-5-5")
+    assert Config(path).ai_model == "claude-haiku-5-5"
+
+
 def test_env_file_is_read_from_the_working_directory(tmp_path, monkeypatch):
     import importlib
 

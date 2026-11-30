@@ -125,6 +125,11 @@ class Config:
         return self.get("user_agent", "", "browser")
 
     @property
+    def chrome_binary(self) -> str:
+        """Chrome or Chromium executable to use. Empty lets Selenium find one."""
+        return self.get("chrome_binary") or self.get("binary", "", "browser", env=False)
+
+    @property
     def vpn_enabled(self) -> bool:
         """Check if VPN switching is enabled."""
         return self.get("enable_vpn", False) or self.get(
@@ -142,6 +147,13 @@ class Config:
     def vpn_switch_frequency(self) -> int:
         """Get VPN switch frequency."""
         return self.get("switch_frequency", 50, "vpn")
+
+    @property
+    def ai_model(self) -> str:
+        """Claude model used by the job, CV and apply features."""
+        return self.get("ai_model") or self.get(
+            "model", "claude-opus-5-5", "ai", env=False
+        )
 
     @property
     def data_dir(self) -> Path:

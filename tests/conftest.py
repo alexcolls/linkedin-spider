@@ -26,6 +26,8 @@ CONFIG_ENV_VARS = [
     "ENABLE_VPN",
     "VPN_COMMAND",
     "LINKEDIN_SPIDER_CWD",
+    "AI_MODEL",
+    "CHROME_BINARY",
 ]
 
 

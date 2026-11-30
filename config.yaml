@@ -22,6 +22,14 @@ browser:
   # Custom user agent (leave empty for default)
   user_agent: ""
 
+  # Chrome or Chromium executable, e.g. /usr/bin/chromium. Set it when Selenium
+  # picks a browser that doesn't match the chromedriver on your PATH.
+  binary: ""
+
+ai:
+  # Claude model for job search, CVs and Easy Apply answers
+  model: "claude-opus-5-5"
+
 vpn:
   # Enable VPN switching between requests
   enabled: false
