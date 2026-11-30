@@ -14,7 +14,7 @@ from linkedin_spider import ai
 from linkedin_spider.core.browser import browser, headless_chrome
 from linkedin_spider.core.jobs import Job
 from linkedin_spider.core.profile_parser import raise_if_blocked
-from linkedin_spider.models import normalize_profile_url
+from linkedin_spider.models import is_profile_url, normalize_profile_url
 from linkedin_spider.utils import config, logger
 from linkedin_spider.utils.export import create_private_file
 
@@ -171,22 +171,37 @@ def save_me(me: Me) -> Path:
     return path
 
 
-def capture_me(profile_url: str) -> Me:
+def capture_me(profile_url: Optional[str] = None) -> Me:
     """
     Read your LinkedIn profile and its detail pages, and structure them with Claude.
 
+    Args:
+        profile_url: Your profile. If None, it's found from the logged-in session.
+
     Raises:
         ValueError: If the URL isn't a LinkedIn profile
-        CVError: If logging in fails
+        CVError: If logging in fails or your profile can't be found
         SessionBlocked: If LinkedIn shows a login wall
     """
-    base = normalize_profile_url(profile_url)
-
     browser.start()
     if not browser.login_linkedin():
         raise CVError(
-            "Couldn't log in to LinkedIn. Set LINKEDIN_EMAIL and LINKEDIN_PASSWORD in .env"
+            "Couldn't log in to LinkedIn. Log in in the browser window, or set "
+            "LINKEDIN_EMAIL and LINKEDIN_PASSWORD in .env"
         )
+
+    if profile_url:
+        base = normalize_profile_url(profile_url)
+    else:
+        # LinkedIn sends /in/me/ on to the logged-in member's own profile
+        browser.get("https://www.linkedin.com/in/me/")
+        raise_if_blocked(browser.current_url)
+        if not is_profile_url(browser.current_url):
+            raise CVError("Couldn't find your profile. Pass its URL: me <url>")
+        base = normalize_profile_url(browser.current_url)
+        if base.endswith("/in/me"):
+            raise CVError("Couldn't find your profile. Pass its URL: me <url>")
+        logger.info(f"Your profile: {base}")
 
     pages = []
     for path in ["", *(f"details/{section}/" for section in DETAIL_SECTIONS)]:
@@ -206,7 +221,10 @@ def capture_me(profile_url: str) -> Me:
         pages.append(f'<page url="{url}">\n{text}\n</page>')
         browser.random_delay()
 
-    return ai.ask(Me, ME_SYSTEM, [{"role": "user", "content": "\n\n".join(pages)}])
+    me = ai.ask(Me, ME_SYSTEM, [{"role": "user", "content": "\n\n".join(pages)}])
+    if not me.contact.links:
+        me.contact.links = [base]
+    return me
 
 
 def _norm(text: str) -> str:

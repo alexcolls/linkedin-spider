@@ -410,7 +410,7 @@ def run_find_jobs(
     return path
 
 
-def run_capture_me(profile_url: str, refresh: bool = False) -> Me:
+def run_capture_me(profile_url: Optional[str] = None, refresh: bool = False) -> Me:
     """Capture your profile once; later runs reuse data/me.json."""
     me = load_me()
     if me and not refresh:
@@ -426,9 +426,10 @@ def run_capture_me(profile_url: str, refresh: bool = False) -> Me:
     display.console.print("\n[bold]Contact details for your CVs[/bold] (Enter to skip)")
     me.contact.email = me.contact.email or display.prompt("Email")
     me.contact.phone = me.contact.phone or display.prompt("Phone")
-    if not me.contact.links:
-        links = display.prompt("Links, comma separated", default=profile_url)
-        me.contact.links = [link.strip() for link in links.split(",") if link.strip()]
+    links = display.prompt(
+        "Links to print, comma separated", default=", ".join(me.contact.links) or None
+    )
+    me.contact.links = [link.strip() for link in links.split(",") if link.strip()]
 
     path = save_me(me)
     display.success(
@@ -602,8 +603,8 @@ def build_cvs_command():
 
     def action():
         if load_me() is None:
-            url = display.prompt("Your LinkedIn profile URL")
-            run_capture_me(url)
+            url = display.prompt("Your LinkedIn profile URL (Enter to find it)")
+            run_capture_me(url or None)
         run_build_cvs(
             _pick_jobs_file(),
             _pick_pages(),

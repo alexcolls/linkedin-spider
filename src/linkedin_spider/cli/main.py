@@ -299,7 +299,9 @@ def jobs(
 
 @app.command()
 def me(
-    profile_url: str = typer.Argument(..., help="Your LinkedIn profile URL"),
+    profile_url: Optional[str] = typer.Argument(
+        None, help="Your LinkedIn profile URL (default: found from your login)"
+    ),
     refresh: bool = typer.Option(False, "--refresh", help="Re-read it from LinkedIn"),
 ):
     """Read your LinkedIn profile into data/me.json, the source of every CV."""
