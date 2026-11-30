@@ -395,3 +395,25 @@ class TestFindingJobs:
         commands.run_find_jobs("python", min_fit=4)
 
         assert [j.job_id for j in write.call_args.args[0]] == ["2"]
+
+
+class TestConfirmingApplications:
+    def test_view_opens_the_documents_then_asks_again(self, monkeypatch, tmp_path):
+        from linkedin_spider.core.jobs import Job
+
+        cv = tmp_path / "cv.pdf"
+        cv.write_bytes(b"pdf")
+        replies = iter(["v", "y"])
+        monkeypatch.setattr(display, "prompt", lambda *a, **k: next(replies))
+        opened = MagicMock()
+        monkeypatch.setattr(commands.webbrowser, "open", opened)
+
+        assert commands._confirm_application(Job(job_id="1"), {"Q": "A"}, [cv]) is True
+        opened.assert_called_once_with(cv.resolve().as_uri())
+
+    def test_anything_but_yes_declines(self, monkeypatch):
+        from linkedin_spider.core.jobs import Job
+
+        monkeypatch.setattr(display, "prompt", lambda *a, **k: "")
+
+        assert commands._confirm_application(Job(job_id="1"), {}, []) is False

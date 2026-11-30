@@ -154,7 +154,7 @@ For each job, the CV (and cover letter, if there is one) is attached and every q
 2. otherwise by Claude, from your profile only, e.g. years of experience with a skill. Salary, notice period, visas and other personal questions are never guessed;
 3. otherwise you're asked, and your answer is saved for next time.
 
-Before every Submit you see the answers and documents, and nothing is sent until you say yes. A run stops after 10 submitted applications.
+Before every Submit you see the answers and documents; press **v** to open the CV and cover letter that will be sent. Nothing is sent until you say yes. A run stops after 10 submitted applications.
 
 With `--external`, jobs without Easy Apply follow their Apply link. **Greenhouse** and **Lever** forms are filled the same way, still waiting for your yes. If a CAPTCHA appears, solve it in the browser window. Other sites (Workday, Taleo, company portals) are logged with their link for you to apply by hand. Every outcome is recorded in `data/applications.csv`, and jobs you've applied to are skipped next time.
 

@@ -2,13 +2,14 @@
 
 import os
 import random
+import threading
 import time
 from pathlib import Path
 from typing import Any, Optional
 from urllib.parse import urlparse
 
 from selenium import webdriver
-from selenium.common.exceptions import TimeoutException
+from selenium.common.exceptions import SessionNotCreatedException, TimeoutException
 from selenium.webdriver.chrome.options import Options
 from selenium.webdriver.common.by import By
 from selenium.webdriver.common.keys import Keys
@@ -68,6 +69,12 @@ class BrowserManager:
         # A Chrome driver and its WebDriverWait once start() has run, otherwise None
         self.driver: Any = None
         self.wait: Any = None
+        # Set to stop a background task: its next page load or wait acts like Ctrl+C
+        self.cancelled = threading.Event()
+
+    def _check_cancelled(self):
+        if self.cancelled.is_set():
+            raise KeyboardInterrupt
 
     def create_driver(self) -> webdriver.Chrome:
         """
@@ -126,7 +133,15 @@ class BrowserManager:
             chrome_options.binary_location = config.chrome_binary
 
         # Selenium Manager finds or downloads a matching driver
-        driver = webdriver.Chrome(options=chrome_options)
+        try:
+            driver = webdriver.Chrome(options=chrome_options)
+        except SessionNotCreatedException as e:
+            if profile and Path(profile, "SingletonLock").is_symlink():
+                raise RuntimeError(
+                    f"Chrome is already open with linkedin-spider's profile ({profile}). "
+                    "Close that window, or let the other run finish, and try again."
+                ) from e
+            raise
 
         # Set page load timeout
         driver.set_page_load_timeout(60)
@@ -254,6 +269,7 @@ class BrowserManager:
 
         except Exception as e:
             logger.error(f"LinkedIn login failed: {e}")
+            logger.debug("Login error details", exc_info=True)
             return False
 
     def _visible(self, selector: str) -> Any:
@@ -301,7 +317,8 @@ class BrowserManager:
         # A max below the min is a config mistake: honour the larger minimum
         delay = random.uniform(min_delay, max(min_delay, max_delay))
         logger.debug(f"Waiting {delay:.1f} seconds...")
-        time.sleep(delay)
+        self.cancelled.wait(delay)
+        self._check_cancelled()
 
     def get(self, url: str):
         """
@@ -310,6 +327,7 @@ class BrowserManager:
         Args:
             url: URL to navigate to
         """
+        self._check_cancelled()
         if self.driver is None:
             self.start()
 

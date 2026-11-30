@@ -55,7 +55,6 @@ def interactive_menu():
         elif choice == "9":
             commands.help_command()
         elif choice == "0":
-            display.console.print("\n[cyan]👋 Goodbye![/cyan]\n")
             break
         else:
             display.warning(f"Invalid option: {choice}")
@@ -69,7 +68,7 @@ def callback(
     """
     LinkedIn Spider - Professional profile scraping tool.
 
-    By default, runs in interactive mode with a menu.
+    By default, opens a chat: say what you want and confirm the task it sets up.
     Use subcommands for specific operations.
     """
     # These write nothing but what they're asked to, not even a log
@@ -80,10 +79,11 @@ def callback(
     if ctx.invoked_subcommand is not None:
         return
 
-    # No subcommand provided - run interactive menu
+    # No subcommand: the intro, then the chat (the classic menu is behind /menu)
     try:
-        # Run interactive menu (it will show welcome screen)
-        interactive_menu()
+        from linkedin_spider.cli import chat
+
+        chat.run(menu=interactive_menu)
 
     except KeyboardInterrupt:
         display.console.print("\n\n[yellow]⚠️  Interrupted by user[/yellow]")
@@ -303,9 +303,20 @@ def me(
         None, help="Your LinkedIn profile URL (default: found from your login)"
     ),
     refresh: bool = typer.Option(False, "--refresh", help="Re-read it from LinkedIn"),
+    photo_only: bool = typer.Option(
+        False, "--photo-only", help="Only save your profile photo for your CVs"
+    ),
 ):
     """Read your LinkedIn profile into data/me.json, the source of every CV."""
-    _run(lambda: commands.run_capture_me(profile_url, refresh))
+    if photo_only:
+        _run(lambda: commands.run_capture_photo(profile_url))
+    else:
+        _run(lambda: commands.run_capture_me(profile_url, refresh))
+
+
+DESIGN_HELP = "Let the design agent restyle CVs (default: cv.design in config)"
+PHOTO_HELP = "Put your LinkedIn photo on CVs and letters (default: cv.photo)"
+REVIEW_HELP = "Have the review agent check CVs and letters (default: cv.review)"
 
 
 @app.command()
@@ -319,9 +330,23 @@ def cv(
     cover_letters: bool = typer.Option(
         False, "--cover-letters", help="Also write a one-page cover letter per job"
     ),
+    design: Optional[bool] = typer.Option(
+        None, "--design/--no-design", help=DESIGN_HELP
+    ),
+    photo: Optional[bool] = typer.Option(None, "--photo/--no-photo", help=PHOTO_HELP),
+    review: Optional[bool] = typer.Option(
+        None, "--review/--no-review", help=REVIEW_HELP
+    ),
+    auto: Optional[bool] = typer.Option(
+        None, "--auto/--no-auto", help="Don't open each document for your approval"
+    ),
 ):
-    """Build a CV for each job, written from your profile and focused on the job."""
-    _run(lambda: commands.run_build_cvs(jobs_file, pages, rebuild, docx, cover_letters))
+    """Build a CV for each job: written, reviewed and designed by agents, then shown to you."""
+    _run(
+        lambda: commands.run_build_cvs(
+            jobs_file, pages, rebuild, docx, cover_letters, design, photo, review, auto
+        )
+    )
 
 
 @app.command()
@@ -330,19 +355,36 @@ def apply(
     pages: int = typer.Option(
         2, "--pages", "-p", min=1, max=2, help="Maximum pages for CVs built on the way"
     ),
-    cover_letters: bool = typer.Option(
-        False,
-        "--cover-letters",
-        help="Write cover letters for jobs without one (existing ones are always used)",
+    cover_letters: Optional[bool] = typer.Option(
+        None,
+        "--cover-letters/--no-cover-letters",
+        help="Write a cover letter when a form takes one (default: apply.cover_letters)",
     ),
     external: bool = typer.Option(
         False,
         "--external",
         help="Also apply on Greenhouse and Lever company sites for jobs without Easy Apply",
     ),
+    auto: Optional[bool] = typer.Option(
+        None,
+        "--auto/--no-auto",
+        help="No human in the loop: no previews or questions, submits by itself "
+        "(default: apply.auto)",
+    ),
+    design: Optional[bool] = typer.Option(
+        None, "--design/--no-design", help=DESIGN_HELP
+    ),
+    photo: Optional[bool] = typer.Option(None, "--photo/--no-photo", help=PHOTO_HELP),
+    review: Optional[bool] = typer.Option(
+        None, "--review/--no-review", help=REVIEW_HELP
+    ),
 ):
-    """Guided Easy Apply: fills each form with the job's CV, you confirm every Submit."""
-    _run(lambda: commands.run_apply(jobs_file, pages, cover_letters, external))
+    """Apply with Easy Apply: fills each form with the job's CV and letter, you confirm every Submit."""
+    _run(
+        lambda: commands.run_apply(
+            jobs_file, pages, cover_letters, external, auto, design, photo, review
+        )
+    )
 
 
 @app.command()

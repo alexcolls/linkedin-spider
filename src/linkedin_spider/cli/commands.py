@@ -1,5 +1,6 @@
 """CLI commands for LinkedIn Spider."""
 
+import webbrowser
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional
 
@@ -18,6 +19,7 @@ from linkedin_spider.core.cv import (
     build_cover_letter,
     build_cv,
     capture_me,
+    capture_photo,
     find_cover_letter,
     find_cv,
     load_me,
@@ -349,6 +351,7 @@ def run_find_jobs(
     output: str = "jobs",
     rank: bool = True,
     min_fit: int = 4,
+    confirm: bool = True,
 ) -> Optional[Path]:
     """Plan a search with Claude, run it, rank the results and save them as CSV."""
     plan = plan_search(request, ask_user)
@@ -377,7 +380,7 @@ def run_find_jobs(
         Panel("\n".join(lines), title="Search plan", border_style="cyan")
     )
 
-    if not display.confirm("Search with this plan?", default=True):
+    if confirm and not display.confirm("Search with this plan?", default=True):
         return None
 
     jobs = search_jobs(plan)
@@ -440,6 +443,16 @@ def run_capture_me(profile_url: Optional[str] = None, refresh: bool = False) -> 
     return me
 
 
+def run_capture_photo(profile_url: Optional[str] = None) -> Optional[Path]:
+    """Save your LinkedIn profile photo for your CVs."""
+    path = capture_photo(profile_url)
+    if path:
+        display.success(f"Saved your profile photo to {path}")
+    else:
+        display.warning("No profile photo found. You can put one at data/photo.jpg")
+    return path
+
+
 def _require_me() -> Me:
     me = load_me()
     if me is None:
@@ -462,16 +475,37 @@ def _jobs_from(path: Optional[Path]) -> List[Job]:
     return jobs
 
 
+def _approve_document(path: Path, kind: str) -> str:
+    """Open a new CV or letter for you, and ask whether to use it."""
+    webbrowser.open(path.resolve().as_uri())
+    display.console.print(
+        f"\n[bold]Your {kind} is open:[/bold] [dim]{escape(str(path))}[/dim]"
+    )
+    return display.prompt(
+        f"Use this {kind}? [Y]es / [n]o / or type what to change", default="y"
+    )
+
+
+def _approver(auto: Optional[bool]) -> Any:
+    """Who approves new documents: you, unless running without a human."""
+    return None if (config.auto_apply if auto is None else auto) else _approve_document
+
+
 def run_build_cvs(
     jobs_file: Optional[Path],
     pages: int = 2,
     rebuild: bool = False,
     docx: bool = False,
     cover_letters: bool = False,
+    design: Optional[bool] = None,
+    photo: Optional[bool] = None,
+    review: Optional[bool] = None,
+    auto: Optional[bool] = None,
 ) -> List[Path]:
     """Build a tailored CV (and cover letter) for each job that doesn't have one."""
     me = _require_me()
     jobs = _jobs_from(jobs_file)
+    approve = _approver(auto)
     paths = []
 
     for i, job in enumerate(jobs, 1):
@@ -495,11 +529,23 @@ def run_build_cvs(
             fetch_job(job)
             if cv_path is None:
                 display.info(f"{step} Writing the CV for {job.label}")
-                cv_path = build_cv(me, job, pages, docx)
+                cv_path = build_cv(
+                    me,
+                    job,
+                    pages,
+                    docx,
+                    design=design,
+                    photo=photo,
+                    review=review,
+                    approve=approve,
+                )
                 display.success(str(cv_path))
             if need_cover:
                 display.info(f"{step} Writing the cover letter for {job.label}")
-                display.success(str(build_cover_letter(me, job)))
+                letter = build_cover_letter(
+                    me, job, review=review, photo=photo, approve=approve
+                )
+                display.success(str(letter))
             paths.append(cv_path)
         except (CVError, ValueError) as e:
             display.error(f"{job.label or job.url}: {e}")
@@ -535,38 +581,75 @@ def _confirm_application(
     display.console.print(f"[dim]{escape(job.apply_url or job.url)}[/dim]")
     for document in documents:
         display.console.print(f"[dim]  {escape(str(document))}[/dim]")
-    return display.confirm("Submit this application?", default=False)
+
+    while True:
+        choice = display.prompt(
+            "Submit this application? [y]es / [n]o / [v]iew documents", default="n"
+        ).lower()
+        if choice in ("v", "view"):
+            # The exact files being sent, in your default PDF viewer
+            for document in documents:
+                webbrowser.open(document.resolve().as_uri())
+            continue
+        return choice in ("y", "yes")
 
 
 def run_apply(
     jobs_file: Optional[Path],
     pages: int = 2,
-    cover_letters: bool = False,
+    cover_letters: Optional[bool] = None,
     external: bool = False,
+    auto: Optional[bool] = None,
+    design: Optional[bool] = None,
+    photo: Optional[bool] = None,
+    review: Optional[bool] = None,
 ) -> Dict[str, int]:
-    """Guided applications over a jobs file."""
+    """Guided applications over a jobs file, or fully automatic ones."""
     me = _require_me()
     jobs = _jobs_from(jobs_file)
+    auto = config.auto_apply if auto is None else auto
 
     where = "your LinkedIn account" + (
         " and on Greenhouse and Lever company sites" if external else ""
     )
-    display.warning(
-        f"⚠️  This sends real job applications from {where}.\n"
-        f"   You'll review each one before it's submitted, up to "
-        f"{MAX_APPLICATIONS_PER_RUN} per run."
-    )
-    if not display.confirm("Start?", default=False):
-        return {}
+    if auto:
+        display.warning(
+            f"⚠️  Automatic mode: applications are sent from {where} without "
+            f"previews or questions, up to {MAX_APPLICATIONS_PER_RUN} per run.\n"
+            "   Jobs with questions your profile and saved answers can't answer "
+            "are skipped."
+        )
+
+        def confirm(job: Job, answers: Dict[str, str], documents: List[Path]) -> bool:
+            logger.info(f"Submitting {job.label or job.url} ({len(answers)} answers)")
+            return True
+
+        def asker(questions: List[Question]) -> List[str]:
+            return [""] * len(questions)
+
+        approve = None
+    else:
+        display.warning(
+            f"⚠️  This sends real job applications from {where}.\n"
+            "   New CVs and cover letters open for you to check, and you confirm "
+            f"each application, up to {MAX_APPLICATIONS_PER_RUN} per run."
+        )
+        if not display.confirm("Start?", default=False):
+            return {}
+        confirm, asker, approve = _confirm_application, ask_user, _approve_document
 
     counts = apply_to_jobs(
         jobs,
         me,
-        _confirm_application,
-        ask_user,
+        confirm,
+        asker,
         pages,
         cover_letters=cover_letters,
         external=external,
+        approve=approve,
+        design=design,
+        photo=photo,
+        review=review,
     )
     display.success(
         ", ".join(f"{n} {status}" for status, n in counts.items() if n)
@@ -623,9 +706,12 @@ def apply_command():
         lambda: run_apply(
             _pick_jobs_file(),
             _pick_pages(),
-            cover_letters=display.confirm("Write cover letters for jobs without one?"),
             external=display.confirm(
                 "Also apply on Greenhouse and Lever company sites?"
+            ),
+            auto=display.confirm(
+                "Fully automatic (no previews or questions, submits by itself)?",
+                default=config.auto_apply,
             ),
         )
     )
