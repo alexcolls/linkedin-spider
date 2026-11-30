@@ -1,17 +1,27 @@
 """Display utilities for CLI interface."""
 
+import itertools
 import sys
+import threading
+import time
 from pathlib import Path
-from typing import List, Optional
+from typing import Any, Callable, Dict, List, Optional
 
-from rich.console import Console
+from rich.color import Color, blend_rgb
+from rich.console import Console, Group
+from rich.live import Live
 from rich.markup import escape
 from rich.panel import Panel
+from rich.style import Style
 from rich.table import Table
+from rich.text import Text
 
 from linkedin_spider.models import Profile
 
 console = Console()
+
+# Set by the chat: a background task's questions are asked there instead
+task_prompt: Optional[Callable[[str], str]] = None
 
 
 def load_ascii_art(filename: str) -> str:
@@ -60,6 +70,102 @@ def show_welcome():
         )
 
 
+CYAN = Color.parse("#00d7ff").get_truecolor()
+BLUE = Color.parse("#1e50dc").get_truecolor()
+
+
+def play_intro():
+    """The spider drops down its thread, then the banner appears. Ctrl+C skips it."""
+    if not console.is_terminal:
+        return
+    art = load_ascii_art("spider.txt").rstrip("\n").split("\n")
+    banner = load_ascii_art("banner.txt").rstrip("\n").split("\n")
+    thread = list(itertools.takewhile(lambda line: line.strip() == "|", art))
+    body = art[len(thread) :]
+
+    console.clear()
+    try:
+        with Live(console=console, auto_refresh=False) as live:
+            for drop in range(len(thread) + 1):
+                frame = Text("\n".join(thread[:drop] + body), style="bold red")
+                live.update(frame, refresh=True)
+                time.sleep(0.12)
+        for i, line in enumerate(banner):
+            colour = blend_rgb(CYAN, BLUE, i / max(len(banner) - 1, 1))
+            style = Style(color=Color.from_triplet(colour), bold=True)
+            console.print(Text(line, style=style), justify="center")
+            time.sleep(0.03)
+    except KeyboardInterrupt:
+        pass
+
+
+EXAMPLES = [
+    "Read my LinkedIn profile",
+    "Find remote Python backend jobs in Spain posted this week",
+    "Build CVs and cover letters for the best 5 jobs, then apply",
+]
+SLASH_COMMANDS = {
+    "/status": "what's saved: profile, jobs, CVs, applications",
+    "/task": "the running or last task, with its log",
+    "/stop": "stop the running task",
+    "/menu": "the classic menu",
+    "/clear": "start a new conversation",
+    "/help": "this list",
+    "/exit": "leave",
+}
+
+
+def show_commands():
+    table = Table(show_header=False, box=None, padding=(0, 2))
+    for command, description in SLASH_COMMANDS.items():
+        table.add_row(f"[bold cyan]{command}[/bold cyan]", description)
+    console.print(table)
+
+
+def show_chat_welcome(status: Dict[str, Any]):
+    """Greet, show what's set up, and what you can ask or type."""
+    profile = status.get("profile")
+    name = profile["name"].split()[0] if profile and profile.get("name") else ""
+    greeting = (
+        f"Welcome back, {escape(name)}!" if name else "Welcome to LinkedIn Spider!"
+    )
+
+    jobs = status.get("jobs_file")
+    checks = [
+        ("profile", bool(profile)),
+        (f"{jobs['count']} jobs" if jobs else "no jobs yet", bool(jobs)),
+        (f"{status.get('cvs', 0)} CVs", bool(status.get("cvs"))),
+        (f"{status.get('applications', 0)} applications", True),
+    ]
+    row = "  ".join(
+        f"[green]✓[/green] {label}" if ok else f"[dim]○ {label}[/dim]"
+        for label, ok in checks
+    )
+    first = [] if profile else ["[yellow]Start with: read my LinkedIn profile[/yellow]"]
+    examples = "\n".join(f'  [dim]›[/dim] "{e}"' for e in EXAMPLES)
+    commands = "  ".join(f"[cyan]{c}[/cyan]" for c in SLASH_COMMANDS)
+
+    console.print(
+        Panel(
+            Group(
+                f"[bold]{greeting}[/bold] Tell me what you're after and I'll "
+                "set up a task for you to confirm.",
+                "",
+                row + f"  [dim]· {escape(str(status.get('model', '')))}[/dim]",
+                *first,
+                "",
+                "[bold]Try[/bold]",
+                examples,
+                "",
+                commands,
+            ),
+            title="[bold red]🕷  LinkedIn Spider[/bold red]",
+            border_style="red",
+            padding=(1, 2),
+        )
+    )
+
+
 def get_key():
     """Get a single keypress from the user."""
     # Unix only. On other platforms this raises, and the menu falls back to typed input.
@@ -95,7 +201,7 @@ def show_menu(selected_index: int = 0):
         ("7", "🚀  Guided Easy Apply"),
         ("8", "⚙️   Configure Settings"),
         ("9", "❓  Help"),
-        ("0", "🚪  Exit"),
+        ("0", "💬  Back to chat"),
     ]
 
     menu_table = Table(show_header=False, box=None, padding=(0, 2))
@@ -308,11 +414,11 @@ def prompt(message: str, default: Optional[str] = None) -> str:
     if default:
         message = f"{message} [{default}]"
 
-    return (
-        console.input(f"[bold cyan]➤[/bold cyan] {escape(message)}: ").strip()
-        or default
-        or ""
-    )
+    if task_prompt and threading.current_thread() is not threading.main_thread():
+        reply = task_prompt(message)
+    else:
+        reply = console.input(f"[bold cyan]➤[/bold cyan] {escape(message)}: ")
+    return reply.strip() or default or ""
 
 
 def confirm(message: str, default: bool = False) -> bool:

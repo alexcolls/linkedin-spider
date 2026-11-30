@@ -2,15 +2,19 @@
 
 import base64
 import re
+import time
+import urllib.request
 import zipfile
 from html import escape
 from pathlib import Path
-from typing import Any, List, Optional
+from typing import Any, Callable, List, Optional
+from urllib.parse import urlparse
 from xml.sax.saxutils import escape as xml_escape
 
 from pydantic import BaseModel
 
 from linkedin_spider import ai
+from linkedin_spider.core import agents
 from linkedin_spider.core.browser import browser, headless_chrome
 from linkedin_spider.core.jobs import Job
 from linkedin_spider.core.profile_parser import raise_if_blocked
@@ -31,8 +35,23 @@ DETAIL_SECTIONS = [
     "courses",
 ]
 
-# Writing a CV, then fixing it when it's ungrounded or too long
-MAX_CV_ATTEMPTS = 3
+# Drafts the writer gets to produce a grounded CV that fits, the reviewer is
+# happy with: the first, plus revisions
+MAX_CV_ATTEMPTS = 4
+# Times you can send a CV or letter back with your own changes
+MAX_YOUR_REVISIONS = 3
+
+# Called with (pdf, "CV" or "cover letter") once a document is ready. Returns
+# "yes", "no", or the changes you want in your own words.
+Approve = Callable[[Path, str], str]
+
+# The profile photo LinkedIn shows, from its image CDN
+PHOTO_JS = """
+return [...document.querySelectorAll('main img')]
+  .filter(i => /profile-displayphoto/.test(i.currentSrc || i.src))
+  .sort((a, b) => b.naturalWidth - a.naturalWidth)
+  .map(i => i.currentSrc || i.src)[0] || null;
+"""
 
 
 class CVError(Exception):
@@ -171,6 +190,30 @@ def save_me(me: Me) -> Path:
     return path
 
 
+def _my_profile(profile_url: Optional[str] = None) -> str:
+    """Your profile URL: the one given, or found from the logged-in session."""
+    if profile_url:
+        base = normalize_profile_url(profile_url)
+    else:
+        # LinkedIn's app moves /in/me/ on to the logged-in member's own profile,
+        # a moment after the page loads
+        browser.get("https://www.linkedin.com/in/me/")
+        base = ""
+        for _ in range(15):
+            raise_if_blocked(browser.current_url)
+            url = browser.current_url
+            if is_profile_url(url) and not normalize_profile_url(url).endswith(
+                "/in/me"
+            ):
+                base = normalize_profile_url(url)
+                break
+            time.sleep(1)
+        if not base:
+            raise CVError("Couldn't find your profile. Pass its URL: me <url>")
+        logger.info(f"Your profile: {base}")
+    return base
+
+
 def capture_me(profile_url: Optional[str] = None) -> Me:
     """
     Read your LinkedIn profile and its detail pages, and structure them with Claude.
@@ -190,18 +233,7 @@ def capture_me(profile_url: Optional[str] = None) -> Me:
             "LINKEDIN_EMAIL and LINKEDIN_PASSWORD in .env"
         )
 
-    if profile_url:
-        base = normalize_profile_url(profile_url)
-    else:
-        # LinkedIn sends /in/me/ on to the logged-in member's own profile
-        browser.get("https://www.linkedin.com/in/me/")
-        raise_if_blocked(browser.current_url)
-        if not is_profile_url(browser.current_url):
-            raise CVError("Couldn't find your profile. Pass its URL: me <url>")
-        base = normalize_profile_url(browser.current_url)
-        if base.endswith("/in/me"):
-            raise CVError("Couldn't find your profile. Pass its URL: me <url>")
-        logger.info(f"Your profile: {base}")
+    base = _my_profile(profile_url)
 
     pages = []
     for path in ["", *(f"details/{section}/" for section in DETAIL_SECTIONS)]:
@@ -218,6 +250,8 @@ def capture_me(profile_url: Optional[str] = None) -> Me:
         text = browser.driver.execute_script(
             "return document.querySelector('main')?.innerText || ''"
         )
+        if not path:
+            save_photo(browser.driver.execute_script(PHOTO_JS))
         pages.append(f'<page url="{url}">\n{text}\n</page>')
         browser.random_delay()
 
@@ -225,6 +259,51 @@ def capture_me(profile_url: Optional[str] = None) -> Me:
     if not me.contact.links:
         me.contact.links = [base]
     return me
+
+
+def capture_photo(profile_url: Optional[str] = None) -> Optional[Path]:
+    """Save just your profile photo, for a profile captured before photos were."""
+    browser.start()
+    if not browser.login_linkedin():
+        raise CVError("Couldn't log in to LinkedIn")
+    base = _my_profile(profile_url)
+    browser.get(f"{base}/")
+    raise_if_blocked(browser.current_url)
+    time.sleep(3)
+    return save_photo(browser.driver.execute_script(PHOTO_JS))
+
+
+def photo_path() -> Path:
+    return config.data_dir / "photo.jpg"
+
+
+def save_photo(url: Optional[str]) -> Optional[Path]:
+    """Save your LinkedIn profile photo for your CVs. Failing just means no photo."""
+    host = (urlparse(url).hostname or "") if url else ""
+    if not url or not (host == "licdn.com" or host.endswith(".licdn.com")):
+        logger.info("No profile photo found")
+        return None
+    try:
+        request = urllib.request.Request(url, headers={"Accept": "image/*"})
+        with urllib.request.urlopen(request, timeout=20) as response:
+            data = response.read(5_000_000)
+    except Exception as e:
+        logger.warning(f"Couldn't download your profile photo: {e}")
+        return None
+    path = create_private_file(photo_path())
+    path.write_bytes(data)
+    logger.info(f"Saved your profile photo to {path}")
+    return path
+
+
+def load_photo() -> Optional[str]:
+    """Your profile photo as a data URI, if there is one."""
+    path = photo_path()
+    if not path.exists():
+        return None
+    data = path.read_bytes()
+    kind = "png" if data.startswith(b"\x89PNG") else "jpeg"
+    return f"data:image/{kind};base64,{base64.b64encode(data).decode('ascii')}"
 
 
 def _norm(text: str) -> str:
@@ -336,104 +415,194 @@ def html_to_pdf(html: str) -> bytes:
 
 
 CSS = """
+:root { --accent: ACCENT; }
 body { font-family: Arial, "Liberation Sans", Helvetica, sans-serif; font-size: 10pt;
   line-height: 1.35; color: #1a1a1a; margin: 0; }
-h1 { font-size: 20pt; margin: 0; }
+.cv { display: flex; flex-direction: column; }
+.header { display: flex; align-items: center; gap: 14px; margin-bottom: 6px; }
+.photo { width: 74px; height: 74px; border-radius: 50%; object-fit: cover; }
+.name { font-size: 20pt; margin: 0; }
 .headline { font-size: 11.5pt; color: #333; margin: 2px 0 4px; }
 .contact { font-size: 9pt; color: #444; }
-h2 { font-size: 11pt; text-transform: uppercase; letter-spacing: .05em; color: #0a4d8c;
-  border-bottom: 1px solid #c8d3df; margin: 12px 0 5px; padding-bottom: 2px; }
+h2 { font-size: 11pt; text-transform: uppercase; letter-spacing: .05em;
+  color: var(--accent); border-bottom: 1px solid #c8d3df; margin: 12px 0 5px;
+  padding-bottom: 2px; }
 p { margin: 0 0 4px; }
-.item { margin: 0 0 7px; page-break-inside: avoid; }
+.item { margin: 0 0 7px; break-inside: avoid; }
 .item-head { display: flex; justify-content: space-between; gap: 12px; }
 .dates, .where { color: #555; white-space: nowrap; }
 ul { margin: 3px 0 0 16px; padding: 0; }
 li { margin: 0 0 2px; }
+.skills .skill:not(:last-child)::after { content: " · "; }
+.letter p { margin: 0 0 10px; }
+.layout-sidebar .cv { display: grid; grid-template-columns: 31% 1fr;
+  grid-template-areas: "header header" "sidebar main"; column-gap: 20px; }
+.layout-sidebar .header { grid-area: header; }
+.layout-sidebar .main { grid-area: main; }
+.layout-sidebar .sidebar { grid-area: sidebar; }
 """
 
 
-def render_html(cv: TailoredCV, me: Me) -> str:
-    """Lay out a CV as single-column HTML that applicant tracking systems can read."""
+def _page(
+    body: str, title: str, language: str, layout: str, accent: str, css: str, kind: str
+) -> str:
+    e = escape
+    style = CSS.replace(
+        "ACCENT",
+        accent if agents.HEX_COLOUR.fullmatch(accent) else agents.DEFAULT_ACCENT,
+    )
+    return (
+        f'<!doctype html><html lang="{e(language)}"><head><meta charset="utf-8">'
+        f"<title>{e(title)}</title><style>{style}\n{css}</style></head>"
+        f'<body class="layout-{e(layout)} doc-{kind}"><div class="cv">{body}</div>'
+        "</body></html>"
+    )
+
+
+def _header(me: Me, headline: str, photo: Optional[str]) -> str:
+    e = escape
+    contact = [me.location, me.contact.email, me.contact.phone, *me.contact.links]
+    picture = f'<img class="photo" src="{e(photo)}" alt="">' if photo else ""
+    return (
+        f'<header class="header">{picture}<div class="identity">'
+        f'<h1 class="name">{e(me.name)}</h1>'
+        + (f'<div class="headline">{e(headline)}</div>' if headline else "")
+        + f'<div class="contact">{" · ".join(e(c) for c in contact if c)}</div>'
+        "</div></header>"
+    )
+
+
+def render_html(
+    cv: TailoredCV,
+    me: Me,
+    layout: str = "single",
+    accent: str = agents.DEFAULT_ACCENT,
+    css: str = "",
+    photo: Optional[str] = None,
+) -> str:
+    """
+    Lay out a CV as HTML with fixed hooks for the designer's CSS.
+
+    The main column comes first in the document, so applicant tracking systems
+    read it in the same order whichever layout is used.
+    """
     e = escape
 
     def dates(start: str, end: str) -> str:
         return e(" – ".join(part for part in (start, end) if part))
 
-    contact = [me.location, me.contact.email, me.contact.phone, *me.contact.links]
-    parts = [
-        f"<h1>{e(me.name)}</h1>",
-        f'<div class="headline">{e(cv.headline)}</div>',
-        f'<div class="contact">{" · ".join(e(c) for c in contact if c)}</div>',
-        f"<h2>{e(cv.headings.summary)}</h2><p>{e(cv.summary)}</p>",
-    ]
+    def section(title: str, inner: str, name: str = "") -> str:
+        return f'<section class="section {name}"><h2>{e(title)}</h2>{inner}</section>'
+
+    main = [section(cv.headings.summary, f"<p>{e(cv.summary)}</p>", "summary")]
 
     if cv.experience:
-        parts.append(f"<h2>{e(cv.headings.experience)}</h2>")
+        roles = []
         for role in cv.experience:
             bullets = "".join(f"<li>{e(b)}</li>" for b in role.bullets)
             where = f" · {e(role.location)}" if role.location else ""
-            parts.append(
+            roles.append(
                 '<div class="item"><div class="item-head">'
-                f"<span><strong>{e(role.title)}</strong> · {e(role.company)}"
+                f'<span class="role"><strong>{e(role.title)}</strong> · {e(role.company)}'
                 f'<span class="where">{where}</span></span>'
                 f'<span class="dates">{dates(role.start, role.end)}</span></div>'
                 f"<ul>{bullets}</ul></div>"
             )
-
-    if cv.skills:
-        parts.append(
-            f"<h2>{e(cv.headings.skills)}</h2><p>{' · '.join(e(s) for s in cv.skills)}</p>"
-        )
+        main.append(section(cv.headings.experience, "".join(roles), "experience"))
 
     if cv.education:
-        parts.append(f"<h2>{e(cv.headings.education)}</h2>")
+        schools = []
         for edu in cv.education:
             degree = ", ".join(e(x) for x in (edu.degree, edu.field) if x)
-            parts.append(
+            schools.append(
                 '<div class="item"><div class="item-head">'
-                f"<span><strong>{degree}</strong> · {e(edu.school)}</span>"
+                f'<span class="role"><strong>{degree}</strong> · {e(edu.school)}</span>'
                 f'<span class="dates">{dates(edu.start, edu.end)}</span></div></div>'
             )
+        main.append(section(cv.headings.education, "".join(schools), "education"))
 
+    side = []
+    if cv.skills:
+        skills = "".join(f'<span class="skill">{e(s)}</span>' for s in cv.skills)
+        side.append(
+            section(
+                cv.headings.skills, f'<p class="skills">{skills}</p>', "skills-section"
+            )
+        )
     if cv.languages:
-        langs = " · ".join(
-            e(f"{lang.name} ({lang.proficiency})" if lang.proficiency else lang.name)
+        langs = "".join(
+            f"<li>{e(f'{lang.name} ({lang.proficiency})' if lang.proficiency else lang.name)}</li>"
             for lang in cv.languages
         )
-        parts.append(f"<h2>{e(cv.headings.languages)}</h2><p>{langs}</p>")
+        side.append(
+            section(
+                cv.headings.languages,
+                f'<ul class="languages">{langs}</ul>',
+                "languages-section",
+            )
+        )
+    for extra in cv.extra_sections:
+        items = "".join(f"<li>{e(item)}</li>" for item in extra.items)
+        side.append(section(extra.title, f"<ul>{items}</ul>"))
 
-    for section in cv.extra_sections:
-        items = "".join(f"<li>{e(item)}</li>" for item in section.items)
-        parts.append(f"<h2>{e(section.title)}</h2><ul>{items}</ul>")
-
-    return (
-        f'<!doctype html><html lang="{e(cv.language)}"><head><meta charset="utf-8">'
-        f"<title>{e(me.name)}</title><style>{CSS}</style></head>"
-        f"<body>{''.join(parts)}</body></html>"
+    body = (
+        _header(me, cv.headline, photo)
+        + f'<main class="main">{"".join(main)}</main>'
+        + f'<aside class="sidebar">{"".join(side)}</aside>'
     )
+    return _page(body, me.name, cv.language, layout, accent, css, "cv")
 
 
-def build_cv(me: Me, job: Job, max_pages: int = 2, docx: bool = False) -> Path:
+def _is_yes(answer: str) -> bool:
+    return answer.strip().lower() in ("", "y", "yes", "s", "si", "sí")
+
+
+def _is_no(answer: str) -> bool:
+    return answer.strip().lower() in ("n", "no")
+
+
+def build_cv(
+    me: Me,
+    job: Job,
+    max_pages: int = 2,
+    docx: bool = False,
+    *,
+    design: Optional[bool] = None,
+    photo: Optional[bool] = None,
+    review: Optional[bool] = None,
+    approve: Optional[Approve] = None,
+) -> Path:
     """
-    Write, check and print a CV for one job.
+    Write, review, design and print a CV for one job.
 
-    Claude gets another try when the CV states something the profile doesn't, or
-    doesn't fit max_pages.
+    The writer drafts from the profile. A draft goes back to the writer when it
+    states something the profile doesn't, when the reviewer asks for changes, or
+    when it doesn't fit max_pages. The designer then restyles the final draft.
 
     Args:
         me: Your profile
         job: The job, with its description
         max_pages: Page limit, 1 or 2
         docx: Also save a Word version next to the PDF
+        design: Let the design agent restyle it (default: cv.design in config)
+        photo: Put your profile photo on it (default: cv.photo in config)
+        review: Have the review agent check it (default: cv.review in config)
+        approve: Shows you the PDF and returns "yes", "no" or your changes.
+            None approves it automatically.
 
     Returns:
         Path to the PDF. The structured CV is saved next to it as JSON.
 
     Raises:
-        CVError: If no grounded CV fits after MAX_CV_ATTEMPTS
+        CVError: If no acceptable CV came out, or you turned it down
         ai.AIError: If Claude can't be reached or declines
     """
-    system = f"{CV_SYSTEM}\n\n<profile>\n{me.model_dump_json(indent=1)}\n</profile>"
+    design = config.cv_design if design is None else design
+    review = config.cv_review if review is None else review
+    picture = load_photo() if (config.cv_photo if photo is None else photo) else None
+
+    profile = me.model_dump_json(indent=1)
+    system = f"{CV_SYSTEM}\n\n<profile>\n{profile}\n</profile>"
     messages: List[Any] = [
         {
             "role": "user",
@@ -445,45 +614,108 @@ def build_cv(me: Me, job: Job, max_pages: int = 2, docx: bool = False) -> Path:
         }
     ]
 
+    label = job.label or job.url
+    attempts, budget, reviews, revisions = 0, MAX_CV_ATTEMPTS, 0, 0
     feedback = ""
-    for _ in range(MAX_CV_ATTEMPTS):
+    while attempts < budget:
+        attempts += 1
         cv = ai.ask(TailoredCV, system, messages, effort="high")
 
         problems = check_grounded(cv, me)
+        verdict = None
+        if not problems and review and reviews < agents.MAX_REVIEW_ROUNDS:
+            reviews += 1
+            verdict = agents.review_cv(cv.model_dump_json(indent=1), profile, job)
+
         if problems:
             feedback = (
                 "These aren't in my profile as written. Copy them exactly from "
                 "the profile, or leave them out: " + "; ".join(problems)
             )
+        elif verdict and not verdict.approved:
+            feedback = (
+                "A reviewer read this against the job and asks for these changes:\n- "
+                + "\n- ".join(verdict.issues)
+            )
         else:
-            pdf = html_to_pdf(render_html(cv, me))
-            pages = pdf_page_count(pdf)
-            if pages <= max_pages:
-                path = _save_cv(job, cv, pdf)
+            plain = html_to_pdf(render_html(cv, me, photo=picture))
+            pages = pdf_page_count(plain)
+            if pages > max_pages:
+                feedback = (
+                    f"That came out at {pages} pages and must fit {max_pages}. Shorten "
+                    "it: fewer bullets for older or less relevant roles, a shorter "
+                    "summary, and drop the least relevant sections."
+                )
+            else:
+                pdf, style = plain, None
+                if design:
+
+                    def render(
+                        layout: str, accent: str, css: str, draft: TailoredCV = cv
+                    ) -> Any:
+                        out = html_to_pdf(
+                            render_html(draft, me, layout, accent, css, picture)
+                        )
+                        return out, pdf_page_count(out)
+
+                    pdf, style = agents.design_cv(
+                        render, max_pages, job, picture is not None
+                    )
+                path = _save_cv(job, cv, pdf, style)
                 if docx:
                     write_docx(cv, me, path.with_suffix(".docx"))
-                return path
-            feedback = (
-                f"That came out at {pages} pages and must fit {max_pages}. Shorten "
-                "it: fewer bullets for older or less relevant roles, a shorter "
-                "summary, and drop the least relevant sections."
-            )
+                if approve is None:
+                    return path
 
-        logger.info(f"Revising the CV for {job.label or job.url}: {feedback}")
+                answer = approve(path, "CV")
+                if _is_yes(answer):
+                    return path
+                if _is_no(answer) or revisions >= MAX_YOUR_REVISIONS:
+                    _remove(path)
+                    raise CVError(f"You turned down the CV for {label}")
+                revisions += 1
+                budget += 1
+                feedback = f"Revise the CV with my feedback: {answer}"
+
+        logger.info(f"Revising the CV for {label}: {feedback}")
         messages.append({"role": "user", "content": feedback})
 
-    raise CVError(
-        f"Gave up on the CV for {job.label or job.url}. Last problem: {feedback}"
-    )
+    raise CVError(f"Gave up on the CV for {label}. Last problem: {feedback}")
 
 
-def _save_cv(job: Job, cv: TailoredCV, pdf: bytes) -> Path:
+def _remove(path: Path):
+    for suffix in (".pdf", ".json", ".docx", ".txt"):
+        path.with_suffix(suffix).unlink(missing_ok=True)
+    path.with_name(f"{path.stem}.style.json").unlink(missing_ok=True)
+
+
+def _save_cv(
+    job: Job, cv: TailoredCV, pdf: bytes, style: Optional[agents.Design] = None
+) -> Path:
     pdf_path = create_private_file(cv_dir() / f"{_file_name(job)}.pdf")
     pdf_path.write_bytes(pdf)
     create_private_file(pdf_path.with_suffix(".json")).write_text(
         cv.model_dump_json(indent=2), encoding="utf-8"
     )
+    style_path = pdf_path.with_name(f"{pdf_path.stem}.style.json")
+    if style:
+        create_private_file(style_path).write_text(
+            style.model_dump_json(indent=2), encoding="utf-8"
+        )
+    else:
+        style_path.unlink(missing_ok=True)
     return pdf_path
+
+
+def load_style(job_id: str) -> Optional[agents.Design]:
+    """The design the CV for a job was given, so its letter can match."""
+    cv_path = find_cv(job_id)
+    if cv_path is None:
+        return None
+    style_path = cv_path.with_name(f"{cv_path.stem}.style.json")
+    if not style_path.exists():
+        return None
+    return agents.Design.model_validate_json(style_path.read_text(encoding="utf-8"))
 
 
 # --- Word version ----------------------------------------------------------------
@@ -632,32 +864,72 @@ most relevant things from the profile with their evidence, and a brief close.
 added after it."""
 
 
-def render_cover_html(letter: CoverLetter, me: Me) -> str:
+def render_cover_html(
+    letter: CoverLetter,
+    me: Me,
+    style: Optional[agents.Design] = None,
+    photo: Optional[str] = None,
+) -> str:
+    """A letter with the same header and design as the CV it goes with."""
     e = escape
-    contact = [me.contact.email, me.contact.phone, me.location]
     body = "".join(f"<p>{e(p)}</p>" for p in letter.paragraphs)
-    return (
-        f'<!doctype html><html lang="{e(letter.language)}"><head><meta charset="utf-8">'
-        f"<title>{e(me.name)}</title><style>{CSS} p {{ margin: 0 0 10px; }}</style>"
-        f"</head><body><h1>{e(me.name)}</h1>"
-        f'<div class="contact">{" · ".join(e(c) for c in contact if c)}</div>'
-        f'<div style="height: 24px"></div><p>{e(letter.greeting)}</p>{body}'
-        f"<p>{e(letter.closing)}<br>{e(me.name)}</p></body></html>"
+    main = (
+        f'<main class="main letter"><p>{e(letter.greeting)}</p>{body}'
+        f"<p>{e(letter.closing)}<br>{e(me.name)}</p></main>"
+    )
+    accent = style.accent if style else agents.DEFAULT_ACCENT
+    css = style.css if style else ""
+    return _page(
+        _header(me, "", photo) + main,
+        me.name,
+        letter.language,
+        "single",
+        accent,
+        css,
+        "letter",
     )
 
 
-def build_cover_letter(me: Me, job: Job) -> Path:
+def letter_text(letter: CoverLetter, me: Me) -> str:
+    return "\n\n".join(
+        [letter.greeting, *letter.paragraphs, f"{letter.closing}\n{me.name}"]
+    )
+
+
+def build_cover_letter(
+    me: Me,
+    job: Job,
+    *,
+    review: Optional[bool] = None,
+    photo: Optional[bool] = None,
+    approve: Optional[Approve] = None,
+) -> Path:
     """
-    Write a one-page cover letter for a job.
+    Write, review and print a one-page cover letter for a job.
+
+    It takes the design of the job's CV, when there is one.
+
+    Args:
+        me: Your profile
+        job: The job, with its description
+        review: Have the review agent check it (default: cv.review in config)
+        photo: Put your profile photo on it (default: cv.photo in config)
+        approve: Shows you the PDF and returns "yes", "no" or your changes.
+            None approves it automatically.
 
     Returns:
         Path to the PDF. The plain text is saved next to it, for forms that ask
         for the letter in a text box.
 
     Raises:
-        CVError: If it doesn't fit one page after MAX_CV_ATTEMPTS
+        CVError: If no acceptable letter came out, or you turned it down
     """
-    system = f"{COVER_SYSTEM}\n\n<profile>\n{me.model_dump_json(indent=1)}\n</profile>"
+    review = config.cv_review if review is None else review
+    picture = load_photo() if (config.cv_photo if photo is None else photo) else None
+    style = load_style(job.job_id)
+
+    profile = me.model_dump_json(indent=1)
+    system = f"{COVER_SYSTEM}\n\n<profile>\n{profile}\n</profile>"
     messages: List[Any] = [
         {
             "role": "user",
@@ -669,21 +941,48 @@ def build_cover_letter(me: Me, job: Job) -> Path:
         }
     ]
 
-    for _ in range(MAX_CV_ATTEMPTS):
+    label = job.label or job.url
+    attempts, budget, reviews, revisions = 0, MAX_CV_ATTEMPTS, 0, 0
+    feedback = ""
+    while attempts < budget:
+        attempts += 1
         letter = ai.ask(CoverLetter, system, messages, effort="high")
-        pdf = html_to_pdf(render_cover_html(letter, me))
-        if pdf_page_count(pdf) <= 1:
-            path = create_private_file(cover_dir() / f"{_file_name(job)}.pdf")
-            path.write_bytes(pdf)
-            text = "\n\n".join(
-                [letter.greeting, *letter.paragraphs, f"{letter.closing}\n{me.name}"]
-            )
-            create_private_file(path.with_suffix(".txt")).write_text(
-                text, encoding="utf-8"
-            )
-            return path
-        messages.append(
-            {"role": "user", "content": "That's over one page. Make it shorter."}
-        )
+        text = letter_text(letter, me)
 
-    raise CVError(f"Couldn't fit the cover letter for {job.label or job.url} on a page")
+        verdict = None
+        if review and reviews < agents.MAX_REVIEW_ROUNDS:
+            reviews += 1
+            verdict = agents.review_letter(text, profile, job)
+
+        if verdict and not verdict.approved:
+            feedback = (
+                "A reviewer read this against the job and asks for these changes:\n- "
+                + "\n- ".join(verdict.issues)
+            )
+        else:
+            pdf = html_to_pdf(render_cover_html(letter, me, style, picture))
+            if pdf_page_count(pdf) > 1:
+                feedback = "That's over one page. Make it shorter."
+            else:
+                path = create_private_file(cover_dir() / f"{_file_name(job)}.pdf")
+                path.write_bytes(pdf)
+                create_private_file(path.with_suffix(".txt")).write_text(
+                    text, encoding="utf-8"
+                )
+                if approve is None:
+                    return path
+
+                answer = approve(path, "cover letter")
+                if _is_yes(answer):
+                    return path
+                if _is_no(answer) or revisions >= MAX_YOUR_REVISIONS:
+                    _remove(path)
+                    raise CVError(f"You turned down the cover letter for {label}")
+                revisions += 1
+                budget += 1
+                feedback = f"Revise the letter with my feedback: {answer}"
+
+        logger.info(f"Revising the cover letter for {label}: {feedback}")
+        messages.append({"role": "user", "content": feedback})
+
+    raise CVError(f"Gave up on the cover letter for {label}. Last problem: {feedback}")

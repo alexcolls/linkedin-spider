@@ -173,6 +173,38 @@ class Config:
             "model", "claude-opus-5-5", "ai", env=False
         )
 
+    def _switch(self, env_name: str, key: str, section: str, default: bool) -> bool:
+        """An on/off setting: the environment variable, else config.yaml."""
+        value = self.get(env_name)
+        if value is None:
+            value = self.get(key, default, section, env=False)
+        return bool(value)
+
+    @property
+    def cv_design(self) -> bool:
+        """Let the design agent restyle each CV."""
+        return self._switch("cv_design", "design", "cv", True)
+
+    @property
+    def cv_photo(self) -> bool:
+        """Put your profile photo on CVs and cover letters."""
+        return self._switch("cv_photo", "photo", "cv", True)
+
+    @property
+    def cv_review(self) -> bool:
+        """Have the review agent check each CV and cover letter."""
+        return self._switch("cv_review", "review", "cv", True)
+
+    @property
+    def cover_letters(self) -> bool:
+        """Write a cover letter when an application form takes one."""
+        return self._switch("cover_letters", "cover_letters", "apply", True)
+
+    @property
+    def auto_apply(self) -> bool:
+        """No human in the loop: no previews, no questions, submit by itself."""
+        return self._switch("auto_apply", "auto", "apply", False)
+
     @property
     def data_dir(self) -> Path:
         """Get data directory path (relative to user's working directory)."""

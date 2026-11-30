@@ -30,6 +30,11 @@ CONFIG_ENV_VARS = [
     "CHROME_BINARY",
     "CHROME_PROFILE",
     "XDG_DATA_HOME",
+    "CV_DESIGN",
+    "CV_PHOTO",
+    "CV_REVIEW",
+    "COVER_LETTERS",
+    "AUTO_APPLY",
 ]
 
 
