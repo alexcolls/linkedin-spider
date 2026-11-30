@@ -1,7 +1,6 @@
 """Tailored CVs and cover letters: your LinkedIn profile, focused on one job."""
 
 import base64
-import os
 import re
 import zipfile
 from html import escape
@@ -12,7 +11,7 @@ from xml.sax.saxutils import escape as xml_escape
 from pydantic import BaseModel
 
 from linkedin_spider import ai
-from linkedin_spider.core.browser import browser
+from linkedin_spider.core.browser import browser, headless_chrome
 from linkedin_spider.core.jobs import Job
 from linkedin_spider.core.profile_parser import raise_if_blocked
 from linkedin_spider.models import normalize_profile_url
@@ -300,17 +299,9 @@ def pdf_page_count(pdf: bytes) -> int:
 
 def html_to_pdf(html: str) -> bytes:
     """Print HTML to an A4 PDF in a short-lived headless Chrome."""
-    from selenium import webdriver
     from selenium.webdriver.common.print_page_options import PrintOptions
 
-    options = webdriver.ChromeOptions()
-    options.add_argument("--headless=new")
-    if os.getenv("CHROME_NO_SANDBOX"):
-        options.add_argument("--no-sandbox")
-    if config.chrome_binary:
-        options.binary_location = config.chrome_binary
-
-    driver = webdriver.Chrome(options=options)
+    driver = headless_chrome()
     try:
         encoded = base64.b64encode(html.encode("utf-8")).decode("ascii")
         driver.get(f"data:text/html;base64,{encoded}")

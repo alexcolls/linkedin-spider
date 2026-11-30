@@ -21,6 +21,17 @@ LOGIN_TIMEOUT_VISIBLE = 300
 LOGIN_TIMEOUT_HEADLESS = 15
 
 
+def headless_chrome() -> webdriver.Chrome:
+    """A plain, short-lived headless Chrome for printing PDFs and health checks."""
+    options = Options()
+    options.add_argument("--headless=new")
+    if os.getenv("CHROME_NO_SANDBOX"):
+        options.add_argument("--no-sandbox")
+    if config.chrome_binary:
+        options.binary_location = config.chrome_binary
+    return webdriver.Chrome(options=options)
+
+
 def is_logged_in_url(url: str) -> bool:
     """LinkedIn only shows the feed or your network to a logged-in session."""
     path = urlparse(url).path
