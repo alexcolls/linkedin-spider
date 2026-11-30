@@ -90,8 +90,11 @@ def show_menu(selected_index: int = 0):
         ("2", "📊  Scrape Profile Data"),
         ("3", "🤝  Auto-Connect to Profiles"),
         ("4", "📁  View/Export Results"),
-        ("5", "⚙️   Configure Settings"),
-        ("6", "❓  Help"),
+        ("5", "💼  Find Jobs → CSV"),
+        ("6", "📄  Build Tailored CVs"),
+        ("7", "🚀  Guided Easy Apply"),
+        ("8", "⚙️   Configure Settings"),
+        ("9", "❓  Help"),
         ("0", "🚪  Exit"),
     ]
 
@@ -225,7 +228,19 @@ def show_help():
 [cyan]4. View/Export Results[/cyan]
    View scraped profiles or export them to CSV, JSON, or Excel.
 
-[cyan]5. Configure Settings[/cyan]
+[cyan]5. Find Jobs → CSV[/cyan]
+   Describe the job you want in your own words. Claude asks about anything
+   unclear, searches LinkedIn and saves the open jobs as a CSV.
+
+[cyan]6. Build Tailored CVs[/cyan]
+   A 1-2 page PDF per job, written only from your LinkedIn profile
+   (data/me.json) and focused on that job. Needs ANTHROPIC_API_KEY.
+
+[cyan]7. Guided Easy Apply[/cyan]
+   Fills each Easy Apply form with the job's CV and your answers, asks you
+   what it can't answer, and waits for your yes before every Submit.
+
+[cyan]8. Configure Settings[/cyan]
    Adjust delays, export formats, etc.
    Edit config.yaml or .env file directly.
 
@@ -249,7 +264,7 @@ def interactive_menu_select() -> str:
     Returns:
         Selected option as string ("1", "2", etc.)
     """
-    menu_items = ["1", "2", "3", "4", "5", "6", "0"]
+    menu_items = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "0"]
     selected_index = 0
 
     try:

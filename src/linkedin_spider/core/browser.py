@@ -4,6 +4,7 @@ import os
 import random
 import time
 from typing import Any, Optional
+from urllib.parse import urlparse
 
 from selenium import webdriver
 from selenium.common.exceptions import TimeoutException
@@ -18,6 +19,12 @@ from linkedin_spider.utils import config, logger
 # gets long enough for a person to finish 2FA or a checkpoint.
 LOGIN_TIMEOUT_VISIBLE = 300
 LOGIN_TIMEOUT_HEADLESS = 15
+
+
+def is_logged_in_url(url: str) -> bool:
+    """LinkedIn only shows the feed or your network to a logged-in session."""
+    path = urlparse(url).path
+    return path.startswith(("/feed", "/mynetwork"))
 
 
 class BrowserManager:
@@ -72,6 +79,9 @@ class BrowserManager:
         # environments that can't run it (containers) should turn it off.
         if os.getenv("CHROME_NO_SANDBOX"):
             chrome_options.add_argument("--no-sandbox")
+
+        if config.chrome_binary:
+            chrome_options.binary_location = config.chrome_binary
 
         # Selenium Manager finds or downloads a matching driver
         driver = webdriver.Chrome(options=chrome_options)
@@ -144,33 +154,27 @@ class BrowserManager:
 
         try:
             logger.info("Logging in to LinkedIn...")
-            self.driver.get("https://www.linkedin.com")
+            self.driver.get("https://www.linkedin.com/login")
             time.sleep(2)
 
-            # Find and fill email field
-            try:
-                email_field = self.wait.until(
-                    EC.presence_of_element_located((By.ID, "session_key"))
-                )
-            except TimeoutException:
-                # Try alternative selector
-                email_field = self.driver.find_element(By.CLASS_NAME, "input__input")
+            # An existing session is sent straight on to the feed
+            if is_logged_in_url(self.driver.current_url):
+                logger.info("✅ Already logged in to LinkedIn")
+                return True
 
+            email_field = self.wait.until(
+                EC.presence_of_element_located((By.NAME, "session_key"))
+            )
             email_field.clear()
             email_field.send_keys(email)
             time.sleep(random.uniform(0.5, 1.5))
 
-            # Find and fill password field
-            password_field = self.driver.find_element(By.ID, "session_password")
+            password_field = self.driver.find_element(By.NAME, "session_password")
             password_field.clear()
             password_field.send_keys(password)
             time.sleep(random.uniform(0.5, 1.5))
 
-            # Click login button
-            login_button = self.driver.find_element(
-                By.CLASS_NAME, "sign-in-form__submit-button"
-            )
-            login_button.click()
+            self.driver.find_element(By.CSS_SELECTOR, "button[type=submit]").click()
 
             timeout = (
                 LOGIN_TIMEOUT_HEADLESS if config.headless else LOGIN_TIMEOUT_VISIBLE
@@ -181,10 +185,7 @@ class BrowserManager:
             )
             try:
                 WebDriverWait(self.driver, timeout).until(
-                    lambda driver: (
-                        "feed" in driver.current_url
-                        or "mynetwork" in driver.current_url
-                    )
+                    lambda driver: is_logged_in_url(driver.current_url)
                 )
             except TimeoutException:
                 logger.warning(

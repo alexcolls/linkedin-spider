@@ -363,3 +363,51 @@ class TestConnecting:
 
         connect.assert_not_called()
         assert counts["sent"] == 0
+
+    def test_interrupt_closes_the_dead_browser(self, connect, browser):
+        connect.side_effect = KeyboardInterrupt
+
+        LinkedInScraper().connect_to_profiles(urls(2), lambda *_: True)
+
+        browser.stop.assert_called_once()
+
+    def test_a_failing_delay_stops_instead_of_skipping_the_cap(self, connect, browser):
+        browser.random_delay.side_effect = TypeError("bad delay")
+
+        with pytest.raises(TypeError):
+            LinkedInScraper().connect_to_profiles(urls(2), lambda *_: True)
+
+        assert connect.call_count == 1
+
+
+class TestInterruptedScrape:
+    def test_interrupt_closes_the_dead_browser(self, parse, browser):
+        parse.side_effect = KeyboardInterrupt
+
+        LinkedInScraper().scrape_profiles(urls(2), session_name="s")
+
+        browser.stop.assert_called_once()
+
+
+class TestLogin:
+    @pytest.fixture
+    def manager(self, monkeypatch):
+        browser_module = importlib.import_module("linkedin_spider.core.browser")
+        monkeypatch.setenv("LINKEDIN_EMAIL", "me@example.com")
+        monkeypatch.setenv("LINKEDIN_PASSWORD", "pw")
+        monkeypatch.setattr(browser_module.time, "sleep", lambda _: None)
+        manager = browser_module.BrowserManager()
+        manager.driver = MagicMock()
+        manager.wait = MagicMock()
+        return manager
+
+    def test_existing_session_counts_as_logged_in(self, manager):
+        manager.driver.current_url = "https://www.linkedin.com/feed/"
+
+        assert manager.login_linkedin() is True
+        manager.driver.find_element.assert_not_called()
+
+    def test_feed_in_a_profile_slug_is_not_a_session(self, manager):
+        browser_module = importlib.import_module("linkedin_spider.core.browser")
+
+        assert not browser_module.is_logged_in_url("https://www.linkedin.com/in/feed")

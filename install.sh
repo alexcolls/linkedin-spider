@@ -226,10 +226,13 @@ if [[ "$INSTALL_MODE" == "system" ]] || [[ "$INSTALL_MODE" == "both" ]]; then
 PROJECT_DIR="$HOME/.linkedin-spider-installation"
 
 if [[ -d "$PROJECT_DIR" ]]; then
-    # Preserve the user's working directory
-    export LINKEDIN_SPIDER_CWD="$(pwd)"
-    cd "$PROJECT_DIR"
-    exec poetry run python -m linkedin_spider "$@"
+    PYTHON="$(cd "$PROJECT_DIR" && poetry env info -e 2>/dev/null)"
+    if [[ ! -x "$PYTHON" ]]; then
+        echo "Error: LinkedIn Spider's Python environment is missing. Re-run install.sh"
+        exit 1
+    fi
+    # Stay in the user's directory: relative paths, .env and config.yaml are theirs
+    exec "$PYTHON" -m linkedin_spider "$@"
 else
     echo "Error: LinkedIn Spider installation not found at $PROJECT_DIR"
     exit 1
@@ -243,8 +246,9 @@ EOF
     print_info "Installing to $INSTALL_DIR..."
     
     mkdir -p "$INSTALL_DIR"
-    rsync -a --exclude='.git' --exclude='__pycache__' --exclude='.venv' --exclude='data' \
-        "$SCRIPT_DIR/" "$INSTALL_DIR/"
+    # tar is everywhere, unlike rsync
+    tar -C "$SCRIPT_DIR" --exclude='.git' --exclude='__pycache__' --exclude='.venv' \
+        --exclude='./data' -cf - . | tar -C "$INSTALL_DIR" -xf -
     
     # Install dependencies in the installation directory
     print_info "Installing dependencies in installation directory..."

@@ -290,3 +290,108 @@ class TestConnectCommand:
 
         assert commands._confirm_connection("Ana", URL) is False
         assert answers == [(f"Send request to Ana ({URL})?", False)]
+
+
+class TestJobHunterCli:
+    def test_ask_user_takes_a_number_or_free_text(self, monkeypatch):
+        from linkedin_spider.core.jobs import Question
+
+        replies = iter(["2", "Barcelona or remote"])
+        monkeypatch.setattr(display, "prompt", lambda *args, **kwargs: next(replies))
+        questions = [
+            Question(question="Remote?", options=["Yes", "No"]),
+            Question(question="Where?", options=[]),
+        ]
+
+        assert commands.ask_user(questions) == ["No", "Barcelona or remote"]
+
+    def test_cv_without_a_profile_says_what_to_do(self):
+        Path("jobs.txt").write_text("https://www.linkedin.com/jobs/view/1/\n")
+
+        result = runner.invoke(app, ["cv", "--jobs", "jobs.txt"])
+
+        assert result.exit_code == 1
+        assert "linkedin-spider me" in result.output
+
+    def test_claude_errors_exit_cleanly(self, monkeypatch):
+        from linkedin_spider.ai import AIError
+
+        monkeypatch.setattr(
+            commands, "plan_search", MagicMock(side_effect=AIError("Set the key [x]"))
+        )
+
+        result = runner.invoke(app, ["jobs", "python jobs"])
+
+        assert result.exit_code == 1
+        assert "Set the key [x]" in result.output
+
+
+class TestBuildingCvs:
+    @pytest.fixture
+    def setup(self, monkeypatch):
+        from linkedin_spider.core.cv import save_me
+        from tests.test_cv import make_cv, make_me
+
+        save_me(make_me())
+        Path("jobs.txt").write_text("https://www.linkedin.com/jobs/view/42/\n")
+        folder = Path("data/cvs")
+        folder.mkdir(parents=True)
+        (folder / "42-acme.pdf").write_bytes(b"old")
+        (folder / "42-acme.json").write_text(make_cv().model_dump_json())
+        monkeypatch.setattr(commands, "fetch_job", MagicMock())
+        monkeypatch.setattr(commands.browser, "random_delay", MagicMock())
+        build = MagicMock(return_value=folder / "42-acme.pdf")
+        monkeypatch.setattr(commands, "build_cv", build)
+        return build
+
+    def test_existing_cvs_are_kept(self, setup):
+        commands.run_build_cvs(Path("jobs.txt"))
+
+        setup.assert_not_called()
+
+    def test_rebuild_writes_new_ones(self, setup):
+        commands.run_build_cvs(Path("jobs.txt"), rebuild=True)
+
+        setup.assert_called_once()
+
+    def test_docx_for_an_existing_cv_needs_no_claude(self, setup):
+        commands.run_build_cvs(Path("jobs.txt"), docx=True)
+
+        setup.assert_not_called()
+        assert Path("data/cvs/42-acme.docx").exists()
+
+
+class TestFindingJobs:
+    def test_poor_fits_are_dropped(self, monkeypatch):
+        from linkedin_spider.core.jobs import Job, Search, SearchPlan
+
+        plan = SearchPlan(
+            questions=[],
+            summary="python",
+            searches=[Search(keywords="python", location="")],
+            workplace=[],
+            experience=[],
+            job_types=[],
+            posted_within_days=0,
+            easy_apply_only=False,
+            max_results=10,
+        )
+        monkeypatch.setattr(commands, "plan_search", lambda *a: plan)
+        monkeypatch.setattr(display, "confirm", lambda *a, **k: True)
+        monkeypatch.setattr(
+            commands, "search_jobs", lambda p: [Job(job_id="1"), Job(job_id="2")]
+        )
+        monkeypatch.setattr(
+            commands,
+            "rank_jobs",
+            lambda request, jobs, profile: [
+                Job(job_id="2", fit="8"),
+                Job(job_id="1", fit="2"),
+            ],
+        )
+        write = MagicMock(return_value=Path("jobs.csv"))
+        monkeypatch.setattr(commands, "write_jobs_csv", write)
+
+        commands.run_find_jobs("python", min_fit=4)
+
+        assert [j.job_id for j in write.call_args.args[0]] == ["2"]

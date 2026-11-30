@@ -1,12 +1,12 @@
 [tool.poetry]
 name = "linkedin-tarantula"
-version = "0.1.0"
-description = "A professional CLI tool for scraping LinkedIn profiles via Google Search (linkedin-spider was taken)"
+version = "0.2.0"
+description = "LinkedIn CLI: find profiles and jobs, build tailored CVs with Claude and apply through Easy Apply (linkedin-spider was taken)"
 authors = ["quantium <alexcollsoutumuro@gmail.com>"]
 readme = "README.md"
 license = "MIT"
 repository = "https://github.com/alexcolls/linkedin-spider"
-keywords = ["linkedin", "scraper", "cli", "automation", "web-scraping"]
+keywords = ["linkedin", "scraper", "cli", "automation", "jobs", "cv", "resume", "claude"]
 classifiers = [
     "Development Status :: 3 - Alpha",
     "Intended Audience :: Developers",
@@ -28,6 +28,8 @@ typer = ">=0.15.4,<1"
 rich = ">=13.9.4,<15"
 python-dotenv = "^1.0.1"
 pyyaml = "^6.0.2"
+anthropic = ">=2.14,<3"
+pydantic = "^2.7"
 openpyxl = {version = "^3.1.5", optional = true}
 
 [tool.poetry.extras]
