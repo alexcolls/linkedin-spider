@@ -364,6 +364,30 @@ class TestConnecting:
         connect.assert_not_called()
         assert counts["sent"] == 0
 
+    def test_interrupt_closes_the_dead_browser(self, connect, browser):
+        connect.side_effect = KeyboardInterrupt
+
+        LinkedInScraper().connect_to_profiles(urls(2), lambda *_: True)
+
+        browser.stop.assert_called_once()
+
+    def test_a_failing_delay_stops_instead_of_skipping_the_cap(self, connect, browser):
+        browser.random_delay.side_effect = TypeError("bad delay")
+
+        with pytest.raises(TypeError):
+            LinkedInScraper().connect_to_profiles(urls(2), lambda *_: True)
+
+        assert connect.call_count == 1
+
+
+class TestInterruptedScrape:
+    def test_interrupt_closes_the_dead_browser(self, parse, browser):
+        parse.side_effect = KeyboardInterrupt
+
+        LinkedInScraper().scrape_profiles(urls(2), session_name="s")
+
+        browser.stop.assert_called_once()
+
 
 class TestLogin:
     @pytest.fixture

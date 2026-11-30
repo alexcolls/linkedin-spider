@@ -259,7 +259,6 @@ class ProfileParser:
 
             send_buttons[0].click()
             logger.info(f"✅ Connection request sent to {name}")
-            browser.random_delay()
             return "sent"
 
         except SessionBlocked:

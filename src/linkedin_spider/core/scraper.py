@@ -234,6 +234,8 @@ class LinkedInScraper:
                     progress.advance(task)
 
         except KeyboardInterrupt:
+            # Ctrl+C also kills chromedriver, so don't let the next action reuse it
+            browser.stop()
             return "Interrupted"
 
         return None
@@ -350,7 +352,10 @@ class LinkedInScraper:
                     )
                     break
 
-                counts[profile_parser.connect_to_profile(url, confirm)] += 1
+                outcome = profile_parser.connect_to_profile(url, confirm)
+                counts[outcome] += 1
+                if outcome == "sent":
+                    browser.random_delay()
 
                 # Check VPN switching
                 if vpn_manager.should_switch():
@@ -363,6 +368,7 @@ class LinkedInScraper:
             logger.error(f"Stopped: {e}")
         except KeyboardInterrupt:
             logger.warning("Interrupted")
+            browser.stop()
 
         logger.info(
             f"✅ Connection requests: {counts['sent']} sent, "
