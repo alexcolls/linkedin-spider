@@ -5,7 +5,7 @@ from pathlib import Path
 from typing import Any, Dict, Optional
 
 import yaml
-from dotenv import load_dotenv
+from dotenv import find_dotenv, load_dotenv
 
 
 class Config:
@@ -18,8 +18,9 @@ class Config:
         Args:
             config_path: Path to config.yaml file. If None, uses default location.
         """
-        # Load environment variables
-        load_dotenv()
+        # Read .env from where the user runs the command. A bare load_dotenv()
+        # searches from the installed package's folder instead.
+        load_dotenv(find_dotenv(usecwd=True))
 
         # Set default config path
         if config_path is None:
@@ -59,11 +60,13 @@ class Config:
             # Convert string booleans
             if env_value.lower() in ("true", "false"):
                 return env_value.lower() == "true"
-            # Try to convert to int
-            try:
-                return int(env_value)
-            except ValueError:
-                return env_value
+            # Try to convert to a number
+            for number in (int, float):
+                try:
+                    return number(env_value)
+                except ValueError:
+                    pass
+            return env_value
 
         # Try YAML config
         if section and section in self._config_data:

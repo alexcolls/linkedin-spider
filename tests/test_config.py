@@ -75,3 +75,24 @@ def test_password_stays_exactly_as_written(tmp_path, monkeypatch, password):
     monkeypatch.setenv("LINKEDIN_PASSWORD", password)
 
     assert Config(tmp_path / "missing.yaml").linkedin_password == password
+
+
+def test_decimal_delays_are_numbers(tmp_path, monkeypatch):
+    monkeypatch.setenv("MIN_DELAY", "2.5")
+
+    assert Config(tmp_path / "missing.yaml").min_delay == 2.5
+
+
+def test_env_file_is_read_from_the_working_directory(tmp_path, monkeypatch):
+    import importlib
+
+    from dotenv import load_dotenv
+
+    config_module = importlib.import_module("linkedin_spider.utils.config")
+    monkeypatch.setattr(config_module, "load_dotenv", load_dotenv)
+    (tmp_path / ".env").write_text("LINKEDIN_EMAIL=me@example.com\n")
+    # Registered with monkeypatch so the value load_dotenv sets is undone afterwards
+    monkeypatch.setenv("LINKEDIN_EMAIL", "")
+    monkeypatch.delenv("LINKEDIN_EMAIL")
+
+    assert Config(tmp_path / "missing.yaml").linkedin_email == "me@example.com"
