@@ -14,7 +14,11 @@ from urllib.parse import urlparse
 
 import yaml
 from pydantic import BaseModel
-from selenium.common.exceptions import StaleElementReferenceException, TimeoutException
+from selenium.common.exceptions import (
+    NoSuchElementException,
+    StaleElementReferenceException,
+    TimeoutException,
+)
 from selenium.webdriver.common.by import By
 from selenium.webdriver.common.keys import Keys
 from selenium.webdriver.support.ui import Select, WebDriverWait
@@ -837,6 +841,17 @@ class LinkedInApplyPage:
     def _dialog(self):
         return browser.driver.find_element(By.CSS_SELECTOR, DIALOG)
 
+    def _form_ready(self) -> bool:
+        """Whether the dialog shows a step: it opens empty and fills in later."""
+        try:
+            dialog = self._dialog()
+            return bool(
+                self._submit_buttons()
+                or visible_buttons(dialog, NEXT_BUTTON, NEXT_WORDS)
+            )
+        except (NoSuchElementException, StaleElementReferenceException):
+            return False
+
     def _apply_buttons(self) -> List[Any]:
         return [
             b
@@ -862,7 +877,10 @@ class LinkedInApplyPage:
                     )
                     if easy:
                         button.click()
-                        time.sleep(2)
+                        for _ in range(15):
+                            time.sleep(1)
+                            if self._form_ready():
+                                break
                         return "easy"
                 if buttons:
                     return "external"
@@ -956,15 +974,22 @@ class LinkedInApplyPage:
                 break
 
     def discard(self) -> None:
-        dismiss = browser.driver.find_elements(By.CSS_SELECTOR, DISMISS_BUTTON)
+        dismiss = [
+            b
+            for b in browser.driver.find_elements(By.CSS_SELECTOR, DISMISS_BUTTON)
+            if b.is_displayed()
+        ]
         if not dismiss:
             return
         dismiss[0].click()
-        time.sleep(1)
-        discard = visible_buttons(browser.driver, DISCARD_BUTTON, DISCARD_WORDS)
-        if discard:
-            discard[0].click()
-        time.sleep(1)
+        # The "discard this application?" question fades in, when it's asked
+        for _ in range(5):
+            time.sleep(1)
+            discard = visible_buttons(browser.driver, DISCARD_BUTTON, DISCARD_WORDS)
+            if discard:
+                discard[0].click()
+                time.sleep(1)
+                return
 
     def external_url(self) -> str:
         """Click the job's Apply button and read where it leads, closing that tab."""
