@@ -5,6 +5,37 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.3.0] - 2026-11-30
+
+### Added
+- Chat: running `linkedin-spider` with no command opens a chat. Claude reads what's saved and proposes a task built from the app's commands, which runs in the background once you confirm it. Its questions, document approvals and Submit confirmations come up in the chat, and its log goes to `data/tasks/`. `/status`, `/task`, `/stop`, `/menu`, `/clear`, `/help` and `/exit`
+- Review agent: checks each CV and cover letter against the job and sends concrete changes back to the writer (`cv.review`, `--[no-]review`)
+- Design agent: looks at each rendered CV and restyles it without changing the text; cover letters take the design of their CV (`cv.design`, `--[no-]design`)
+- Your LinkedIn profile photo on CVs and cover letters, saved by `me`, or alone with `me --photo-only` (`cv.photo`, `--[no-]photo`)
+- Each new CV and cover letter opens for you to accept, turn down or send back with your changes, up to 3 times
+- Automatic apply mode (`apply.auto`, `--auto`): no previews, questions or confirmations, still at most 10 applications per run; jobs with questions your profile and saved answers can't answer are skipped. `cv --auto` builds documents without asking
+- Press **v** at the Submit prompt to open the CV and cover letter that will be sent
+- `me` finds your profile from the logged-in session, so the URL is optional
+- Chrome keeps its own profile (`browser.profile_dir`), so you log in to LinkedIn once; without credentials, a visible browser waits for you to log in
+- One-line installers for macOS, Linux (`install.sh`, also piped from GitHub) and Windows (`install.ps1`); they install uv when it's missing
+
+### Changed
+- Cover letters are written only when an application form has a place for one, and `apply` writes them by default (`apply.cover_letters`, `--[no-]cover-letters`)
+- The classic menu moved behind `/menu` in the chat
+- `prompt-toolkit` is a new dependency
+- CI runs the tests on Linux, macOS and Windows, and installs the command on all three
+
+### Fixed
+- Easy Apply follows LinkedIn's redesigned form: the new Apply button and dialog, uploads through its upload buttons, question labels and errors, Next, Review and Discard buttons in English and Spanish, steps that don't move on without saying why, and waiting for the form to fill in
+- Discarding an application now waits for LinkedIn's "discard?" question, and a skipped application's form is discarded
+- A clear message when another window or run already has Chrome's profile open
+- `me` waits for LinkedIn to redirect `/in/me/` to your profile
+- The banner and `config.yaml` are read as UTF-8, which Windows didn't do
+
+### Security
+- The Next button could match a visible Submit button on the last Easy Apply step and send the application without your confirmation; only Submit after your yes sends it now
+- Selenium Manager no longer sends usage stats to plausible.io, and no longer prefers an old chromedriver on your PATH
+
 ## [0.2.0] - 2026-11-30
 
 ### Added
@@ -30,7 +61,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The log file was readable by other users
 - Interactive export ignored the configured default format
 - `${...}` in a `.env` value, such as a password, was expanded instead of kept as written
-
 - Interrupted or blocked scraping runs keep everything scraped so far and can be resumed
 - Location was saved as company; false CAPTCHA waits in Google search; page scrolling and delays
 - Passwords from `.env` are kept exactly as written, and `config.yaml` settings are honoured
@@ -53,6 +83,58 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Issue forms for bug reports and feature requests
 - CI runs lint, types and tests on every change and before publishing
 - The Docker/Kubernetes distributed setup is marked unsupported
+
+## [0.1.2] - 2025-01-14
+
+### Added
+- 🎮 **Interactive Arrow-Key Navigation**: Navigate menu with ↑↓ arrow keys and Enter
+- 🎨 **Enhanced Welcome Screen**: New spider ASCII art displayed before banner
+- 📁 **src/ Layout**: Moved package to `src/linkedin_spider/` following modern Python best practices
+
+### Changed
+- 🎯 Menu navigation now supports arrow keys with visual selection indicator (▶)
+- 🕷️ Updated banner design with improved spider ASCII art and layout
+- 🏗️ Project structure refactored to use src/ layout for better separation of concerns
+- 📝 Updated all documentation with new features and navigation
+
+### Technical Details
+- Implemented `get_key()` function using `termios` and `tty` for raw keyboard input
+- Added `interactive_menu_select()` with arrow key detection and menu redrawing
+- Modified `pyproject.toml` to use `packages = [{include = "linkedin_spider", from = "src"}]`
+- Moved all source files from `linkedin_spider/` to `src/linkedin_spider/`
+
+## [0.1.1] - 2025-01-13
+
+### Added
+- 🤖 **CAPTCHA Detection**: Automatic detection of Google CAPTCHA challenges
+- 🛑 **CAPTCHA Handler**: Interactive user-guided CAPTCHA resolution with pause/resume
+- ✨ **Auto-Resume**: Automatic detection when CAPTCHA is resolved (no manual Enter press required!)
+- ⏱️ **Smart Polling**: Checks every 2 seconds for CAPTCHA resolution with progress updates
+- 📂 **Smart Data Directory**: Data folder now created in user's current working directory instead of installation path
+- 🔄 **Environment Variable Preservation**: Wrapper script preserves user's working directory via `LINKEDIN_SPIDER_CWD`
+- 🛡️ **Timeout Protection**: 5-minute maximum wait for CAPTCHA with intelligent fallback
+
+### Fixed
+- 🐛 Fixed CLI not running interactive menu by default when no command provided
+- 🐛 Fixed data directory pointing to installation path instead of user's working directory
+- 🐛 Fixed page iteration breaking when Google shows CAPTCHA
+- 🐛 Fixed scraper continuing without results when CAPTCHA is present
+- 🐛 Fixed pagination stopping after CAPTCHA resolution due to poor error handling
+- 🐛 Improved next page navigation with explicit exception handling and logging
+
+### Changed
+- 📝 Updated README with enhanced CAPTCHA handling and data directory explanations
+- 🔧 Improved wrapper script to capture and preserve user context
+- 🎯 Changed CLI callback to properly handle subcommands and default interactive mode
+- ⏲️ Increased wait times after CAPTCHA resolution and page navigation for stability
+
+### Technical Details
+- Added `_detect_captcha()` method with multiple detection strategies (iframes, selectors, keywords)
+- Enhanced `_wait_for_captcha_resolution()` method with automatic polling and timeout handling
+- Integrated CAPTCHA checks in `_scrape_current_page()` and `_go_to_next_page()` methods
+- Modified `config.data_dir` property to use `LINKEDIN_SPIDER_CWD` environment variable
+- Updated install.sh wrapper script to export user's working directory
+- Improved `_go_to_next_page()` with granular error handling and better logging
 
 ## [0.1.0] - 2025-01-12
 
@@ -106,58 +188,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Chrome/Chromium automatic setup
 - Environment configuration wizard
 
-## [0.1.1] - 2025-01-13
-
-### Added
-- 🤖 **CAPTCHA Detection**: Automatic detection of Google CAPTCHA challenges
-- 🛑 **CAPTCHA Handler**: Interactive user-guided CAPTCHA resolution with pause/resume
-- ✨ **Auto-Resume**: Automatic detection when CAPTCHA is resolved (no manual Enter press required!)
-- ⏱️ **Smart Polling**: Checks every 2 seconds for CAPTCHA resolution with progress updates
-- 📂 **Smart Data Directory**: Data folder now created in user's current working directory instead of installation path
-- 🔄 **Environment Variable Preservation**: Wrapper script preserves user's working directory via `LINKEDIN_SPIDER_CWD`
-- 🛡️ **Timeout Protection**: 5-minute maximum wait for CAPTCHA with intelligent fallback
-
-### Fixed
-- 🐛 Fixed CLI not running interactive menu by default when no command provided
-- 🐛 Fixed data directory pointing to installation path instead of user's working directory
-- 🐛 Fixed page iteration breaking when Google shows CAPTCHA
-- 🐛 Fixed scraper continuing without results when CAPTCHA is present
-- 🐛 Fixed pagination stopping after CAPTCHA resolution due to poor error handling
-- 🐛 Improved next page navigation with explicit exception handling and logging
-
-### Changed
-- 📝 Updated README with enhanced CAPTCHA handling and data directory explanations
-- 🔧 Improved wrapper script to capture and preserve user context
-- 🎯 Changed CLI callback to properly handle subcommands and default interactive mode
-- ⏲️ Increased wait times after CAPTCHA resolution and page navigation for stability
-
-### Technical Details
-- Added `_detect_captcha()` method with multiple detection strategies (iframes, selectors, keywords)
-- Enhanced `_wait_for_captcha_resolution()` method with automatic polling and timeout handling
-- Integrated CAPTCHA checks in `_scrape_current_page()` and `_go_to_next_page()` methods
-- Modified `config.data_dir` property to use `LINKEDIN_SPIDER_CWD` environment variable
-- Updated install.sh wrapper script to export user's working directory
-- Improved `_go_to_next_page()` with granular error handling and better logging
-
-## [0.1.2] - 2025-01-14
-
-### Added
-- 🎮 **Interactive Arrow-Key Navigation**: Navigate menu with ↑↓ arrow keys and Enter
-- 🎨 **Enhanced Welcome Screen**: New spider ASCII art displayed before banner
-- 📁 **src/ Layout**: Moved package to `src/linkedin_spider/` following modern Python best practices
-
-### Changed
-- 🎯 Menu navigation now supports arrow keys with visual selection indicator (▶)
-- 🕷️ Updated banner design with improved spider ASCII art and layout
-- 🏗️ Project structure refactored to use src/ layout for better separation of concerns
-- 📝 Updated all documentation with new features and navigation
-
-### Technical Details
-- Implemented `get_key()` function using `termios` and `tty` for raw keyboard input
-- Added `interactive_menu_select()` with arrow key detection and menu redrawing
-- Modified `pyproject.toml` to use `packages = [{include = "linkedin_spider", from = "src"}]`
-- Moved all source files from `linkedin_spider/` to `src/linkedin_spider/`
-
+[0.3.0]: https://github.com/alexcolls/linkedin-spider/releases/tag/v0.3.0
 [0.1.2]: https://github.com/alexcolls/linkedin-spider/compare/v0.1.1...v0.1.2
 [0.1.1]: https://github.com/alexcolls/linkedin-spider/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/alexcolls/linkedin-spider/releases/tag/v0.1.0

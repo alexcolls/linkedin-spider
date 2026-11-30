@@ -1,6 +1,6 @@
 [tool.poetry]
 name = "linkedin-tarantula"
-version = "0.2.0"
+version = "0.3.0"
 description = "LinkedIn CLI: find profiles and jobs, build tailored CVs with Claude and apply through Easy Apply (linkedin-spider was taken)"
 authors = ["quantium <alexcollsoutumuro@gmail.com>"]
 readme = "README.md"
