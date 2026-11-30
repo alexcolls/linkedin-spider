@@ -1,6 +1,8 @@
 """Claude calls for the job search, CV and Easy Apply features."""
 
-from typing import Any, List, Optional, Type, TypeVar
+import os
+from contextlib import contextmanager
+from typing import Any, Iterator, List, Optional, Type, TypeVar
 
 from pydantic import BaseModel
 
@@ -13,6 +15,49 @@ _client: Any = None
 
 class AIError(Exception):
     """Claude couldn't give a usable answer."""
+
+
+def client() -> Any:
+    """The shared Claude client, created on first use."""
+    import anthropic
+
+    global _client
+    if _client is None:
+        # Passing the key itself skips the SDK's profile discovery and its
+        # "key takes precedence" notice when an `ant` profile also exists
+        key = os.getenv("ANTHROPIC_API_KEY")
+        _client = anthropic.Anthropic(api_key=key) if key else anthropic.Anthropic()
+    return _client
+
+
+@contextmanager
+def errors() -> Iterator[None]:
+    """Turn Claude API failures into an AIError a person can act on."""
+    import anthropic
+
+    try:
+        yield
+    except anthropic.AuthenticationError as e:
+        raise AIError(
+            "Claude rejected the credentials. Set ANTHROPIC_API_KEY in .env "
+            "or run `ant auth login`."
+        ) from e
+    except anthropic.RateLimitError as e:
+        raise AIError("Claude's rate limit was reached. Try again in a minute.") from e
+    except anthropic.APIStatusError as e:
+        raise AIError(f"Claude API error {e.status_code}: {e.message}") from e
+    except anthropic.APIConnectionError as e:
+        raise AIError("Couldn't reach the Claude API. Check your connection.") from e
+    except anthropic.AnthropicError as e:
+        # Raised before any request, e.g. when no credentials are set at all
+        raise AIError(
+            f"{e}\nSet ANTHROPIC_API_KEY in .env or run `ant auth login`."
+        ) from e
+
+
+# Sent with every request: if the model declines, the API retries on its default
+# fallback model
+FALLBACK = {"betas": ["server-side-fallback-2026-07-01"], "fallbacks": "default"}
 
 
 def ask(schema: Type[T], system: str, messages: List[Any], effort: str = "medium") -> T:
@@ -34,14 +79,8 @@ def ask(schema: Type[T], system: str, messages: List[Any], effort: str = "medium
     Raises:
         AIError: With a message a person can act on
     """
-    import anthropic
-
-    global _client
-    try:
-        if _client is None:
-            _client = anthropic.Anthropic()
-
-        response = _client.beta.messages.parse(
+    with errors():
+        response = client().beta.messages.parse(
             model=config.ai_model,
             max_tokens=16000,
             system=[
@@ -50,26 +89,8 @@ def ask(schema: Type[T], system: str, messages: List[Any], effort: str = "medium
             messages=messages,
             output_format=schema,
             output_config={"effort": effort},
-            # If the model declines, the API retries on its default fallback model
-            betas=["server-side-fallback-2026-07-01"],
-            fallbacks="default",
+            **FALLBACK,
         )
-    except anthropic.AuthenticationError as e:
-        raise AIError(
-            "Claude rejected the credentials. Set ANTHROPIC_API_KEY in .env "
-            "or run `ant auth login`."
-        ) from e
-    except anthropic.RateLimitError as e:
-        raise AIError("Claude's rate limit was reached. Try again in a minute.") from e
-    except anthropic.APIStatusError as e:
-        raise AIError(f"Claude API error {e.status_code}: {e.message}") from e
-    except anthropic.APIConnectionError as e:
-        raise AIError("Couldn't reach the Claude API. Check your connection.") from e
-    except anthropic.AnthropicError as e:
-        # Raised before any request, e.g. when no credentials are set at all
-        raise AIError(
-            f"{e}\nSet ANTHROPIC_API_KEY in .env or run `ant auth login`."
-        ) from e
 
     messages.append({"role": "assistant", "content": response.content})
 
