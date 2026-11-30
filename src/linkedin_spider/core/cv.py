@@ -1,0 +1,689 @@
+"""Tailored CVs and cover letters: your LinkedIn profile, focused on one job."""
+
+import base64
+import re
+import zipfile
+from html import escape
+from pathlib import Path
+from typing import Any, List, Optional
+from xml.sax.saxutils import escape as xml_escape
+
+from pydantic import BaseModel
+
+from linkedin_spider import ai
+from linkedin_spider.core.browser import browser, headless_chrome
+from linkedin_spider.core.jobs import Job
+from linkedin_spider.core.profile_parser import raise_if_blocked
+from linkedin_spider.models import is_profile_url, normalize_profile_url
+from linkedin_spider.utils import config, logger
+from linkedin_spider.utils.export import create_private_file
+
+# Profile sections that have their own /details/<section>/ page
+DETAIL_SECTIONS = [
+    "experience",
+    "education",
+    "skills",
+    "languages",
+    "certifications",
+    "projects",
+    "volunteering-experiences",
+    "honors",
+    "courses",
+]
+
+# Writing a CV, then fixing it when it's ungrounded or too long
+MAX_CV_ATTEMPTS = 3
+
+
+class CVError(Exception):
+    """A CV couldn't be built."""
+
+
+class Contact(BaseModel):
+    email: str
+    phone: str
+    links: List[str]
+
+
+class Experience(BaseModel):
+    company: str
+    title: str
+    start: str
+    end: str
+    location: str
+    description: str
+
+
+class Education(BaseModel):
+    school: str
+    degree: str
+    field: str
+    start: str
+    end: str
+
+
+class Language(BaseModel):
+    name: str
+    proficiency: str
+
+
+class Me(BaseModel):
+    """Everything on your LinkedIn profile. The only source of facts for CVs."""
+
+    name: str
+    headline: str
+    location: str
+    about: str
+    contact: Contact
+    experience: List[Experience]
+    education: List[Education]
+    skills: List[str]
+    languages: List[Language]
+    certifications: List[str]
+    projects: List[str]
+    volunteering: List[str]
+    honors: List[str]
+    courses: List[str]
+
+
+class Role(BaseModel):
+    company: str
+    title: str
+    start: str
+    end: str
+    location: str
+    bullets: List[str]
+
+
+class Section(BaseModel):
+    title: str
+    items: List[str]
+
+
+class Headings(BaseModel):
+    summary: str
+    experience: str
+    skills: str
+    education: str
+    languages: str
+
+
+class TailoredCV(BaseModel):
+    language: str
+    headings: Headings
+    headline: str
+    summary: str
+    experience: List[Role]
+    skills: List[str]
+    education: List[Education]
+    languages: List[Language]
+    extra_sections: List[Section]
+
+
+ME_SYSTEM = """\
+You read the text of someone's LinkedIn profile pages and turn it into structured \
+data. Copy facts exactly as written: names, job titles, employers, schools, \
+degrees, dates. Keep each role's description complete. The pages repeat text for \
+screen readers; count each item once. List experience and education newest first. \
+Use "" or [] for anything the pages don't show, never a guess. Contact details are \
+usually not on these pages, so leave them empty unless they are."""
+
+CV_SYSTEM = """\
+You write a CV for one job application. The candidate's LinkedIn profile is given \
+below as JSON, and it is the only source of facts.
+
+Rules:
+- Never invent anything. Every employer, job title, school, degree, date, \
+language, certification and number must come from the profile.
+- Copy employer names, job titles, schools, degrees, dates and language names \
+exactly as the profile writes them, without translating them.
+- Focus everything on the job: write the summary from the profile's About and \
+experience toward what the job asks for; pick and rephrase each role's bullets \
+from its description, most relevant first; order skills by the job's keywords so \
+an applicant tracking system finds them.
+- Leave out roles, bullets and sections that don't help this application, but keep \
+the timeline honest: don't hide recent roles.
+- Write in the language of the job posting (`language` is its ISO 639-1 code), \
+headings included.
+- Bullets start with a verb and stay under about 25 words.
+- extra_sections: certifications, projects, volunteering, honors or courses, only \
+when they're relevant to the job."""
+
+
+def me_path() -> Path:
+    return config.data_dir / "me.json"
+
+
+def load_me() -> Optional[Me]:
+    """Your saved profile, or None if it hasn't been captured yet."""
+    path = me_path()
+    return (
+        Me.model_validate_json(path.read_text(encoding="utf-8"))
+        if path.exists()
+        else None
+    )
+
+
+def save_me(me: Me) -> Path:
+    """Save your profile where only you can read it."""
+    path = create_private_file(me_path())
+    path.write_text(me.model_dump_json(indent=2), encoding="utf-8")
+    return path
+
+
+def capture_me(profile_url: Optional[str] = None) -> Me:
+    """
+    Read your LinkedIn profile and its detail pages, and structure them with Claude.
+
+    Args:
+        profile_url: Your profile. If None, it's found from the logged-in session.
+
+    Raises:
+        ValueError: If the URL isn't a LinkedIn profile
+        CVError: If logging in fails or your profile can't be found
+        SessionBlocked: If LinkedIn shows a login wall
+    """
+    browser.start()
+    if not browser.login_linkedin():
+        raise CVError(
+            "Couldn't log in to LinkedIn. Log in in the browser window, or set "
+            "LINKEDIN_EMAIL and LINKEDIN_PASSWORD in .env"
+        )
+
+    if profile_url:
+        base = normalize_profile_url(profile_url)
+    else:
+        # LinkedIn sends /in/me/ on to the logged-in member's own profile
+        browser.get("https://www.linkedin.com/in/me/")
+        raise_if_blocked(browser.current_url)
+        if not is_profile_url(browser.current_url):
+            raise CVError("Couldn't find your profile. Pass its URL: me <url>")
+        base = normalize_profile_url(browser.current_url)
+        if base.endswith("/in/me"):
+            raise CVError("Couldn't find your profile. Pass its URL: me <url>")
+        logger.info(f"Your profile: {base}")
+
+    pages = []
+    for path in ["", *(f"details/{section}/" for section in DETAIL_SECTIONS)]:
+        url = f"{base}/{path}"
+        logger.info(f"Reading {url}")
+        browser.get(url)
+        raise_if_blocked(browser.current_url)
+
+        # A section you don't have redirects back to the profile
+        if path and "/details/" not in browser.current_url:
+            continue
+
+        browser.scroll_page(min(config.scroll_duration, 6))
+        text = browser.driver.execute_script(
+            "return document.querySelector('main')?.innerText || ''"
+        )
+        pages.append(f'<page url="{url}">\n{text}\n</page>')
+        browser.random_delay()
+
+    me = ai.ask(Me, ME_SYSTEM, [{"role": "user", "content": "\n\n".join(pages)}])
+    if not me.contact.links:
+        me.contact.links = [base]
+    return me
+
+
+def _norm(text: str) -> str:
+    return " ".join(text.split()).casefold()
+
+
+def check_grounded(cv: TailoredCV, me: Me) -> List[str]:
+    """
+    Find facts in a CV that aren't in the profile.
+
+    Skills aren't checked: rewording a skill to match the job is fair.
+
+    Returns:
+        One line per problem, empty when the CV is grounded
+    """
+    problems = []
+
+    roles = {(_norm(e.company), _norm(e.title)): e for e in me.experience}
+    for role in cv.experience:
+        known = roles.get((_norm(role.company), _norm(role.title)))
+        if known is None:
+            problems.append(f'role "{role.title}" at "{role.company}"')
+        elif (_norm(role.start), _norm(role.end)) != (
+            _norm(known.start),
+            _norm(known.end),
+        ):
+            problems.append(f'dates of "{role.title}" at "{role.company}"')
+
+    schools = {(_norm(e.school), _norm(e.degree)): e for e in me.education}
+    for edu in cv.education:
+        known_edu = schools.get((_norm(edu.school), _norm(edu.degree)))
+        if known_edu is None:
+            problems.append(f'education "{edu.degree}" at "{edu.school}"')
+        elif (_norm(edu.start), _norm(edu.end)) != (
+            _norm(known_edu.start),
+            _norm(known_edu.end),
+        ):
+            problems.append(f'dates of "{edu.degree}" at "{edu.school}"')
+
+    languages = {_norm(lang.name) for lang in me.languages}
+    for lang in cv.languages:
+        if _norm(lang.name) not in languages:
+            problems.append(f'language "{lang.name}"')
+
+    return problems
+
+
+def _slug(text: str) -> str:
+    return re.sub(r"\W+", "-", text).strip("-").lower()[:40]
+
+
+def cv_dir() -> Path:
+    return config.data_dir / "cvs"
+
+
+def cover_dir() -> Path:
+    return config.data_dir / "cover-letters"
+
+
+def _find(folder: Path, job_id: str) -> Optional[Path]:
+    for path in sorted(folder.glob("*.pdf")):
+        if path.stem.split("-", 1)[0] == job_id:
+            return path
+    return None
+
+
+def find_cv(job_id: str) -> Optional[Path]:
+    """The CV already built for a job, if any."""
+    return _find(cv_dir(), job_id)
+
+
+def find_cover_letter(job_id: str) -> Optional[Path]:
+    """The cover letter already written for a job, if any."""
+    return _find(cover_dir(), job_id)
+
+
+def _file_name(job: Job) -> str:
+    return "-".join(p for p in (job.job_id, _slug(job.company), _slug(job.title)) if p)
+
+
+def pdf_page_count(pdf: bytes) -> int:
+    """Count the pages of a PDF Chrome printed."""
+    # ponytail: reads Chrome's uncompressed page tree; use pypdf if Chrome compresses it
+    counts = re.findall(rb"/Type\s*/Pages\b[^>]*?/Count\s+(\d+)", pdf, re.DOTALL)
+    counts += re.findall(rb"/Count\s+(\d+)[^>]*?/Type\s*/Pages\b", pdf, re.DOTALL)
+    if not counts:
+        raise CVError("Couldn't count the PDF's pages")
+    return max(int(count) for count in counts)
+
+
+def html_to_pdf(html: str) -> bytes:
+    """Print HTML to an A4 PDF in a short-lived headless Chrome."""
+    from selenium.webdriver.common.print_page_options import PrintOptions
+
+    driver = headless_chrome()
+    try:
+        encoded = base64.b64encode(html.encode("utf-8")).decode("ascii")
+        driver.get(f"data:text/html;base64,{encoded}")
+
+        print_options = PrintOptions()
+        print_options.page_width = 21.0
+        print_options.page_height = 29.7
+        print_options.margin_top = print_options.margin_bottom = 1.2
+        print_options.margin_left = print_options.margin_right = 1.4
+        print_options.background = True
+        return base64.b64decode(driver.print_page(print_options))
+    finally:
+        driver.quit()
+
+
+CSS = """
+body { font-family: Arial, "Liberation Sans", Helvetica, sans-serif; font-size: 10pt;
+  line-height: 1.35; color: #1a1a1a; margin: 0; }
+h1 { font-size: 20pt; margin: 0; }
+.headline { font-size: 11.5pt; color: #333; margin: 2px 0 4px; }
+.contact { font-size: 9pt; color: #444; }
+h2 { font-size: 11pt; text-transform: uppercase; letter-spacing: .05em; color: #0a4d8c;
+  border-bottom: 1px solid #c8d3df; margin: 12px 0 5px; padding-bottom: 2px; }
+p { margin: 0 0 4px; }
+.item { margin: 0 0 7px; page-break-inside: avoid; }
+.item-head { display: flex; justify-content: space-between; gap: 12px; }
+.dates, .where { color: #555; white-space: nowrap; }
+ul { margin: 3px 0 0 16px; padding: 0; }
+li { margin: 0 0 2px; }
+"""
+
+
+def render_html(cv: TailoredCV, me: Me) -> str:
+    """Lay out a CV as single-column HTML that applicant tracking systems can read."""
+    e = escape
+
+    def dates(start: str, end: str) -> str:
+        return e(" – ".join(part for part in (start, end) if part))
+
+    contact = [me.location, me.contact.email, me.contact.phone, *me.contact.links]
+    parts = [
+        f"<h1>{e(me.name)}</h1>",
+        f'<div class="headline">{e(cv.headline)}</div>',
+        f'<div class="contact">{" · ".join(e(c) for c in contact if c)}</div>',
+        f"<h2>{e(cv.headings.summary)}</h2><p>{e(cv.summary)}</p>",
+    ]
+
+    if cv.experience:
+        parts.append(f"<h2>{e(cv.headings.experience)}</h2>")
+        for role in cv.experience:
+            bullets = "".join(f"<li>{e(b)}</li>" for b in role.bullets)
+            where = f" · {e(role.location)}" if role.location else ""
+            parts.append(
+                '<div class="item"><div class="item-head">'
+                f"<span><strong>{e(role.title)}</strong> · {e(role.company)}"
+                f'<span class="where">{where}</span></span>'
+                f'<span class="dates">{dates(role.start, role.end)}</span></div>'
+                f"<ul>{bullets}</ul></div>"
+            )
+
+    if cv.skills:
+        parts.append(
+            f"<h2>{e(cv.headings.skills)}</h2><p>{' · '.join(e(s) for s in cv.skills)}</p>"
+        )
+
+    if cv.education:
+        parts.append(f"<h2>{e(cv.headings.education)}</h2>")
+        for edu in cv.education:
+            degree = ", ".join(e(x) for x in (edu.degree, edu.field) if x)
+            parts.append(
+                '<div class="item"><div class="item-head">'
+                f"<span><strong>{degree}</strong> · {e(edu.school)}</span>"
+                f'<span class="dates">{dates(edu.start, edu.end)}</span></div></div>'
+            )
+
+    if cv.languages:
+        langs = " · ".join(
+            e(f"{lang.name} ({lang.proficiency})" if lang.proficiency else lang.name)
+            for lang in cv.languages
+        )
+        parts.append(f"<h2>{e(cv.headings.languages)}</h2><p>{langs}</p>")
+
+    for section in cv.extra_sections:
+        items = "".join(f"<li>{e(item)}</li>" for item in section.items)
+        parts.append(f"<h2>{e(section.title)}</h2><ul>{items}</ul>")
+
+    return (
+        f'<!doctype html><html lang="{e(cv.language)}"><head><meta charset="utf-8">'
+        f"<title>{e(me.name)}</title><style>{CSS}</style></head>"
+        f"<body>{''.join(parts)}</body></html>"
+    )
+
+
+def build_cv(me: Me, job: Job, max_pages: int = 2, docx: bool = False) -> Path:
+    """
+    Write, check and print a CV for one job.
+
+    Claude gets another try when the CV states something the profile doesn't, or
+    doesn't fit max_pages.
+
+    Args:
+        me: Your profile
+        job: The job, with its description
+        max_pages: Page limit, 1 or 2
+        docx: Also save a Word version next to the PDF
+
+    Returns:
+        Path to the PDF. The structured CV is saved next to it as JSON.
+
+    Raises:
+        CVError: If no grounded CV fits after MAX_CV_ATTEMPTS
+        ai.AIError: If Claude can't be reached or declines
+    """
+    system = f"{CV_SYSTEM}\n\n<profile>\n{me.model_dump_json(indent=1)}\n</profile>"
+    messages: List[Any] = [
+        {
+            "role": "user",
+            "content": (
+                f"Write my CV for this job. It must fit on {max_pages} A4 page(s).\n\n"
+                f"<job>\nTitle: {job.title}\nCompany: {job.company}\n"
+                f"Location: {job.location}\n\n{job.description}\n</job>"
+            ),
+        }
+    ]
+
+    feedback = ""
+    for _ in range(MAX_CV_ATTEMPTS):
+        cv = ai.ask(TailoredCV, system, messages, effort="high")
+
+        problems = check_grounded(cv, me)
+        if problems:
+            feedback = (
+                "These aren't in my profile as written. Copy them exactly from "
+                "the profile, or leave them out: " + "; ".join(problems)
+            )
+        else:
+            pdf = html_to_pdf(render_html(cv, me))
+            pages = pdf_page_count(pdf)
+            if pages <= max_pages:
+                path = _save_cv(job, cv, pdf)
+                if docx:
+                    write_docx(cv, me, path.with_suffix(".docx"))
+                return path
+            feedback = (
+                f"That came out at {pages} pages and must fit {max_pages}. Shorten "
+                "it: fewer bullets for older or less relevant roles, a shorter "
+                "summary, and drop the least relevant sections."
+            )
+
+        logger.info(f"Revising the CV for {job.label or job.url}: {feedback}")
+        messages.append({"role": "user", "content": feedback})
+
+    raise CVError(
+        f"Gave up on the CV for {job.label or job.url}. Last problem: {feedback}"
+    )
+
+
+def _save_cv(job: Job, cv: TailoredCV, pdf: bytes) -> Path:
+    pdf_path = create_private_file(cv_dir() / f"{_file_name(job)}.pdf")
+    pdf_path.write_bytes(pdf)
+    create_private_file(pdf_path.with_suffix(".json")).write_text(
+        cv.model_dump_json(indent=2), encoding="utf-8"
+    )
+    return pdf_path
+
+
+# --- Word version ----------------------------------------------------------------
+
+DOCX_CONTENT_TYPES = (
+    '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+    '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'
+    '<Default Extension="rels" '
+    'ContentType="application/vnd.openxmlformats-package.relationships+xml"/>'
+    '<Default Extension="xml" ContentType="application/xml"/>'
+    '<Override PartName="/word/document.xml" ContentType="application/'
+    'vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/>'
+    "</Types>"
+)
+DOCX_RELS = (
+    '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+    '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+    '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/'
+    '2006/relationships/officeDocument" Target="word/document.xml"/>'
+    "</Relationships>"
+)
+
+
+def _run(text: str, bold: bool = False, size: int = 20, color: str = "") -> str:
+    """A run of text; size is in half-points."""
+    props = '<w:rFonts w:ascii="Arial" w:hAnsi="Arial" w:cs="Arial"/>'
+    props += "<w:b/>" if bold else ""
+    props += f'<w:color w:val="{color}"/>' if color else ""
+    props += f'<w:sz w:val="{size}"/>'
+    return (
+        f'<w:r><w:rPr>{props}</w:rPr><w:t xml:space="preserve">'
+        f"{xml_escape(text)}</w:t></w:r>"
+    )
+
+
+def _para(*runs: str, before: int = 0, after: int = 60, bullet: bool = False) -> str:
+    indent = '<w:ind w:left="284" w:hanging="200"/>' if bullet else ""
+    lead = _run("• ") if bullet else ""
+    return (
+        f'<w:p><w:pPr><w:spacing w:before="{before}" w:after="{after}"/>{indent}'
+        f"</w:pPr>{lead}{''.join(runs)}</w:p>"
+    )
+
+
+def write_docx(cv: TailoredCV, me: Me, path: Path) -> Path:
+    """
+    Save a CV as a plain single-column Word document.
+
+    Built with the standard library: a .docx is a zip of a few XML files.
+    """
+
+    def heading(text: str) -> str:
+        return _para(_run(text.upper(), bold=True, size=22, color="0A4D8C"), before=200)
+
+    def dates(start: str, end: str) -> str:
+        return " – ".join(part for part in (start, end) if part)
+
+    contact = [me.location, me.contact.email, me.contact.phone, *me.contact.links]
+    body = [
+        _para(_run(me.name, bold=True, size=36), after=0),
+        _para(_run(cv.headline, size=23, color="333333"), after=40),
+        _para(_run(" · ".join(c for c in contact if c), size=18, color="444444")),
+        heading(cv.headings.summary),
+        _para(_run(cv.summary)),
+    ]
+
+    if cv.experience:
+        body.append(heading(cv.headings.experience))
+        for role in cv.experience:
+            where = f" · {role.location}" if role.location else ""
+            body.append(
+                _para(
+                    _run(role.title, bold=True),
+                    _run(f" · {role.company}{where} · {dates(role.start, role.end)}"),
+                    before=80,
+                    after=20,
+                )
+            )
+            body += [_para(_run(b), after=20, bullet=True) for b in role.bullets]
+
+    if cv.skills:
+        body += [heading(cv.headings.skills), _para(_run(" · ".join(cv.skills)))]
+
+    if cv.education:
+        body.append(heading(cv.headings.education))
+        for edu in cv.education:
+            degree = ", ".join(x for x in (edu.degree, edu.field) if x)
+            body.append(
+                _para(
+                    _run(degree, bold=True),
+                    _run(f" · {edu.school} · {dates(edu.start, edu.end)}"),
+                )
+            )
+
+    if cv.languages:
+        langs = " · ".join(
+            f"{lang.name} ({lang.proficiency})" if lang.proficiency else lang.name
+            for lang in cv.languages
+        )
+        body += [heading(cv.headings.languages), _para(_run(langs))]
+
+    for section in cv.extra_sections:
+        body.append(heading(section.title))
+        body += [_para(_run(item), after=20, bullet=True) for item in section.items]
+
+    document = (
+        '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+        '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">'
+        f"<w:body>{''.join(body)}"
+        '<w:sectPr><w:pgSz w:w="11906" w:h="16838"/>'
+        '<w:pgMar w:top="680" w:right="794" w:bottom="680" w:left="794" '
+        'w:header="0" w:footer="0" w:gutter="0"/></w:sectPr>'
+        "</w:body></w:document>"
+    )
+
+    create_private_file(path)
+    with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as docx:
+        docx.writestr("[Content_Types].xml", DOCX_CONTENT_TYPES)
+        docx.writestr("_rels/.rels", DOCX_RELS)
+        docx.writestr("word/document.xml", document)
+    return path
+
+
+# --- Cover letters ----------------------------------------------------------------
+
+
+class CoverLetter(BaseModel):
+    language: str
+    greeting: str
+    paragraphs: List[str]
+    closing: str
+
+
+COVER_SYSTEM = """\
+You write a short cover letter for one job application. The candidate's LinkedIn \
+profile is given below as JSON, and it is the only source of facts about them.
+
+- Never invent anything about the candidate: every employer, role, skill, number \
+and achievement must come from the profile.
+- About the company and the role, use only what the job posting says.
+- 3 or 4 short paragraphs, under 300 words in all: why this role, the two or three \
+most relevant things from the profile with their evidence, and a brief close.
+- Plain and specific, no clichés or flattery.
+- Write in the job posting's language (`language` is its ISO 639-1 code).
+- greeting: e.g. "Dear Hiring Team,". closing: e.g. "Kind regards,"; the name is \
+added after it."""
+
+
+def render_cover_html(letter: CoverLetter, me: Me) -> str:
+    e = escape
+    contact = [me.contact.email, me.contact.phone, me.location]
+    body = "".join(f"<p>{e(p)}</p>" for p in letter.paragraphs)
+    return (
+        f'<!doctype html><html lang="{e(letter.language)}"><head><meta charset="utf-8">'
+        f"<title>{e(me.name)}</title><style>{CSS} p {{ margin: 0 0 10px; }}</style>"
+        f"</head><body><h1>{e(me.name)}</h1>"
+        f'<div class="contact">{" · ".join(e(c) for c in contact if c)}</div>'
+        f'<div style="height: 24px"></div><p>{e(letter.greeting)}</p>{body}'
+        f"<p>{e(letter.closing)}<br>{e(me.name)}</p></body></html>"
+    )
+
+
+def build_cover_letter(me: Me, job: Job) -> Path:
+    """
+    Write a one-page cover letter for a job.
+
+    Returns:
+        Path to the PDF. The plain text is saved next to it, for forms that ask
+        for the letter in a text box.
+
+    Raises:
+        CVError: If it doesn't fit one page after MAX_CV_ATTEMPTS
+    """
+    system = f"{COVER_SYSTEM}\n\n<profile>\n{me.model_dump_json(indent=1)}\n</profile>"
+    messages: List[Any] = [
+        {
+            "role": "user",
+            "content": (
+                "Write my cover letter for this job.\n\n"
+                f"<job>\nTitle: {job.title}\nCompany: {job.company}\n"
+                f"Location: {job.location}\n\n{job.description}\n</job>"
+            ),
+        }
+    ]
+
+    for _ in range(MAX_CV_ATTEMPTS):
+        letter = ai.ask(CoverLetter, system, messages, effort="high")
+        pdf = html_to_pdf(render_cover_html(letter, me))
+        if pdf_page_count(pdf) <= 1:
+            path = create_private_file(cover_dir() / f"{_file_name(job)}.pdf")
+            path.write_bytes(pdf)
+            text = "\n\n".join(
+                [letter.greeting, *letter.paragraphs, f"{letter.closing}\n{me.name}"]
+            )
+            create_private_file(path.with_suffix(".txt")).write_text(
+                text, encoding="utf-8"
+            )
+            return path
+        messages.append(
+            {"role": "user", "content": "That's over one page. Make it shorter."}
+        )
+
+    raise CVError(f"Couldn't fit the cover letter for {job.label or job.url} on a page")

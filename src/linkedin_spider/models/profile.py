@@ -6,21 +6,25 @@ from typing import Dict, Iterable, List, Optional
 from urllib.parse import urlparse
 
 
-def _profile_slug(url: str) -> Optional[str]:
-    """Return the /in/<slug> slug of a LinkedIn profile URL, or None if it isn't one."""
+def is_linkedin_url(url: str) -> bool:
+    """Check that a URL is an http(s) page on linkedin.com, judged by its host."""
     try:
         parsed = urlparse(url)
         host = (parsed.hostname or "").lower()
     except ValueError:
+        return False
+    return parsed.scheme in ("http", "https") and (
+        host == "linkedin.com" or host.endswith(".linkedin.com")
+    )
+
+
+def _profile_slug(url: str) -> Optional[str]:
+    """Return the /in/<slug> slug of a LinkedIn profile URL, or None if it isn't one."""
+    if not is_linkedin_url(url):
         return None
 
-    parts = [part for part in parsed.path.split("/") if part]
-    if (
-        parsed.scheme in ("http", "https")
-        and (host == "linkedin.com" or host.endswith(".linkedin.com"))
-        and len(parts) >= 2
-        and parts[0] == "in"
-    ):
+    parts = [part for part in urlparse(url).path.split("/") if part]
+    if len(parts) >= 2 and parts[0] == "in":
         return parts[1]
     return None
 

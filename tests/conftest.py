@@ -26,6 +26,10 @@ CONFIG_ENV_VARS = [
     "ENABLE_VPN",
     "VPN_COMMAND",
     "LINKEDIN_SPIDER_CWD",
+    "AI_MODEL",
+    "CHROME_BINARY",
+    "CHROME_PROFILE",
+    "XDG_DATA_HOME",
 ]
 
 
@@ -33,7 +37,7 @@ CONFIG_ENV_VARS = [
 def isolated_environment(tmp_path, monkeypatch):
     """Run every test in an empty directory, unaffected by the developer's setup."""
     monkeypatch.chdir(tmp_path)
-    monkeypatch.setattr(config_module, "load_dotenv", lambda: None)
+    monkeypatch.setattr(config_module, "load_dotenv", lambda *_, **__: None)
     for name in CONFIG_ENV_VARS:
         monkeypatch.delenv(name, raising=False)
 

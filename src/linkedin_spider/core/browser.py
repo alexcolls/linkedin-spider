@@ -3,13 +3,15 @@
 import os
 import random
 import time
+from pathlib import Path
 from typing import Any, Optional
+from urllib.parse import urlparse
 
 from selenium import webdriver
 from selenium.common.exceptions import TimeoutException
 from selenium.webdriver.chrome.options import Options
 from selenium.webdriver.common.by import By
-from selenium.webdriver.support import expected_conditions as EC
+from selenium.webdriver.common.keys import Keys
 from selenium.webdriver.support.ui import WebDriverWait
 
 from linkedin_spider.utils import config, logger
@@ -18,6 +20,44 @@ from linkedin_spider.utils import config, logger
 # gets long enough for a person to finish 2FA or a checkpoint.
 LOGIN_TIMEOUT_VISIBLE = 300
 LOGIN_TIMEOUT_HEADLESS = 15
+
+# Selenium Manager, which finds the driver, sends usage stats to plausible.io unless
+# told not to. It also prefers any chromedriver on PATH, which is often left over
+# from an older Chrome, so have it fetch the driver matching the installed browser.
+os.environ.setdefault("SE_AVOID_STATS", "true")
+os.environ.setdefault("SE_SKIP_DRIVER_IN_PATH", "true")
+
+# The login form, old and new. The new one has no name attributes and renders
+# hidden copies of each field, so only visible ones count.
+EMAIL_FIELD = (
+    "input[name='session_key'], input[type='email'], input[autocomplete~='username']"
+)
+PASSWORD_FIELD = "input[name='session_password'], input[type='password']"
+# The sign-in button is the first visible text button after the password field,
+# whatever language it's in ("Sign in with Apple" and the like come before it).
+SIGN_IN_BUTTON_JS = """
+const field = arguments[0];
+return [...document.querySelectorAll('button')].find(b =>
+  b.offsetParent && b.innerText.trim() && !b.getAttribute('aria-label')
+  && (field.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING)) || null;
+"""
+
+
+def headless_chrome() -> webdriver.Chrome:
+    """A plain, short-lived headless Chrome for printing PDFs and health checks."""
+    options = Options()
+    options.add_argument("--headless=new")
+    if os.getenv("CHROME_NO_SANDBOX"):
+        options.add_argument("--no-sandbox")
+    if config.chrome_binary:
+        options.binary_location = config.chrome_binary
+    return webdriver.Chrome(options=options)
+
+
+def is_logged_in_url(url: str) -> bool:
+    """LinkedIn only shows the feed or your network to a logged-in session."""
+    path = urlparse(url).path
+    return path.startswith(("/feed", "/mynetwork"))
 
 
 class BrowserManager:
@@ -52,11 +92,20 @@ class BrowserManager:
         chrome_options.add_experimental_option("excludeSwitches", ["enable-automation"])
         chrome_options.add_experimental_option("useAutomationExtension", False)
 
+        # A profile of its own keeps the LinkedIn session between runs: log in once
+        profile = config.chrome_profile
+        if profile:
+            Path(profile).mkdir(mode=0o700, parents=True, exist_ok=True)
+            Path(profile).chmod(0o700)
+            chrome_options.add_argument(f"--user-data-dir={profile}")
+
         # Custom user agent
         if config.user_agent:
             chrome_options.add_argument(f"user-agent={config.user_agent}")
-        else:
-            # Use a realistic user agent
+        elif not profile:
+            # Without a saved session, pick a common user agent. With one, keep
+            # Chrome's real one: an account that changes OS between runs trips
+            # LinkedIn's security checks.
             user_agents = [
                 "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
                 "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
@@ -72,6 +121,9 @@ class BrowserManager:
         # environments that can't run it (containers) should turn it off.
         if os.getenv("CHROME_NO_SANDBOX"):
             chrome_options.add_argument("--no-sandbox")
+
+        if config.chrome_binary:
+            chrome_options.binary_location = config.chrome_binary
 
         # Selenium Manager finds or downloads a matching driver
         driver = webdriver.Chrome(options=chrome_options)
@@ -138,39 +190,47 @@ class BrowserManager:
         email = email or config.linkedin_email
         password = password or config.linkedin_password
 
-        if not email or not password:
-            logger.error("LinkedIn credentials not provided")
-            return False
-
         try:
-            logger.info("Logging in to LinkedIn...")
-            self.driver.get("https://www.linkedin.com")
+            self.driver.get("https://www.linkedin.com/login")
             time.sleep(2)
 
-            # Find and fill email field
-            try:
-                email_field = self.wait.until(
-                    EC.presence_of_element_located((By.ID, "session_key"))
+            # A saved session is sent straight on to the feed
+            if is_logged_in_url(self.driver.current_url):
+                logger.info("✅ Already logged in to LinkedIn")
+                return True
+
+            if email and password:
+                logger.info("Logging in to LinkedIn...")
+                email_field = WebDriverWait(self.driver, 15).until(
+                    lambda driver: self._visible(EMAIL_FIELD)
                 )
-            except TimeoutException:
-                # Try alternative selector
-                email_field = self.driver.find_element(By.CLASS_NAME, "input__input")
+                email_field.clear()
+                email_field.send_keys(email)
+                time.sleep(random.uniform(0.5, 1.5))
 
-            email_field.clear()
-            email_field.send_keys(email)
-            time.sleep(random.uniform(0.5, 1.5))
+                password_field = self._visible(PASSWORD_FIELD)
+                if password_field is None:
+                    raise RuntimeError("No password field on the login page")
+                password_field.clear()
+                password_field.send_keys(password)
+                time.sleep(random.uniform(0.5, 1.5))
 
-            # Find and fill password field
-            password_field = self.driver.find_element(By.ID, "session_password")
-            password_field.clear()
-            password_field.send_keys(password)
-            time.sleep(random.uniform(0.5, 1.5))
-
-            # Click login button
-            login_button = self.driver.find_element(
-                By.CLASS_NAME, "sign-in-form__submit-button"
-            )
-            login_button.click()
+                button = self.driver.execute_script(SIGN_IN_BUTTON_JS, password_field)
+                if button:
+                    button.click()
+                else:
+                    password_field.send_keys(Keys.RETURN)
+            elif config.headless:
+                logger.error(
+                    "Not logged in to LinkedIn. Set LINKEDIN_EMAIL and LINKEDIN_PASSWORD, "
+                    "or log in once with headless: false"
+                )
+                return False
+            else:
+                logger.info(
+                    "Log in to LinkedIn in the browser window. The session is kept, "
+                    "so you only do this once."
+                )
 
             timeout = (
                 LOGIN_TIMEOUT_HEADLESS if config.headless else LOGIN_TIMEOUT_VISIBLE
@@ -181,10 +241,7 @@ class BrowserManager:
             )
             try:
                 WebDriverWait(self.driver, timeout).until(
-                    lambda driver: (
-                        "feed" in driver.current_url
-                        or "mynetwork" in driver.current_url
-                    )
+                    lambda driver: is_logged_in_url(driver.current_url)
                 )
             except TimeoutException:
                 logger.warning(
@@ -198,6 +255,13 @@ class BrowserManager:
         except Exception as e:
             logger.error(f"LinkedIn login failed: {e}")
             return False
+
+    def _visible(self, selector: str) -> Any:
+        """The first element matching selector that's actually shown, or None."""
+        for element in self.driver.find_elements(By.CSS_SELECTOR, selector):
+            if element.is_displayed():
+                return element
+        return None
 
     def scroll_page(self, duration: int = 15):
         """

@@ -3,6 +3,7 @@
 from linkedin_spider.models.profile import (
     Profile,
     ProfileCollection,
+    is_linkedin_url,
     is_profile_url,
     normalize_profile_url,
     unique_profile_urls,
@@ -11,6 +12,7 @@ from linkedin_spider.models.profile import (
 __all__ = [
     "Profile",
     "ProfileCollection",
+    "is_linkedin_url",
     "is_profile_url",
     "normalize_profile_url",
     "unique_profile_urls",

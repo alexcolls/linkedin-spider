@@ -1,0 +1,876 @@
+"""Guided applications: fill Easy Apply (or a company's form) with a tailored CV.
+
+A person confirms every application before it's submitted.
+"""
+
+import csv
+import time
+from dataclasses import dataclass, field
+from datetime import datetime
+from pathlib import Path
+from typing import Any, Callable, Dict, List, Optional, Protocol, Set
+from urllib.parse import urlparse
+
+import yaml
+from pydantic import BaseModel
+from selenium.common.exceptions import StaleElementReferenceException, TimeoutException
+from selenium.webdriver.common.by import By
+from selenium.webdriver.common.keys import Keys
+from selenium.webdriver.support.ui import Select, WebDriverWait
+
+from linkedin_spider import ai
+from linkedin_spider.core.browser import browser
+from linkedin_spider.core.cv import (
+    CVError,
+    Me,
+    build_cover_letter,
+    build_cv,
+    find_cover_letter,
+    find_cv,
+)
+from linkedin_spider.core.jobs import Job, Question, fetch_job
+from linkedin_spider.core.profile_parser import SessionBlocked, raise_if_blocked
+from linkedin_spider.models import is_linkedin_url
+from linkedin_spider.utils import config, logger
+from linkedin_spider.utils.export import create_private_file, neutralize_formula
+
+# Applications are submitted one at a time, with a person confirming each.
+MAX_APPLICATIONS_PER_RUN = 10
+
+# Easy Apply forms have a handful of steps. More than this means a loop.
+MAX_STEPS = 12
+
+LOG_COLUMNS = ["time", "job_id", "url", "title", "company", "status", "cv", "apply_url"]
+
+# Company application systems whose single-page forms can be filled. Others, and
+# anything needing an account (Workday, Taleo...), are left to you.
+SUPPORTED_ATS = ("greenhouse.io", "lever.co")
+
+AskUser = Callable[[List[Question]], List[str]]
+# Called with (job, answers, documents) before Submit
+Confirm = Callable[[Job, Dict[str, str], List[Path]], bool]
+
+
+@dataclass
+class Field:
+    """One question on an application form."""
+
+    label: str
+    kind: str  # text, textarea, select, radio or checkbox
+    options: List[str] = field(default_factory=list)
+    value: str = ""
+    required: bool = False
+    error: str = ""
+    element: Any = None
+
+
+class ApplyPage(Protocol):
+    """What the apply flow needs from the browser. Tests pass a fake."""
+
+    def open(self, job: Job) -> str: ...
+    def upload(self, cv: Path, cover_letter: Optional[Path]) -> None: ...
+    def fields(self) -> List[Field]: ...
+    def fill(self, field: Field, value: str) -> None: ...
+    def at_submit(self) -> bool: ...
+    def next(self) -> None: ...
+    def submit(self) -> None: ...
+    def discard(self) -> None: ...
+    def external_url(self) -> str: ...
+
+
+def _norm(text: str) -> str:
+    return " ".join(text.split()).casefold()
+
+
+# --- Answers you've given before, kept in data/answers.yaml ---------------------
+
+
+def answers_path() -> Path:
+    return config.data_dir / "answers.yaml"
+
+
+def load_answers() -> Dict[str, str]:
+    path = answers_path()
+    if not path.exists():
+        return {}
+    data = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+    return {str(k): str(v) for k, v in data.items()}
+
+
+def save_answer(question: str, answer: str):
+    """Remember an answer so the same question is never asked again."""
+    answers = load_answers()
+    answers[" ".join(question.split())] = answer
+    create_private_file(answers_path()).write_text(
+        yaml.safe_dump(answers, allow_unicode=True, sort_keys=True), encoding="utf-8"
+    )
+
+
+def _match_option(field: Field, answer: str) -> Optional[str]:
+    """The option an answer names, as the form writes it. Free text always fits."""
+    if not field.options:
+        return answer
+    if field.kind == "checkbox":
+        wanted = [_norm(part) for part in answer.split("|")]
+        picked = [opt for opt in field.options if _norm(opt) in wanted]
+        return " | ".join(picked) if len(picked) == len(wanted) else None
+    for option in field.options:
+        if _norm(option) == _norm(answer):
+            return option
+    return None
+
+
+# --- Working out answers ---------------------------------------------------------
+
+
+class FormAnswer(BaseModel):
+    question: str
+    # None when the profile and saved answers don't settle it
+    answer: Optional[str]
+
+
+class FormAnswers(BaseModel):
+    answers: List[FormAnswer]
+
+
+FORM_SYSTEM = """\
+You answer job application form questions for a candidate, using only their \
+LinkedIn profile and the answers they've saved, both below.
+
+- For a question with options, answer with one option copied exactly. For \
+checkboxes, join the chosen options with " | ".
+- Numbers, such as years of experience, are plain digits.
+- Years of experience with something: add up the profile's roles where it clearly \
+played a part. If the profile doesn't show it, answer null.
+- Anything the profile and saved answers don't settle is null: salary, notice \
+period, start date, visa, work permit, relocation, demographic or personal \
+questions. Never guess; the candidate will be asked instead."""
+
+
+class Answerer:
+    """Answers form questions: saved answers first, then Claude, then the user."""
+
+    def __init__(self, me: Me, job: Job, ask_user: AskUser, cover_letter: str = ""):
+        self.me = me
+        self.job = job
+        self.ask_user = ask_user
+        self.cover_letter = cover_letter
+
+    def answer(self, fields: List[Field]) -> Dict[str, str]:
+        """Answers for the empty fields, keyed by label. Unknown optional ones are left out."""
+        saved = {_norm(k): v for k, v in load_answers().items()}
+        answers: Dict[str, str] = {}
+        unknown = []
+
+        for f in fields:
+            if f.value:
+                continue
+            if self.cover_letter and not f.options and "cover letter" in _norm(f.label):
+                answers[f.label] = self.cover_letter
+                continue
+            known = saved.get(_norm(f.label))
+            option = _match_option(f, known) if known is not None else None
+            if option is not None:
+                answers[f.label] = option
+            else:
+                unknown.append(f)
+
+        if unknown:
+            answers.update(self._ask_claude(unknown, saved))
+
+        still = [f for f in unknown if f.label not in answers and f.required]
+        answers.update(self.ask_person(still))
+        return answers
+
+    def _ask_claude(self, fields: List[Field], saved: Dict[str, str]) -> Dict[str, str]:
+        system = (
+            f"{FORM_SYSTEM}\n\n<profile>\n{self.me.model_dump_json(indent=1)}\n"
+            f"</profile>\n\n<saved_answers>\n{yaml.safe_dump(saved, allow_unicode=True)}"
+            "</saved_answers>"
+        )
+        questions = "\n".join(
+            f"- {f.label}"
+            + (f" (options: {' | '.join(f.options)})" if f.options else "")
+            for f in fields
+        )
+        result = ai.ask(
+            FormAnswers,
+            system,
+            [
+                {
+                    "role": "user",
+                    "content": f"Job: {self.job.label}\n\nQuestions:\n{questions}",
+                }
+            ],
+        )
+
+        by_label = {_norm(f.label): f for f in fields}
+        answers = {}
+        for item in result.answers:
+            f = by_label.get(_norm(item.question))
+            if f and item.answer is not None:
+                option = _match_option(f, item.answer)
+                if option is not None:
+                    answers[f.label] = option
+        return answers
+
+    def ask_person(self, fields: List[Field]) -> Dict[str, str]:
+        """Ask the user, and save what they say for next time."""
+        if not fields:
+            return {}
+
+        questions = [
+            Question(
+                question=f.label + (f"\n  ({f.error})" if f.error else ""),
+                options=f.options,
+            )
+            for f in fields
+        ]
+        answers = {}
+        for f, reply in zip(fields, self.ask_user(questions), strict=True):
+            option = _match_option(f, reply.strip()) if reply.strip() else None
+            if option is not None:
+                answers[f.label] = option
+                save_answer(f.label, option)
+        return answers
+
+
+# --- Applying ----------------------------------------------------------------------
+
+
+def apply_to_job(
+    page: ApplyPage,
+    job: Job,
+    cv_path: Path,
+    answerer: Answerer,
+    confirm: Confirm,
+    cover_letter: Optional[Path] = None,
+) -> str:
+    """
+    Go through one application form, stopping for confirmation before Submit.
+
+    Returns:
+        "applied", "declined", "external" (no form this page can fill), or "skipped"
+    """
+    kind = page.open(job)
+    if kind != "easy":
+        return "external" if kind == "external" else "skipped"
+
+    page.upload(cv_path, cover_letter)
+    documents = [d for d in (cv_path, cover_letter) if d]
+    filled: Dict[str, str] = {}
+    error_rounds = 0
+
+    for _ in range(MAX_STEPS):
+        fields = page.fields()
+        errored = [f for f in fields if f.error]
+
+        if errored:
+            # The form rejected answers on this step: the user decides, once
+            error_rounds += 1
+            if error_rounds > 2:
+                break
+            answers = answerer.ask_person(errored)
+        else:
+            error_rounds = 0
+            answers = answerer.answer(fields)
+
+        for f in fields:
+            if f.label in answers:
+                page.fill(f, answers[f.label])
+                filled[f.label] = answers[f.label]
+            elif f.value:
+                filled[f.label] = f.value
+
+        if page.at_submit():
+            if confirm(job, filled, documents):
+                page.submit()
+                return "applied"
+            page.discard()
+            return "declined"
+
+        page.next()
+
+    logger.warning(f"Couldn't get through the form for {job.label or job.url}")
+    page.discard()
+    return "skipped"
+
+
+def supported_ats(url: str) -> bool:
+    """Whether a company application page is one whose form can be filled."""
+    try:
+        parsed = urlparse(url)
+        host = (parsed.hostname or "").lower()
+    except ValueError:
+        return False
+    return parsed.scheme == "https" and any(
+        host == domain or host.endswith(f".{domain}") for domain in SUPPORTED_ATS
+    )
+
+
+def log_path() -> Path:
+    return config.data_dir / "applications.csv"
+
+
+def applied_job_ids() -> Set[str]:
+    path = log_path()
+    if not path.exists():
+        return set()
+    with open(path, encoding="utf-8", newline="") as f:
+        return {
+            row["job_id"] for row in csv.DictReader(f) if row["status"] == "applied"
+        }
+
+
+def log_outcome(job: Job, status: str, cv_path: Optional[Path]):
+    """Append one outcome to data/applications.csv."""
+    path = log_path()
+    is_new = not path.exists()
+    create_private_file(path)
+    with open(path, "a", encoding="utf-8", newline="") as f:
+        writer = csv.DictWriter(f, fieldnames=LOG_COLUMNS)
+        if is_new:
+            writer.writeheader()
+        row = {
+            "time": datetime.now().isoformat(timespec="seconds"),
+            "job_id": job.job_id,
+            "url": job.url,
+            "title": job.title,
+            "company": job.company,
+            "status": status,
+            "cv": str(cv_path or ""),
+            "apply_url": job.apply_url,
+        }
+        writer.writerow({k: neutralize_formula(v) for k, v in row.items()})
+
+
+def apply_to_jobs(
+    jobs: List[Job],
+    me: Me,
+    confirm: Confirm,
+    ask_user: AskUser,
+    max_pages: int = 2,
+    cover_letters: bool = False,
+    external: bool = False,
+    page: Optional[ApplyPage] = None,
+    external_page: Optional[ApplyPage] = None,
+) -> Dict[str, int]:
+    """
+    Apply to jobs, building any missing CVs first.
+
+    Stops after MAX_APPLICATIONS_PER_RUN submitted applications. Declined and
+    skipped jobs don't count towards that.
+
+    Args:
+        jobs: Jobs to go through
+        me: Your profile, the source of every answer and CV
+        confirm: Called with (job, answers, documents) before Submit. Required,
+            so a person decides every application.
+        ask_user: Asks the questions nobody could answer
+        max_pages: Page limit for CVs built on the way
+        cover_letters: Write a cover letter for jobs that don't have one. Ones
+            already written are always used.
+        external: Also apply on supported company sites (Greenhouse, Lever) for
+            jobs without Easy Apply
+        page: The LinkedIn page to drive (tests pass a fake)
+        external_page: The company-site page to drive (tests pass a fake)
+
+    Returns:
+        How many jobs were "applied", "declined", "external", "skipped" or
+        "already_applied"
+    """
+    counts = dict.fromkeys(
+        ["applied", "declined", "external", "skipped", "already_applied"], 0
+    )
+    page = page or LinkedInApplyPage()
+    external_page = external_page or ExternalApplyPage()
+    done = applied_job_ids()
+
+    browser.start()
+    if not browser.login_linkedin():
+        logger.error("LinkedIn login required to apply")
+        return counts
+
+    try:
+        for job in jobs:
+            if counts["applied"] >= MAX_APPLICATIONS_PER_RUN:
+                logger.warning(
+                    f"Stopped at the limit of {MAX_APPLICATIONS_PER_RUN} applications per run"
+                )
+                break
+            if job.job_id in done:
+                counts["already_applied"] += 1
+                continue
+
+            cv_path = None
+            try:
+                cv_path = find_cv(job.job_id)
+                cover = find_cover_letter(job.job_id)
+                if (cv_path is None or (cover is None and cover_letters)) and (
+                    not job.description
+                ):
+                    fetch_job(job)
+                if cv_path is None:
+                    cv_path = build_cv(me, job, max_pages)
+                if cover is None and cover_letters:
+                    cover = build_cover_letter(me, job)
+
+                cover_text = ""
+                if cover and cover.with_suffix(".txt").exists():
+                    cover_text = cover.with_suffix(".txt").read_text(encoding="utf-8")
+                answerer = Answerer(me, job, ask_user, cover_text)
+
+                status = apply_to_job(page, job, cv_path, answerer, confirm, cover)
+                if status == "external":
+                    job.apply_url = page.external_url()
+                    if external and supported_ats(job.apply_url):
+                        status = apply_to_job(
+                            external_page, job, cv_path, answerer, confirm, cover
+                        )
+            except (SessionBlocked, ai.AIError, KeyboardInterrupt):
+                raise
+            except (CVError, ValueError) as e:
+                logger.error(f"Skipped {job.label or job.url}: {e}")
+                status = "skipped"
+            except Exception as e:
+                logger.error(f"Failed on {job.label or job.url}: {e}")
+                _try_discard(page)
+                status = "skipped"
+
+            counts[status] += 1
+            log_outcome(job, status, cv_path)
+            browser.random_delay()
+
+    except (SessionBlocked, ai.AIError) as e:
+        logger.error(f"Stopped: {e}")
+    except KeyboardInterrupt:
+        # Ctrl+C also kills chromedriver, so don't let the next action reuse it
+        browser.stop()
+        logger.warning("Interrupted")
+
+    return counts
+
+
+def _try_discard(page: ApplyPage):
+    try:
+        page.discard()
+    except Exception as e:
+        logger.debug(f"Couldn't close the form: {e}")
+
+
+# --- Reading and filling forms in the browser --------------------------------------
+
+TEXT_INPUTS = (
+    "input[type='text'], input[type='tel'], input[type='email'], "
+    "input[type='number'], input[type='url'], input:not([type]), textarea, select"
+)
+CHOICE_INPUTS = "input[type='radio'], input[type='checkbox']"
+
+# Placeholder options that aren't answers
+PLACEHOLDERS = {"", "select an option", "select...", "please select", "--"}
+
+# The label and error message of a form control, across LinkedIn, Greenhouse and
+# Lever markup. "group" reads the question a set of radios or checkboxes answers.
+DESCRIBE_JS = """
+const el = arguments[0], group = arguments[1] === 'group';
+const text = node => node ? node.innerText.trim() : '';
+const byIds = ids => (ids || '').split(' ').filter(Boolean)
+  .map(id => text(document.getElementById(id))).join(' ');
+let label = '';
+if (group) {
+  const box = el.closest('fieldset, [role="radiogroup"], [role="group"], .application-question');
+  if (box) label = text(box.querySelector('legend, .application-label'))
+    || byIds(box.getAttribute('aria-labelledby')) || box.getAttribute('aria-label') || '';
+} else {
+  if (el.id) label = text(document.querySelector('label[for="' + CSS.escape(el.id) + '"]'));
+  label = label || el.getAttribute('aria-label') || byIds(el.getAttribute('aria-labelledby'))
+    || text(el.closest('label'));
+  if (!label) {
+    const q = el.closest('.application-question, .field, .form-group');
+    label = q ? text(q.querySelector('.application-label, label, legend')) : '';
+  }
+}
+let error = '';
+const box = el.closest(
+  '[data-test-form-element], .fb-dash-form-element, .jobs-easy-apply-form-element');
+const linkedinError = box && box.querySelector('.artdeco-inline-feedback--error');
+if (linkedinError) {
+  error = text(linkedinError);
+} else if (el.getAttribute('aria-invalid') === 'true') {
+  error = byIds(el.getAttribute('aria-describedby')) || 'Invalid answer';
+}
+return [label, error];
+"""
+
+
+def _clean_label(text: str) -> str:
+    """Labels repeat themselves for screen readers: keep each line once."""
+    lines = list(
+        dict.fromkeys(line.strip() for line in text.splitlines() if line.strip())
+    )
+    return " ".join(lines).rstrip(" *✱").strip()
+
+
+def _describe(element: Any, group: bool = False) -> List[str]:
+    label, error = browser.driver.execute_script(
+        DESCRIBE_JS, element, "group" if group else "item"
+    )
+    return [label, error]
+
+
+def collect_fields(root: Any) -> List[Field]:
+    """Read every question inside a form or dialog."""
+    found: List[Field] = []
+
+    # Radios and checkboxes answer one question per name
+    groups: Dict[str, List[Any]] = {}
+    for element in root.find_elements(By.CSS_SELECTOR, CHOICE_INPUTS):
+        key = element.get_attribute("name") or element.get_attribute("id") or ""
+        groups.setdefault(key, []).append(element)
+
+    for inputs in groups.values():
+        choices = [_clean_label(_describe(i)[0]) for i in inputs]
+        raw_label, error = _describe(inputs[0], group=True)
+        label = _clean_label(raw_label)
+        if not label and len(inputs) == 1:
+            # A lone checkbox, like "I agree to the privacy policy"
+            label = choices[0]
+        found.append(
+            Field(
+                label=label,
+                kind=str(inputs[0].get_attribute("type")),
+                options=choices,
+                value=" | ".join(
+                    c for c, i in zip(choices, inputs, strict=True) if i.is_selected()
+                ),
+                required=any(i.get_attribute("required") for i in inputs)
+                or raw_label.rstrip().endswith("*"),
+                error=error,
+                element=list(zip(choices, inputs, strict=True)),
+            )
+        )
+
+    for element in root.find_elements(By.CSS_SELECTOR, TEXT_INPUTS):
+        if not element.is_displayed():
+            continue
+        raw_label, error = _describe(element)
+        tag = element.tag_name.lower()
+        options: List[str] = []
+        if tag == "select":
+            select = Select(element)
+            options = [
+                o.text.strip()
+                for o in select.options
+                if o.get_attribute("value")
+                and o.text.strip().casefold() not in PLACEHOLDERS
+            ]
+            chosen = select.first_selected_option.text.strip()
+            value = chosen if chosen in options else ""
+        else:
+            value = element.get_attribute("value") or ""
+
+        found.append(
+            Field(
+                label=_clean_label(raw_label),
+                kind=tag if tag in ("select", "textarea") else "text",
+                options=options,
+                value=value,
+                required=bool(element.get_attribute("required"))
+                or element.get_attribute("aria-required") == "true"
+                or raw_label.rstrip().endswith("*"),
+                error=error,
+                element=element,
+            )
+        )
+
+    return [f for f in found if f.label]
+
+
+def fill_field(field: Field, value: str) -> None:
+    """Enter an answer the way a person would, so the page's scripts notice."""
+    if field.kind in ("radio", "checkbox"):
+        wanted = {_norm(v) for v in value.split("|")}
+        for option, element in field.element:
+            if (_norm(option) in wanted) != element.is_selected():
+                # The input is often hidden behind its label
+                browser.driver.execute_script("arguments[0].click()", element)
+    elif field.kind == "select":
+        Select(field.element).select_by_visible_text(value)
+    else:
+        field.element.clear()
+        field.element.send_keys(value)
+        if field.element.get_attribute("role") == "combobox":
+            # City and similar fields want a pick from their suggestions
+            time.sleep(1.5)
+            field.element.send_keys(Keys.DOWN, Keys.ENTER)
+
+
+def upload_documents(root: Any, cv: Path, cover_letter: Optional[Path]) -> bool:
+    """
+    Attach the CV and cover letter to the form's file inputs.
+
+    Returns:
+        Whether there was a file input to attach the CV to
+    """
+    uploaded = False
+    for element in root.find_elements(By.CSS_SELECTOR, "input[type='file']"):
+        hint = " ".join(
+            [
+                element.get_attribute("id") or "",
+                element.get_attribute("name") or "",
+                _describe(element)[0],
+            ]
+        ).casefold()
+        if "cover" in hint:
+            if cover_letter:
+                element.send_keys(str(cover_letter.resolve()))
+        elif not uploaded:
+            element.send_keys(str(cv.resolve()))
+            uploaded = True
+    if uploaded:
+        time.sleep(3)
+    return uploaded
+
+
+# --- LinkedIn's Easy Apply ---------------------------------------------------------
+
+# LinkedIn's test hooks first, English labels after (set LinkedIn's language to English)
+APPLY_BUTTONS = "button.jobs-apply-button, a.jobs-apply-button"
+DIALOG = ".jobs-easy-apply-modal, div[role='dialog']"
+SUBMIT_BUTTON = (
+    "button[data-live-test-easy-apply-submit-button], "
+    "button[aria-label='Submit application']"
+)
+NEXT_BUTTON = (
+    "button[data-easy-apply-next-button], "
+    "button[data-live-test-easy-apply-review-button], "
+    "button[aria-label='Continue to next step'], "
+    "button[aria-label='Review your application']"
+)
+DISMISS_BUTTON = "button[data-test-modal-close-btn], button.artdeco-modal__dismiss"
+DISCARD_BUTTON = (
+    "button[data-test-dialog-secondary-btn], "
+    "button[data-control-name='discard_application_confirm_btn']"
+)
+
+
+def is_submit_button(button: Any) -> bool:
+    """Whether a button would send the application."""
+    label = f"{button.get_attribute('aria-label') or ''} {button.text}".casefold()
+    return (
+        button.get_attribute("data-live-test-easy-apply-submit-button") is not None
+        or "submit" in label
+    )
+
+
+class LinkedInApplyPage:
+    """Drives the Easy Apply modal in the logged-in browser."""
+
+    def __init__(self) -> None:
+        self._documents: Optional[tuple] = None
+
+    def _dialog(self):
+        return browser.driver.find_element(By.CSS_SELECTOR, DIALOG)
+
+    def _apply_buttons(self) -> List[Any]:
+        return [
+            b
+            for b in browser.driver.find_elements(By.CSS_SELECTOR, APPLY_BUTTONS)
+            if b.is_displayed()
+        ]
+
+    def open(self, job: Job) -> str:
+        self._documents = None
+        browser.get(job.url)
+        raise_if_blocked(browser.current_url)
+        time.sleep(3)
+
+        buttons = self._apply_buttons()
+        for button in buttons:
+            label = f"{button.text} {button.get_attribute('aria-label') or ''}".lower()
+            easy = "easy apply" in label or button.find_elements(
+                By.CSS_SELECTOR, "[data-test-icon*='linkedin-bug']"
+            )
+            if easy:
+                button.click()
+                time.sleep(2)
+                return "easy"
+        return "external" if buttons else "none"
+
+    def upload(self, cv: Path, cover_letter: Optional[Path]) -> None:
+        # The CV step comes later in the form: attach when it shows up
+        self._documents = (cv, cover_letter)
+
+    def fields(self) -> List[Field]:
+        dialog = self._dialog()
+        if self._documents and upload_documents(dialog, *self._documents):
+            self._documents = None
+        return collect_fields(dialog)
+
+    def fill(self, field: Field, value: str) -> None:
+        fill_field(field, value)
+
+    def at_submit(self) -> bool:
+        return any(
+            b.is_displayed()
+            for b in self._dialog().find_elements(By.CSS_SELECTOR, SUBMIT_BUTTON)
+        )
+
+    def next(self) -> None:
+        # Never let "next" send the application: only submit() may do that
+        buttons = [
+            b
+            for b in self._dialog().find_elements(By.CSS_SELECTOR, NEXT_BUTTON)
+            if b.is_displayed() and not is_submit_button(b)
+        ]
+        if not buttons:
+            raise RuntimeError("No Next or Review button on this step")
+        buttons[0].click()
+        time.sleep(2)
+
+    def submit(self) -> None:
+        self._dialog().find_element(By.CSS_SELECTOR, SUBMIT_BUTTON).click()
+        time.sleep(3)
+        logger.info("✅ Application submitted")
+        # Close the "application sent" dialog
+        for button in browser.driver.find_elements(By.CSS_SELECTOR, DISMISS_BUTTON):
+            if button.is_displayed():
+                button.click()
+                break
+
+    def discard(self) -> None:
+        dismiss = browser.driver.find_elements(By.CSS_SELECTOR, DISMISS_BUTTON)
+        if not dismiss:
+            return
+        dismiss[0].click()
+        time.sleep(1)
+        for button in browser.driver.find_elements(By.CSS_SELECTOR, DISCARD_BUTTON):
+            if button.is_displayed():
+                button.click()
+                break
+        time.sleep(1)
+
+    def external_url(self) -> str:
+        """Click the job's Apply button and read where it leads, closing that tab."""
+        buttons = self._apply_buttons()
+        if not buttons:
+            return ""
+
+        driver = browser.driver
+        main, before = driver.current_window_handle, set(driver.window_handles)
+        buttons[0].click()
+        try:
+            WebDriverWait(driver, 10).until(
+                lambda d: len(d.window_handles) > len(before)
+            )
+        except TimeoutException:
+            return ""
+
+        driver.switch_to.window(
+            next(h for h in driver.window_handles if h not in before)
+        )
+        try:
+            # LinkedIn redirects through its own page first
+            WebDriverWait(driver, 15).until(
+                lambda d: (
+                    d.current_url.startswith("http")
+                    and not is_linkedin_url(d.current_url)
+                )
+            )
+            return driver.current_url
+        except TimeoutException:
+            return ""
+        finally:
+            driver.close()
+            driver.switch_to.window(main)
+
+
+# --- Company application pages ------------------------------------------------------
+
+SUBMIT_BUTTONS = "button[type='submit'], input[type='submit'], #btn-submit, #submit_app"
+
+
+def application_url(url: str) -> str:
+    """Lever puts the form on the posting's /apply page; Greenhouse on the posting."""
+    parsed = urlparse(url)
+    host = (parsed.hostname or "").lower()
+    path = parsed.path.rstrip("/")
+    if (host == "lever.co" or host.endswith(".lever.co")) and not path.endswith(
+        "/apply"
+    ):
+        return parsed._replace(path=f"{path}/apply").geturl()
+    return url
+
+
+class ExternalApplyPage:
+    """Fills a single-page application form on Greenhouse or Lever."""
+
+    def __init__(self) -> None:
+        self._form: Any = None
+        self._documents: Optional[tuple] = None
+
+    def open(self, job: Job) -> str:
+        if not supported_ats(job.apply_url):
+            return "external"
+        browser.get(application_url(job.apply_url))
+        time.sleep(3)
+
+        forms = browser.driver.find_elements(By.CSS_SELECTOR, "form")
+        with_file = [
+            f for f in forms if f.find_elements(By.CSS_SELECTOR, "input[type='file']")
+        ]
+        self._form = (with_file or forms or [None])[0]
+        return "easy" if self._form is not None else "external"
+
+    def upload(self, cv: Path, cover_letter: Optional[Path]) -> None:
+        self._documents = (cv, cover_letter)
+
+    def fields(self) -> List[Field]:
+        if self._documents:
+            upload_documents(self._form, *self._documents)
+            self._documents = None
+        return collect_fields(self._form)
+
+    def fill(self, field: Field, value: str) -> None:
+        fill_field(field, value)
+
+    def at_submit(self) -> bool:
+        return True
+
+    def next(self) -> None:
+        raise RuntimeError("A single-page form has no next step")
+
+    def submit(self) -> None:
+        buttons = self._form.find_elements(By.CSS_SELECTOR, SUBMIT_BUTTONS)
+        if not buttons:
+            raise RuntimeError("No submit button on the form")
+        url = browser.current_url
+        buttons[0].click()
+
+        # A CAPTCHA may show up now: in a visible browser, solve it while this waits
+        deadline = time.time() + (15 if config.headless else 180)
+        while time.time() < deadline:
+            time.sleep(2)
+            try:
+                if browser.current_url != url or not buttons[0].is_displayed():
+                    logger.info("✅ Application submitted")
+                    return
+            except StaleElementReferenceException:
+                logger.info("✅ Application submitted")
+                return
+
+        errors = [
+            f"{f.label}: {f.error}" for f in collect_fields(self._form) if f.error
+        ]
+        raise RuntimeError(
+            "The form wasn't accepted"
+            + (f" ({'; '.join(errors)})" if errors else "")
+            + ". Check the browser window."
+        )
+
+    def discard(self) -> None:
+        # Nothing is sent until Submit, so there's nothing to undo
+        pass
+
+    def external_url(self) -> str:
+        return ""

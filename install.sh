@@ -1,326 +1,65 @@
 #!/usr/bin/env bash
 #
-# LinkedIn Spider - Installation Script
+# Install the `linkedin-spider` command from this checkout.
 #
-# This script provides two installation modes:
-# 1. System Installation: Installs globally with 'linkedin-spider' command
-# 2. Development Installation: Installs with Poetry for local testing
+# It goes into its own isolated environment with uv (preferred) or pipx, so it
+# runs from any folder and can be upgraded or removed cleanly.
 #
-# Usage: ./install.sh [--system|--dev|--both]
+# Usage: ./install.sh
 #
+set -euo pipefail
 
-set -e  # Exit on error
+REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+PACKAGE="${REPO}[excel]"
+LEGACY_DIR="$HOME/.linkedin-spider-installation"
+LEGACY_WRAPPER="$HOME/.local/bin/linkedin-spider"
 
-# Colors for output
-RED='\033[0;31m'
-GREEN='\033[0;32m'
-YELLOW='\033[1;33m'
-BLUE='\033[0;34m'
-CYAN='\033[0;36m'
-MAGENTA='\033[0;35m'
-BOLD='\033[1m'
-NC='\033[0m' # No Color
+info() { printf '\033[0;36m%s\033[0m\n' "$*"; }
+ok() { printf '\033[0;32m✓ %s\033[0m\n' "$*"; }
+warn() { printf '\033[1;33m⚠ %s\033[0m\n' "$*"; }
+fail() { printf '\033[0;31m✗ %s\033[0m\n' "$*" >&2; exit 1; }
 
-# Script directory
-SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-cd "$SCRIPT_DIR"
+info "Installing linkedin-spider from $REPO"
 
-# Installation markers
-SYSTEM_MARKER="$SCRIPT_DIR/.system-installed"
-DEV_MARKER="$SCRIPT_DIR/.dev-installed"
-
-# Print functions
-print_header() {
-    echo -e "\n${CYAN}================================================${NC}"
-    echo -e "${CYAN}$1${NC}"
-    echo -e "${CYAN}================================================${NC}\n"
-}
-
-print_step() {
-    echo -e "${BLUE}▶ $1${NC}"
-}
-
-print_success() {
-    echo -e "${GREEN}✓ $1${NC}"
-}
-
-print_warning() {
-    echo -e "${YELLOW}⚠ $1${NC}"
-}
-
-print_error() {
-    echo -e "${RED}✗ $1${NC}"
-}
-
-print_info() {
-    echo -e "${CYAN}ℹ $1${NC}"
-}
-
-# Banner
-print_header "LinkedIn Spider - Installation"
-echo -e "  🕷️  Professional LinkedIn profile scraper"
-echo -e "  🚀 Powered by Selenium & Google Search\n"
-
-# Check for existing installations
-HAS_SYSTEM=false
-HAS_DEV=false
-
-if [[ -f "$SYSTEM_MARKER" ]]; then
-    HAS_SYSTEM=true
-    print_success "System installation detected"
-    print_info "LinkedIn Spider is installed globally as 'linkedin-spider'"
+# Versions before 0.2.0 installed a wrapper script where the new command goes
+if [[ -f "$LEGACY_WRAPPER" && ! -L "$LEGACY_WRAPPER" ]] \
+    && grep -q "LinkedIn Spider - System wrapper script" "$LEGACY_WRAPPER"; then
+    rm -f "$LEGACY_WRAPPER"
+    ok "Removed the old wrapper script"
 fi
 
-if [[ -f "$DEV_MARKER" ]]; then
-    HAS_DEV=true
-    print_success "Development installation detected"
-    print_info "LinkedIn Spider is installed locally with Poetry"
-fi
-
-# Show current status
-if [[ "$HAS_SYSTEM" == true ]] || [[ "$HAS_DEV" == true ]]; then
-    echo ""
-    print_info "Current installations:"
-    if [[ "$HAS_SYSTEM" == true ]]; then
-        echo -e "  ${GREEN}✓${NC} System (linkedin-spider)"
-    fi
-    if [[ "$HAS_DEV" == true ]]; then
-        echo -e "  ${GREEN}✓${NC} Development (./run.sh)"
-    fi
-    echo ""
-fi
-
-# Ask installation mode if not specified
-INSTALL_MODE=""
-if [[ "$1" == "--system" ]]; then
-    INSTALL_MODE="system"
-elif [[ "$1" == "--dev" ]]; then
-    INSTALL_MODE="dev"
-elif [[ "$1" == "--both" ]]; then
-    INSTALL_MODE="both"
+if command -v uv >/dev/null 2>&1; then
+    # uv fetches a suitable Python itself if the system one is too old
+    uv tool install --force --python ">=3.11" "$PACKAGE"
+elif command -v pipx >/dev/null 2>&1; then
+    python3 -c 'import sys; sys.exit(sys.version_info < (3, 11))' \
+        || fail "Python 3.11 or newer is required (found $(python3 --version 2>&1))"
+    pipx install --force "$PACKAGE"
 else
-    print_header "Installation Mode Selection"
-    echo -e "${CYAN}Choose installation type:${NC}\n"
-    echo -e "  ${GREEN}1)${NC} ${BOLD}System Installation${NC} (Recommended)"
-    echo -e "     • Installs globally with 'linkedin-spider' command"
-    echo -e "     • Available system-wide"
-    echo -e "     • Easier to use\n"
-    echo -e "  ${GREEN}2)${NC} ${BOLD}Development Installation${NC}"
-    echo -e "     • Installs locally with Poetry"
-    echo -e "     • For testing and development"
-    echo -e "     • Run with './run.sh'\n"
-    echo -e "  ${GREEN}3)${NC} ${BOLD}Both System + Development${NC}"
-    echo -e "     • Installs both modes"
-    echo -e "     • Best of both worlds\n"
-    
-    while true; do
-        read -p "$(echo -e ${MAGENTA}Enter choice [1/2/3]: ${NC})" choice
-        case $choice in
-            1 ) INSTALL_MODE="system"; break;;
-            2 ) INSTALL_MODE="dev"; break;;
-            3 ) INSTALL_MODE="both"; break;;
-            * ) print_error "Invalid choice. Please enter 1, 2, or 3.";;
-        esac
-    done
+    fail "Install uv (https://docs.astral.sh/uv/) or pipx (https://pipx.pypa.io), then run this again."
+fi
+ok "Installed the linkedin-spider command"
+
+if ! command -v linkedin-spider >/dev/null 2>&1; then
+    warn "linkedin-spider isn't on your PATH yet. Run 'uv tool update-shell' or 'pipx ensurepath', then open a new terminal."
 fi
 
-# Check Python Installation
-print_header "Step 1: Checking Python Installation"
-
-check_python() {
-    if command -v python3 &> /dev/null; then
-        PYTHON_VERSION=$(python3 --version | cut -d' ' -f2)
-        PYTHON_MAJOR=$(echo "$PYTHON_VERSION" | cut -d'.' -f1)
-        PYTHON_MINOR=$(echo "$PYTHON_VERSION" | cut -d'.' -f2)
-        
-        print_success "Python found: $PYTHON_VERSION"
-        
-        if [[ "$PYTHON_MAJOR" -ge 3 ]] && [[ "$PYTHON_MINOR" -ge 11 ]]; then
-            print_success "Python version is compatible (>= 3.11)"
-            return 0
-        else
-            print_error "Python version must be >= 3.11"
-            print_info "Current version: $PYTHON_VERSION"
-            return 1
-        fi
-    else
-        print_error "Python 3 not found"
-        return 1
-    fi
-}
-
-if ! check_python; then
-    print_info "Installing Python 3..."
-    sudo apt-get update
-    sudo apt-get install -y python3 python3-pip python3-venv
-    if check_python; then
-        print_success "Python 3 installed"
-    else
-        print_error "Failed to install Python 3"
-        exit 1
-    fi
+if ! command -v google-chrome >/dev/null 2>&1 \
+    && ! command -v chromium >/dev/null 2>&1 \
+    && ! command -v chromium-browser >/dev/null 2>&1; then
+    warn "Google Chrome or Chromium is needed. On Debian/Ubuntu: sudo apt install chromium"
 fi
 
-# Check and Install Poetry
-print_header "Step 2: Checking Poetry Installation"
-
-if command -v poetry &> /dev/null; then
-    POETRY_VERSION=$(poetry --version | cut -d' ' -f3 | tr -d ')')
-    print_success "Poetry found: $POETRY_VERSION"
-else
-    print_warning "Poetry not found"
-    print_info "Installing Poetry..."
-    curl -sSL https://install.python-poetry.org | python3 -
-    export PATH="$HOME/.local/bin:$PATH"
-    
-    if command -v poetry &> /dev/null; then
-        print_success "Poetry installed successfully"
-    else
-        print_error "Poetry installation failed"
-        exit 1
-    fi
+if [[ -d "$LEGACY_DIR" ]]; then
+    warn "$LEGACY_DIR is from an older version and no longer used."
+    warn "Copy its .env to the folder you'll work in, then remove it with ./uninstall.sh"
 fi
 
-# Ensure Poetry is in PATH
-if ! command -v poetry &> /dev/null; then
-    export PATH="$HOME/.local/bin:$PATH"
-fi
+cat <<'EOF'
 
-# Install System Dependencies
-print_header "Step 3: Installing System Dependencies"
-
-print_step "Installing Chrome/Chromium dependencies..."
-
-if command -v apt-get &> /dev/null; then
-    sudo apt-get update -qq
-    sudo apt-get install -y -qq chromium-browser chromium-chromedriver || \
-    sudo apt-get install -y -qq chromium chromium-driver || \
-    print_warning "Chrome/Chromium not installed via apt"
-    print_success "System dependencies installed"
-fi
-
-# MODE-SPECIFIC INSTALLATION
-
-if [[ "$INSTALL_MODE" == "system" ]] || [[ "$INSTALL_MODE" == "both" ]]; then
-    print_header "System Installation"
-    
-    print_step "Installing LinkedIn Spider globally..."
-    
-    # Configure Poetry
-    poetry config virtualenvs.create true --local
-    poetry config virtualenvs.in-project false --local
-    
-    # Install dependencies
-    print_info "Installing Python dependencies..."
-    poetry install --no-interaction --quiet
-    
-    # Create wrapper script in user's local bin
-    BIN_DIR="$HOME/.local/bin"
-    mkdir -p "$BIN_DIR"
-    
-    WRAPPER_SCRIPT="$BIN_DIR/linkedin-spider"
-    
-    cat > "$WRAPPER_SCRIPT" << 'EOF'
-#!/usr/bin/env bash
-# LinkedIn Spider - System wrapper script
-PROJECT_DIR="$HOME/.linkedin-spider-installation"
-
-if [[ -d "$PROJECT_DIR" ]]; then
-    # Preserve the user's working directory
-    export LINKEDIN_SPIDER_CWD="$(pwd)"
-    cd "$PROJECT_DIR"
-    exec poetry run python -m linkedin_spider "$@"
-else
-    echo "Error: LinkedIn Spider installation not found at $PROJECT_DIR"
-    exit 1
-fi
+Next steps:
+  mkdir -p ~/job-hunt && cd ~/job-hunt
+  linkedin-spider init      # writes config.yaml and your private .env here
+  linkedin-spider doctor    # checks Chrome and your credentials
+  linkedin-spider           # opens the menu
 EOF
-    
-    chmod +x "$WRAPPER_SCRIPT"
-    
-    # Copy project to installation directory
-    INSTALL_DIR="$HOME/.linkedin-spider-installation"
-    print_info "Installing to $INSTALL_DIR..."
-    
-    mkdir -p "$INSTALL_DIR"
-    rsync -a --exclude='.git' --exclude='__pycache__' --exclude='.venv' --exclude='data' \
-        "$SCRIPT_DIR/" "$INSTALL_DIR/"
-    
-    # Install dependencies in the installation directory
-    print_info "Installing dependencies in installation directory..."
-    cd "$INSTALL_DIR"
-    poetry config virtualenvs.create true --local
-    poetry config virtualenvs.in-project false --local
-    poetry install --no-interaction --quiet
-    cd "$SCRIPT_DIR"
-    
-    # Create marker
-    touch "$SYSTEM_MARKER"
-    echo "$(date '+%Y-%m-%d %H:%M:%S')" > "$SYSTEM_MARKER"
-    
-    touch "$INSTALL_DIR/.system-installed"
-    echo "$(date '+%Y-%m-%d %H:%M:%S')" > "$INSTALL_DIR/.system-installed"
-    
-    print_success "System installation complete!"
-    echo ""
-    print_info "Command available: ${GREEN}linkedin-spider${NC}"
-    print_info "Installation directory: $INSTALL_DIR"
-    echo ""
-fi
-
-if [[ "$INSTALL_MODE" == "dev" ]] || [[ "$INSTALL_MODE" == "both" ]]; then
-    print_header "Development Installation"
-    
-    print_step "Installing LinkedIn Spider for development..."
-    
-    # Configure Poetry
-    poetry config virtualenvs.create true --local
-    poetry config virtualenvs.in-project false --local
-    
-    # Install dependencies
-    print_info "Installing Python dependencies..."
-    poetry install --no-interaction
-    
-    # Create .env if not exists
-    if [[ ! -f ".env" ]]; then
-        cp .env.sample .env
-        print_success "Created .env file"
-        print_warning "Remember to edit .env with your LinkedIn credentials!"
-    fi
-    
-    # Create marker
-    touch "$DEV_MARKER"
-    echo "$(date '+%Y-%m-%d %H:%M:%S')" > "$DEV_MARKER"
-    
-    print_success "Development installation complete!"
-    echo ""
-    print_info "Run with: ${GREEN}./run.sh${NC}"
-    echo ""
-fi
-
-# Completion
-print_header "Installation Complete! 🎉"
-
-if [[ "$INSTALL_MODE" == "system" ]]; then
-    echo -e "${GREEN}✓ System installation successful${NC}\n"
-    echo -e "${CYAN}Quick Start:${NC}"
-    echo -e "  ${YELLOW}linkedin-spider${NC}  # Run from anywhere\n"
-elif [[ "$INSTALL_MODE" == "dev" ]]; then
-    echo -e "${GREEN}✓ Development installation successful${NC}\n"
-    echo -e "${CYAN}Quick Start:${NC}"
-    echo -e "  ${YELLOW}./run.sh${NC}  # Run the CLI\n"
-    echo -e "${CYAN}Configure:${NC}"
-    echo -e "  ${YELLOW}nano .env${NC}  # Add LinkedIn credentials\n"
-elif [[ "$INSTALL_MODE" == "both" ]]; then
-    echo -e "${GREEN}✓ Both installations successful${NC}\n"
-    echo -e "${CYAN}Quick Start:${NC}"
-    echo -e "  ${YELLOW}linkedin-spider${NC}  # System command (anywhere)"
-    echo -e "  ${YELLOW}./run.sh${NC}          # Development mode\n"
-fi
-
-echo -e "${CYAN}Uninstall:${NC}"
-echo -e "  ${YELLOW}./uninstall.sh${NC}\n"
-
-echo -e "${CYAN}Documentation:${NC} See README.md\n"
-
-exit 0

@@ -5,6 +5,55 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.2.0] - 2026-11-30
+
+### Added
+- `jobs`: find open LinkedIn jobs from a request in your own words. Claude asks clarifying questions, plans the searches and ranks the results by fit; the jobs are saved as CSV
+- `me`: capture your LinkedIn profile (About, experience, education, skills, languages and more) into an editable `data/me.json`
+- `cv`: a 1-2 page PDF CV per job, written only from your profile and focused on the job, checked against the profile for invented facts; optional Word version (`--docx`) and cover letter (`--cover-letters`), and `--rebuild`
+- `apply`: guided Easy Apply that uploads the job's CV, answers questions from saved answers, your profile or you, and asks before every Submit (10 per run); `--external` fills Greenhouse and Lever forms on company sites the same way
+- Menu items for the job search, CVs and applications
+- `init`: write `config.yaml` and a private `.env` with your credentials to the current folder
+- `doctor`: check Chrome, credentials and settings without calling LinkedIn or Claude
+- `ai.model` and `browser.binary` settings
+
+### Fixed
+- Logging in again in the same session always failed
+- `.env` was never read when installed with pip
+- `.env.sample` silently overrode `config.yaml`
+- The installed `linkedin-spider` command resolved paths, `.env` and `config.yaml` in its install directory
+- Decimal delays crashed scraping and let connection requests exceed the per-run limit
+- Ctrl+C left a dead browser that later menu actions reused
+- Ctrl+C during a Google search threw away the URLs already found
+- Error pages were saved as profiles
+- Profile fields broke when LinkedIn added extra classes
+- The log file was readable by other users
+- Interactive export ignored the configured default format
+- `${...}` in a `.env` value, such as a password, was expanded instead of kept as written
+
+- Interrupted or blocked scraping runs keep everything scraped so far and can be resumed
+- Location was saved as company; false CAPTCHA waits in Google search; page scrolling and delays
+- Passwords from `.env` are kept exactly as written, and `config.yaml` settings are honoured
+
+### Security
+- Only LinkedIn profile and job URLs are ever opened in the logged-in browser
+- Exports and session files are private to your user, and spreadsheet formulas in scraped text are neutralized
+- Session cookies are stored as JSON instead of pickle; VPN commands run without a shell
+- The Chrome sandbox stays on outside containers; no default database credentials or public ports
+- lxml 6.1+ to exclude a known XXE issue
+
+### Changed
+- **Breaking:** Python 3.11+ is required; pandas, webdriver-manager and black are no longer dependencies
+- **Breaking:** Guided Connect asks before each connection request and sends at most 10 per run
+- **Breaking:** profile URLs are canonicalized (`https://www.linkedin.com/in/<slug>`) and other hosts are dropped
+- Nothing is created on disk at import time
+- **Breaking:** `install.sh` installs the command with uv or pipx instead of copying the repository to `~/.linkedin-spider-installation`; run it again to migrate, and `uninstall.sh` removes the old copy
+- `run.sh` runs the checkout through Poetry from your current folder
+- The README is rewritten around installing with uv or pipx, `init` and `doctor`; the distributed docs moved to `docs/distributed/`
+- Issue forms for bug reports and feature requests
+- CI runs lint, types and tests on every change and before publishing
+- The Docker/Kubernetes distributed setup is marked unsupported
+
 ## [0.1.0] - 2025-01-12
 
 ### Added

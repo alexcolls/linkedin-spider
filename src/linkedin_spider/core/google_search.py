@@ -105,9 +105,16 @@ class GoogleSearchScraper:
 
             return self.urls
 
+        except KeyboardInterrupt:
+            # Ctrl+C also kills chromedriver: keep what was found, drop the browser
+            browser.stop()
+            self.urls = unique_profile_urls(self.urls)
+            logger.warning(f"Search interrupted, keeping {len(self.urls)} URLs")
+            return self.urls
+
         except Exception as e:
             logger.error(f"Google search failed: {e}")
-            return self.urls
+            return unique_profile_urls(self.urls)
 
     def _detect_captcha(self) -> bool:
         """

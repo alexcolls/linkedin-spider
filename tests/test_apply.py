@@ -1,0 +1,433 @@
+"""Tests for guided Easy Apply: confirmation, limits, answers and the log."""
+
+import csv
+import importlib
+from pathlib import Path
+from unittest.mock import MagicMock
+
+import pytest
+import yaml
+
+from tests.test_cv import make_me
+
+apply_module = importlib.import_module("linkedin_spider.core.apply")
+jobs_module = importlib.import_module("linkedin_spider.core.jobs")
+parser_module = importlib.import_module("linkedin_spider.core.profile_parser")
+
+Field = apply_module.Field
+FormAnswer = apply_module.FormAnswer
+FormAnswers = apply_module.FormAnswers
+Job = jobs_module.Job
+CV = Path("cv.pdf")
+
+
+def jobs(count):
+    return [
+        Job(job_id=str(i), title="Engineer", company=f"Co{i}") for i in range(count)
+    ]
+
+
+class FakePage:
+    """An Easy Apply form whose last step has the Submit button."""
+
+    def __init__(self, *steps, kind="easy", errors=0, apply_url=""):
+        self.steps = steps or ([],)
+        self.kind = kind
+        self.errors = errors
+        self.apply_url = apply_url
+        self.opened = []
+        self.submitted = []
+        self.discarded = []
+        self.filled = {}
+
+    def open(self, job):
+        self.job, self.step, self.errors_left = job, 0, self.errors
+        self.opened.append(job.job_id)
+        return self.kind
+
+    def upload(self, cv, cover_letter):
+        self.cv, self.cover_letter = cv, cover_letter
+
+    def external_url(self):
+        return self.apply_url
+
+    def fields(self):
+        return [
+            Field(
+                label=f.label,
+                kind=f.kind,
+                options=f.options,
+                value=self.filled.get(f.label, f.value),
+                required=f.required,
+                error=f.error if self.errors_left < self.errors else "",
+            )
+            for f in self.steps[self.step]
+        ]
+
+    def fill(self, field, value):
+        self.filled[field.label] = value
+
+    def at_submit(self):
+        return self.step == len(self.steps) - 1
+
+    def next(self):
+        if self.errors_left:
+            self.errors_left -= 1
+        else:
+            self.step += 1
+
+    def submit(self):
+        self.submitted.append(self.job.job_id)
+
+    def discard(self):
+        self.discarded.append(self.job.job_id)
+
+
+@pytest.fixture(autouse=True)
+def browser(monkeypatch):
+    fake = MagicMock()
+    fake.login_linkedin.return_value = True
+    monkeypatch.setattr(apply_module, "browser", fake)
+    monkeypatch.setattr(apply_module, "find_cv", lambda job_id: CV)
+    return fake
+
+
+@pytest.fixture
+def claude(monkeypatch):
+    """Claude's answers by question. Anything missing comes back as null."""
+    known = {}
+    calls = []
+
+    def ask(schema, system, messages, effort="medium"):
+        asked = [
+            line[2:].split(" (options")[0]
+            for line in messages[0]["content"].splitlines()
+            if line.startswith("- ")
+        ]
+        calls.append(asked)
+        return FormAnswers(
+            answers=[FormAnswer(question=q, answer=known.get(q)) for q in asked]
+        )
+
+    monkeypatch.setattr(apply_module.ai, "ask", ask)
+    return known, calls
+
+
+def run(page, job_list, confirm=lambda *_: True, ask_user=None, **options):
+    return apply_module.apply_to_jobs(
+        job_list,
+        make_me(),
+        confirm,
+        ask_user or MagicMock(return_value=[]),
+        page=page,
+        **options,
+    )
+
+
+def logged(*columns):
+    columns = columns or ("job_id", "status")
+    with open("data/applications.csv", encoding="utf-8", newline="") as f:
+        return [tuple(row[c] for c in columns) for row in csv.DictReader(f)]
+
+
+class TestConfirming:
+    def test_confirm_is_required(self):
+        with pytest.raises(TypeError):
+            apply_module.apply_to_jobs(jobs(1), make_me())
+
+    def test_submits_after_confirmation(self, claude):
+        known, _ = claude
+        known["Years of Python?"] = "5"
+        page = FakePage([Field(label="Years of Python?", kind="text", required=True)])
+        confirm = MagicMock(return_value=True)
+
+        counts = run(page, jobs(1), confirm)
+
+        assert counts["applied"] == 1
+        assert page.submitted == ["0"] and page.cv == CV
+        confirm.assert_called_once_with(jobs(1)[0], {"Years of Python?": "5"}, [CV])
+        assert logged() == [("0", "applied")]
+
+    def test_declining_discards_the_form(self, claude):
+        page = FakePage()
+
+        counts = run(page, jobs(1), confirm=lambda *_: False)
+
+        assert counts["declined"] == 1
+        assert page.submitted == [] and page.discarded == ["0"]
+        assert logged() == [("0", "declined")]
+
+    def test_stops_at_the_limit(self, claude):
+        limit = apply_module.MAX_APPLICATIONS_PER_RUN
+        page = FakePage()
+
+        counts = run(page, jobs(limit + 3))
+
+        assert counts["applied"] == limit
+        assert len(page.opened) == limit
+
+    def test_declining_doesnt_use_up_the_limit(self, claude):
+        limit = apply_module.MAX_APPLICATIONS_PER_RUN
+        decisions = iter([False, False] + [True] * limit)
+
+        counts = run(FakePage(), jobs(limit + 5), confirm=lambda *_: next(decisions))
+
+        assert counts["applied"] == limit
+        assert counts["declined"] == 2
+
+    def test_already_applied_jobs_are_skipped(self, claude):
+        run(FakePage(), jobs(1))
+        page = FakePage()
+
+        counts = run(page, jobs(2))
+
+        assert counts["already_applied"] == 1
+        assert page.opened == ["1"]
+
+
+class TestAnswers:
+    def test_unknown_required_answer_is_asked_once_and_saved(self, claude):
+        _, calls = claude
+        field = Field(label="Expected salary?", kind="text", required=True)
+        ask_user = MagicMock(return_value=["50000"])
+
+        run(FakePage([field]), jobs(2), ask_user=ask_user)
+
+        ask_user.assert_called_once()
+        assert yaml.safe_load(Path("data/answers.yaml").read_text()) == {
+            "Expected salary?": "50000"
+        }
+        # The second job used the saved answer without asking Claude
+        assert calls == [["Expected salary?"]]
+
+    def test_unknown_optional_answer_is_left_empty(self, claude):
+        page = FakePage([Field(label="Cover letter?", kind="textarea")])
+        ask_user = MagicMock()
+
+        run(page, jobs(1), ask_user=ask_user)
+
+        ask_user.assert_not_called()
+        assert page.filled == {}
+
+    def test_claude_must_pick_a_real_option(self, claude):
+        known, _ = claude
+        known["Authorized to work?"] = "Maybe"
+        field = Field(
+            label="Authorized to work?",
+            kind="radio",
+            options=["Yes", "No"],
+            required=True,
+        )
+        ask_user = MagicMock(return_value=["1"])
+
+        run(FakePage([field]), jobs(1), ask_user=ask_user)
+
+        ask_user.assert_called_once()
+
+    def test_prefilled_fields_are_kept(self, claude):
+        page = FakePage([Field(label="Email", kind="select", value="ana@example.com")])
+        confirm = MagicMock(return_value=True)
+
+        run(page, jobs(1), confirm)
+
+        assert page.filled == {}
+        assert confirm.call_args.args[1] == {"Email": "ana@example.com"}
+
+
+class TestRejectedAnswers:
+    FIELD = Field(
+        label="Phone", kind="text", required=True, error="Enter a valid phone"
+    )
+
+    def test_rejected_answer_goes_to_the_user(self, claude):
+        known, _ = claude
+        known["Phone"] = "bad"
+        ask_user = MagicMock(return_value=["+34 600 000 000"])
+        page = FakePage([self.FIELD], [], errors=1)
+
+        counts = run(page, jobs(1), ask_user=ask_user)
+
+        assert counts["applied"] == 1
+        assert "Enter a valid phone" in ask_user.call_args.args[0][0].question
+        assert page.filled["Phone"] == "+34 600 000 000"
+
+    def test_answers_rejected_again_and_again_give_up(self, claude):
+        page = FakePage([self.FIELD], [], errors=10)
+
+        counts = run(page, jobs(1), ask_user=MagicMock(return_value=["x"]))
+
+        assert counts["skipped"] == 1
+        assert page.discarded == ["0"] and page.submitted == []
+
+
+class TestStopping:
+    def test_external_jobs_are_logged(self, claude):
+        counts = run(FakePage(kind="external"), jobs(1))
+
+        assert counts["external"] == 1
+        assert logged() == [("0", "external")]
+
+    def test_login_wall_stops_the_run(self, claude):
+        page = FakePage()
+        real_open = page.open
+
+        def open_then_block(job):
+            if page.opened:
+                raise parser_module.SessionBlocked("authwall")
+            return real_open(job)
+
+        page.open = open_then_block
+
+        counts = run(page, jobs(3))
+
+        assert counts["applied"] == 1
+        assert logged() == [("0", "applied")]
+
+    def test_failed_login_applies_to_nothing(self, browser, claude):
+        browser.login_linkedin.return_value = False
+        page = FakePage()
+
+        assert run(page, jobs(1))["applied"] == 0
+        assert page.opened == []
+
+    def test_interrupt_closes_the_dead_browser(self, browser, claude):
+        page = FakePage()
+        page.open = MagicMock(side_effect=KeyboardInterrupt)
+
+        run(page, jobs(2))
+
+        browser.stop.assert_called_once()
+
+    def test_missing_cv_is_built_first(self, monkeypatch, claude):
+        monkeypatch.setattr(apply_module, "find_cv", lambda job_id: None)
+        monkeypatch.setattr(apply_module, "fetch_job", MagicMock())
+        build = MagicMock(return_value=CV)
+        monkeypatch.setattr(apply_module, "build_cv", build)
+
+        assert run(FakePage(), jobs(1))["applied"] == 1
+        build.assert_called_once()
+
+
+GREENHOUSE = "https://job-boards.greenhouse.io/acme/jobs/123"
+
+
+class TestCompanySites:
+    def test_supported_hosts_only(self):
+        supported = apply_module.supported_ats
+        assert supported(GREENHOUSE)
+        assert supported("https://jobs.lever.co/acme/abc")
+        assert not supported("http://jobs.lever.co/acme/abc")
+        assert not supported("https://jobs.lever.co.evil.example/acme")
+        assert not supported("https://acme.wd3.myworkdayjobs.com/x")
+        assert not supported("")
+
+    def test_lever_form_is_on_the_apply_page(self):
+        url = apply_module.application_url
+        assert (
+            url("https://jobs.lever.co/acme/abc")
+            == "https://jobs.lever.co/acme/abc/apply"
+        )
+        assert (
+            url("https://jobs.lever.co/acme/abc/apply")
+            == "https://jobs.lever.co/acme/abc/apply"
+        )
+        assert url(GREENHOUSE) == GREENHOUSE
+
+    def test_external_jobs_are_logged_with_their_link(self, claude):
+        counts = run(FakePage(kind="external", apply_url=GREENHOUSE), jobs(1))
+
+        assert counts["external"] == 1
+        assert logged("status", "apply_url") == [("external", GREENHOUSE)]
+
+    def test_applies_on_a_supported_site_when_asked(self, claude):
+        known, _ = claude
+        known["First Name"] = "Ana"
+        site = FakePage([Field(label="First Name", kind="text", required=True)])
+
+        counts = run(
+            FakePage(kind="external", apply_url=GREENHOUSE),
+            jobs(1),
+            external=True,
+            external_page=site,
+        )
+
+        assert counts["applied"] == 1
+        assert site.submitted == ["0"] and site.filled == {"First Name": "Ana"}
+        assert logged("status", "apply_url") == [("applied", GREENHOUSE)]
+
+    def test_unsupported_sites_are_left_to_you(self, claude):
+        site = FakePage()
+
+        counts = run(
+            FakePage(kind="external", apply_url="https://acme.myworkdayjobs.com/x"),
+            jobs(1),
+            external=True,
+            external_page=site,
+        )
+
+        assert counts["external"] == 1
+        assert site.opened == []
+
+
+class TestCoverLetters:
+    @pytest.fixture
+    def letter(self, monkeypatch):
+        path = Path("data/cover-letters/0-co0.pdf")
+        path.parent.mkdir(parents=True)
+        path.write_bytes(b"pdf")
+        path.with_suffix(".txt").write_text("Dear team, ...")
+        monkeypatch.setattr(apply_module, "find_cover_letter", lambda job_id: path)
+        return path
+
+    def test_existing_letter_is_attached_and_used_for_text_boxes(self, claude, letter):
+        page = FakePage([Field(label="Cover letter", kind="textarea")])
+        confirm = MagicMock(return_value=True)
+
+        run(page, jobs(1), confirm)
+
+        assert page.cover_letter == letter
+        assert page.filled == {"Cover letter": "Dear team, ..."}
+        assert confirm.call_args.args[2] == [CV, letter]
+
+    def test_missing_letter_is_written_when_asked(self, monkeypatch, claude):
+        monkeypatch.setattr(apply_module, "fetch_job", MagicMock())
+        build = MagicMock(return_value=Path("letter.pdf"))
+        monkeypatch.setattr(apply_module, "build_cover_letter", build)
+        page = FakePage()
+
+        run(page, jobs(1), cover_letters=True)
+
+        build.assert_called_once()
+        assert page.cover_letter == Path("letter.pdf")
+
+    def test_no_letter_unless_asked(self, monkeypatch, claude):
+        build = MagicMock()
+        monkeypatch.setattr(apply_module, "build_cover_letter", build)
+
+        run(FakePage(), jobs(1))
+
+        build.assert_not_called()
+
+
+class TestSubmitGuard:
+    def button(self, label="", submit_attr=None, text=""):
+        b = MagicMock(text=text)
+        b.get_attribute.side_effect = lambda name: {
+            "aria-label": label,
+            "data-live-test-easy-apply-submit-button": submit_attr,
+        }.get(name)
+        return b
+
+    def test_recognises_submit_buttons(self):
+        assert apply_module.is_submit_button(self.button("Submit application"))
+        assert apply_module.is_submit_button(self.button(submit_attr=""))
+        assert not apply_module.is_submit_button(self.button("Continue to next step"))
+        assert not apply_module.is_submit_button(self.button("Review your application"))
+
+    def test_next_never_clicks_submit(self, browser):
+        submit = self.button("Submit application")
+        browser.driver.find_element.return_value.find_elements.return_value = [submit]
+
+        with pytest.raises(RuntimeError):
+            apply_module.LinkedInApplyPage().next()
+        submit.click.assert_not_called()

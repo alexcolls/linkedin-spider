@@ -25,7 +25,7 @@ class ExportFormat(str, Enum):
 
 app = typer.Typer(
     name="linkedin-spider",
-    help="A professional CLI tool for scraping LinkedIn profiles via Google Search",
+    help="Find LinkedIn profiles and jobs, build tailored CVs and apply with Easy Apply",
     add_completion=False,
     no_args_is_help=False,  # Don't show help when no args provided
 )
@@ -45,8 +45,14 @@ def interactive_menu():
         elif choice == "4":
             commands.view_export_results_command()
         elif choice == "5":
-            commands.configure_settings_command()
+            commands.find_jobs_command()
         elif choice == "6":
+            commands.build_cvs_command()
+        elif choice == "7":
+            commands.apply_command()
+        elif choice == "8":
+            commands.configure_settings_command()
+        elif choice == "9":
             commands.help_command()
         elif choice == "0":
             display.console.print("\n[cyan]👋 Goodbye![/cyan]\n")
@@ -66,7 +72,8 @@ def callback(
     By default, runs in interactive mode with a menu.
     Use subcommands for specific operations.
     """
-    if ctx.invoked_subcommand != "version":
+    # These write nothing but what they're asked to, not even a log
+    if ctx.invoked_subcommand not in ("version", "init", "doctor"):
         add_file_handler()
 
     # If a subcommand is provided, don't run the interactive menu
@@ -228,8 +235,119 @@ def scrape(
 
 
 @app.command()
+def init(
+    force: bool = typer.Option(
+        False, "--force", help="Overwrite an existing .env and config.yaml"
+    ),
+):
+    """Set up this folder: write config.yaml and a private .env with your credentials."""
+    from linkedin_spider.cli.setup import run_init
+
+    run_init(force)
+
+
+@app.command()
+def doctor(
+    chrome: bool = typer.Option(
+        True, "--chrome/--no-chrome", help="Also check that Chrome starts"
+    ),
+):
+    """Check Chrome, credentials and settings, without calling LinkedIn or Claude."""
+    from linkedin_spider.cli.setup import run_doctor
+
+    if not run_doctor(chrome):
+        raise typer.Exit(1)
+
+
+JOBS_FILE_HELP = (
+    "Jobs CSV from `jobs`, or a text file with one job URL per line "
+    "(default: the newest data/jobs_*.csv)"
+)
+
+
+def _run(action) -> None:
+    """Run a job-hunter command, then close the browser; exit 1 if it failed."""
+    try:
+        ok = commands.run_safely(action)
+    finally:
+        scraper.close_browser()
+    if not ok:
+        raise typer.Exit(1)
+
+
+@app.command()
+def jobs(
+    request: str = typer.Argument(
+        ..., help="What you're looking for, in your own words"
+    ),
+    max_results: Optional[int] = typer.Option(
+        None, "--max", "-n", min=1, help="Maximum jobs to collect"
+    ),
+    output: str = typer.Option(
+        "jobs", "--output", "-o", help="Output filename (without extension)"
+    ),
+    rank: bool = typer.Option(
+        True, "--rank/--no-rank", help="Have Claude rank the jobs by how well they fit"
+    ),
+    min_fit: int = typer.Option(
+        4, "--min-fit", min=0, max=10, help="Drop ranked jobs that fit less (0-10)"
+    ),
+):
+    """Find open jobs from a plain-language request and save them as CSV. Claude asks if anything is unclear."""
+    _run(lambda: commands.run_find_jobs(request, max_results, output, rank, min_fit))
+
+
+@app.command()
+def me(
+    profile_url: Optional[str] = typer.Argument(
+        None, help="Your LinkedIn profile URL (default: found from your login)"
+    ),
+    refresh: bool = typer.Option(False, "--refresh", help="Re-read it from LinkedIn"),
+):
+    """Read your LinkedIn profile into data/me.json, the source of every CV."""
+    _run(lambda: commands.run_capture_me(profile_url, refresh))
+
+
+@app.command()
+def cv(
+    jobs_file: Optional[Path] = typer.Option(None, "--jobs", "-j", help=JOBS_FILE_HELP),
+    pages: int = typer.Option(2, "--pages", "-p", min=1, max=2, help="Maximum pages"),
+    rebuild: bool = typer.Option(
+        False, "--rebuild", help="Write new ones even for jobs that have them"
+    ),
+    docx: bool = typer.Option(False, "--docx", help="Also save Word versions"),
+    cover_letters: bool = typer.Option(
+        False, "--cover-letters", help="Also write a one-page cover letter per job"
+    ),
+):
+    """Build a CV for each job, written from your profile and focused on the job."""
+    _run(lambda: commands.run_build_cvs(jobs_file, pages, rebuild, docx, cover_letters))
+
+
+@app.command()
+def apply(
+    jobs_file: Optional[Path] = typer.Option(None, "--jobs", "-j", help=JOBS_FILE_HELP),
+    pages: int = typer.Option(
+        2, "--pages", "-p", min=1, max=2, help="Maximum pages for CVs built on the way"
+    ),
+    cover_letters: bool = typer.Option(
+        False,
+        "--cover-letters",
+        help="Write cover letters for jobs without one (existing ones are always used)",
+    ),
+    external: bool = typer.Option(
+        False,
+        "--external",
+        help="Also apply on Greenhouse and Lever company sites for jobs without Easy Apply",
+    ),
+):
+    """Guided Easy Apply: fills each form with the job's CV, you confirm every Submit."""
+    _run(lambda: commands.run_apply(jobs_file, pages, cover_letters, external))
+
+
+@app.command()
 def worker():
-    """Run in distributed worker mode (unsupported and not working, see README-K8S.md)."""
+    """Run in distributed worker mode (unsupported and not working, see docs/distributed/README-K8S.md)."""
     from linkedin_spider.core.worker import start_worker
 
     try:
@@ -306,7 +424,7 @@ def version():
     """Show version information."""
     display.console.print(f"[bold cyan]LinkedIn Spider v{__version__}[/bold cyan]")
     display.console.print(
-        "[dim]A professional CLI tool for scraping LinkedIn profiles[/dim]"
+        "[dim]Find LinkedIn profiles and jobs, build tailored CVs and apply[/dim]"
     )
 
 
