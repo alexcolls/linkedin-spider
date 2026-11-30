@@ -8,7 +8,7 @@ from typing import Any, Optional
 from urllib.parse import urlparse
 
 from selenium import webdriver
-from selenium.common.exceptions import TimeoutException
+from selenium.common.exceptions import SessionNotCreatedException, TimeoutException
 from selenium.webdriver.chrome.options import Options
 from selenium.webdriver.common.by import By
 from selenium.webdriver.common.keys import Keys
@@ -126,7 +126,15 @@ class BrowserManager:
             chrome_options.binary_location = config.chrome_binary
 
         # Selenium Manager finds or downloads a matching driver
-        driver = webdriver.Chrome(options=chrome_options)
+        try:
+            driver = webdriver.Chrome(options=chrome_options)
+        except SessionNotCreatedException as e:
+            if profile and Path(profile, "SingletonLock").is_symlink():
+                raise RuntimeError(
+                    f"Chrome is already open with linkedin-spider's profile ({profile}). "
+                    "Close that window, or let the other run finish, and try again."
+                ) from e
+            raise
 
         # Set page load timeout
         driver.set_page_load_timeout(60)
