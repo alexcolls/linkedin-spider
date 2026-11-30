@@ -47,6 +47,11 @@ jobs:
         run: |
           VERSION=$(poetry version -s)
           echo "📌 Publishing version: $VERSION"
+          # A release tagged before its version bump was merged would upload the old code
+          if [ "${{ github.event_name }}" = "release" ] && [ "${{ github.ref_name }}" != "v$VERSION" ]; then
+            echo "::error::Release tag ${{ github.ref_name }} doesn't match version $VERSION in pyproject.toml"
+            exit 1
+          fi
           echo "VERSION=$VERSION" >> $GITHUB_ENV
       
       - name: 🏗️ Build package
