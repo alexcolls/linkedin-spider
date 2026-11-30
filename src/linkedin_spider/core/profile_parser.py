@@ -27,7 +27,14 @@ FOLLOWERS = re.compile(r"([\d,.]+)\s+followers")
 
 
 class SessionBlocked(Exception):
-    """LinkedIn showed a login wall or a challenge instead of the profile."""
+    """LinkedIn showed a login wall or a challenge instead of the page asked for."""
+
+
+def raise_if_blocked(url: str):
+    """Stop if the browser ended up on a login wall or challenge page."""
+    path = urlparse(url).path
+    if path.startswith(BLOCKED_PATHS):
+        raise SessionBlocked(f"LinkedIn redirected to {path}")
 
 
 def find_connect_button(buttons: List, name: str):
@@ -57,9 +64,7 @@ class ProfileParser:
 
     def _raise_if_blocked(self):
         """Stop if the browser ended up on a login wall or challenge page."""
-        path = urlparse(browser.current_url).path
-        if path.startswith(BLOCKED_PATHS):
-            raise SessionBlocked(f"LinkedIn redirected to {path}")
+        raise_if_blocked(browser.current_url)
 
     def parse_profile(self, url: str) -> Optional[Profile]:
         """
