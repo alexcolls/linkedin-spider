@@ -33,6 +33,7 @@ CONFIG_ENV_VARS = [
     "CV_DESIGN",
     "CV_PHOTO",
     "CV_REVIEW",
+    "COVER_LETTERS",
 ]
 
 

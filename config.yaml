@@ -51,6 +51,10 @@ cv:
   # see it, and sends changes back to the writer
   review: true
 
+apply:
+  # Write a cover letter when an application form has a place for one
+  cover_letters: true
+
 export:
   # Where everything is saved, relative to this folder
   data_dir: "data"

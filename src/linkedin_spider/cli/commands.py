@@ -580,8 +580,11 @@ def _confirm_application(
 def run_apply(
     jobs_file: Optional[Path],
     pages: int = 2,
-    cover_letters: bool = False,
+    cover_letters: Optional[bool] = None,
     external: bool = False,
+    design: Optional[bool] = None,
+    photo: Optional[bool] = None,
+    review: Optional[bool] = None,
 ) -> Dict[str, int]:
     """Guided applications over a jobs file."""
     me = _require_me()
@@ -592,8 +595,8 @@ def run_apply(
     )
     display.warning(
         f"⚠️  This sends real job applications from {where}.\n"
-        f"   You'll review each one before it's submitted, up to "
-        f"{MAX_APPLICATIONS_PER_RUN} per run."
+        "   New CVs and cover letters open for you to check, and you confirm "
+        f"each application, up to {MAX_APPLICATIONS_PER_RUN} per run."
     )
     if not display.confirm("Start?", default=False):
         return {}
@@ -606,6 +609,10 @@ def run_apply(
         pages,
         cover_letters=cover_letters,
         external=external,
+        approve=_approve_document,
+        design=design,
+        photo=photo,
+        review=review,
     )
     display.success(
         ", ".join(f"{n} {status}" for status, n in counts.items() if n)
@@ -662,7 +669,6 @@ def apply_command():
         lambda: run_apply(
             _pick_jobs_file(),
             _pick_pages(),
-            cover_letters=display.confirm("Write cover letters for jobs without one?"),
             external=display.confirm(
                 "Also apply on Greenhouse and Lever company sites?"
             ),

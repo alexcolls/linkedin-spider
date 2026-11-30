@@ -4,6 +4,7 @@ A person confirms every application before it's submitted.
 """
 
 import csv
+import re
 import time
 from dataclasses import dataclass, field
 from datetime import datetime
@@ -21,6 +22,7 @@ from selenium.webdriver.support.ui import Select, WebDriverWait
 from linkedin_spider import ai
 from linkedin_spider.core.browser import browser
 from linkedin_spider.core.cv import (
+    Approve,
     CVError,
     Me,
     build_cover_letter,
@@ -64,11 +66,48 @@ class Field:
     element: Any = None
 
 
+class Documents:
+    """
+    What an application sends: the CV, and a cover letter when the form takes one.
+
+    The letter is written only when a form asks for it, the first time it does.
+    """
+
+    def __init__(
+        self,
+        cv: Path,
+        letter: Optional[Path] = None,
+        write_letter: Optional[Callable[[], Path]] = None,
+    ):
+        self.cv = cv
+        self._letter = letter
+        self._write_letter = write_letter
+
+    def letter(self) -> Optional[Path]:
+        """The cover letter, written now if there isn't one yet."""
+        if self._letter is None and self._write_letter is not None:
+            write, self._write_letter = self._write_letter, None
+            try:
+                self._letter = write()
+            except CVError as e:
+                logger.warning(f"{e}. Applying without a cover letter.")
+        return self._letter
+
+    def letter_text(self) -> str:
+        letter = self.letter()
+        text = letter.with_suffix(".txt") if letter else None
+        return text.read_text(encoding="utf-8") if text and text.exists() else ""
+
+    def sent(self) -> List[Path]:
+        """The files attached so far."""
+        return [self.cv, *([self._letter] if self._letter else [])]
+
+
 class ApplyPage(Protocol):
     """What the apply flow needs from the browser. Tests pass a fake."""
 
     def open(self, job: Job) -> str: ...
-    def upload(self, cv: Path, cover_letter: Optional[Path]) -> None: ...
+    def upload(self, documents: Documents) -> None: ...
     def fields(self) -> List[Field]: ...
     def fill(self, field: Field, value: str) -> None: ...
     def at_submit(self) -> bool: ...
@@ -80,6 +119,11 @@ class ApplyPage(Protocol):
 
 def _norm(text: str) -> str:
     return " ".join(text.split()).casefold()
+
+
+def is_cover_letter(text: str) -> bool:
+    """Whether a field or button is about a cover letter."""
+    return bool(re.search(r"cover|carta de presentaci", text, re.I))
 
 
 # --- Answers you've given before, kept in data/answers.yaml ---------------------
@@ -150,11 +194,17 @@ questions. Never guess; the candidate will be asked instead."""
 class Answerer:
     """Answers form questions: saved answers first, then Claude, then the user."""
 
-    def __init__(self, me: Me, job: Job, ask_user: AskUser, cover_letter: str = ""):
+    def __init__(
+        self,
+        me: Me,
+        job: Job,
+        ask_user: AskUser,
+        documents: Optional[Documents] = None,
+    ):
         self.me = me
         self.job = job
         self.ask_user = ask_user
-        self.cover_letter = cover_letter
+        self.documents = documents
 
     def answer(self, fields: List[Field]) -> Dict[str, str]:
         """Answers for the empty fields, keyed by label. Unknown optional ones are left out."""
@@ -165,9 +215,11 @@ class Answerer:
         for f in fields:
             if f.value:
                 continue
-            if self.cover_letter and not f.options and "cover letter" in _norm(f.label):
-                answers[f.label] = self.cover_letter
-                continue
+            if self.documents and not f.options and is_cover_letter(f.label):
+                text = self.documents.letter_text()
+                if text:
+                    answers[f.label] = text
+                    continue
             known = saved.get(_norm(f.label))
             option = _match_option(f, known) if known is not None else None
             if option is not None:
@@ -241,10 +293,9 @@ class Answerer:
 def apply_to_job(
     page: ApplyPage,
     job: Job,
-    cv_path: Path,
+    documents: Documents,
     answerer: Answerer,
     confirm: Confirm,
-    cover_letter: Optional[Path] = None,
 ) -> str:
     """
     Go through one application form, stopping for confirmation before Submit.
@@ -256,8 +307,7 @@ def apply_to_job(
     if kind != "easy":
         return "external" if kind == "external" else "skipped"
 
-    page.upload(cv_path, cover_letter)
-    documents = [d for d in (cv_path, cover_letter) if d]
+    page.upload(documents)
     filled: Dict[str, str] = {}
     error_rounds = 0
 
@@ -283,7 +333,7 @@ def apply_to_job(
                 filled[f.label] = f.value
 
         if page.at_submit():
-            if confirm(job, filled, documents):
+            if confirm(job, filled, documents.sent()):
                 page.submit()
                 return "applied"
             page.discard()
@@ -350,8 +400,12 @@ def apply_to_jobs(
     confirm: Confirm,
     ask_user: AskUser,
     max_pages: int = 2,
-    cover_letters: bool = False,
+    cover_letters: Optional[bool] = None,
     external: bool = False,
+    approve: Optional[Approve] = None,
+    design: Optional[bool] = None,
+    photo: Optional[bool] = None,
+    review: Optional[bool] = None,
     page: Optional[ApplyPage] = None,
     external_page: Optional[ApplyPage] = None,
 ) -> Dict[str, int]:
@@ -368,10 +422,15 @@ def apply_to_jobs(
             so a person decides every application.
         ask_user: Asks the questions nobody could answer
         max_pages: Page limit for CVs built on the way
-        cover_letters: Write a cover letter for jobs that don't have one. Ones
-            already written are always used.
+        cover_letters: Write a cover letter when a form takes one and the job
+            has none yet (default: apply.cover_letters in config). Ones already
+            written are always used.
         external: Also apply on supported company sites (Greenhouse, Lever) for
             jobs without Easy Apply
+        approve: Shows you each new CV and letter before it's used. None uses
+            them without asking.
+        design, photo, review: Override the cv settings in config for
+            documents written on the way
         page: The LinkedIn page to drive (tests pass a fake)
         external_page: The company-site page to drive (tests pass a fake)
 
@@ -382,6 +441,7 @@ def apply_to_jobs(
     counts = dict.fromkeys(
         ["applied", "declined", "external", "skipped", "already_applied"], 0
     )
+    cover_letters = config.cover_letters if cover_letters is None else cover_letters
     page = page or LinkedInApplyPage()
     external_page = external_page or ExternalApplyPage()
     done = applied_job_ids()
@@ -405,27 +465,41 @@ def apply_to_jobs(
             cv_path = None
             try:
                 cv_path = find_cv(job.job_id)
-                cover = find_cover_letter(job.job_id)
-                if (cv_path is None or (cover is None and cover_letters)) and (
-                    not job.description
-                ):
+                letter = find_cover_letter(job.job_id)
+                wants_letter = letter is None and cover_letters
+                # Read the posting now: once the form is open, leaving it loses it
+                if (cv_path is None or wants_letter) and not job.description:
                     fetch_job(job)
                 if cv_path is None:
-                    cv_path = build_cv(me, job, max_pages)
-                if cover is None and cover_letters:
-                    cover = build_cover_letter(me, job)
+                    cv_path = build_cv(
+                        me,
+                        job,
+                        max_pages,
+                        design=design,
+                        photo=photo,
+                        review=review,
+                        approve=approve,
+                    )
 
-                cover_text = ""
-                if cover and cover.with_suffix(".txt").exists():
-                    cover_text = cover.with_suffix(".txt").read_text(encoding="utf-8")
-                answerer = Answerer(me, job, ask_user, cover_text)
+                def write_letter(job: Job = job) -> Path:
+                    logger.info(
+                        f"The form takes a cover letter: writing one for {job.label}"
+                    )
+                    return build_cover_letter(
+                        me, job, review=review, photo=photo, approve=approve
+                    )
 
-                status = apply_to_job(page, job, cv_path, answerer, confirm, cover)
+                documents = Documents(
+                    cv_path, letter, write_letter if wants_letter else None
+                )
+                answerer = Answerer(me, job, ask_user, documents)
+
+                status = apply_to_job(page, job, documents, answerer, confirm)
                 if status == "external":
                     job.apply_url = page.external_url()
                     if external and supported_ats(job.apply_url):
                         status = apply_to_job(
-                            external_page, job, cv_path, answerer, confirm, cover
+                            external_page, job, documents, answerer, confirm
                         )
             except (SessionBlocked, ai.AIError, KeyboardInterrupt):
                 raise
@@ -605,9 +679,9 @@ def fill_field(field: Field, value: str) -> None:
             field.element.send_keys(Keys.DOWN, Keys.ENTER)
 
 
-def upload_documents(root: Any, cv: Path, cover_letter: Optional[Path]) -> bool:
+def upload_documents(root: Any, documents: Documents) -> bool:
     """
-    Attach the CV and cover letter to the form's file inputs.
+    Attach the CV, and the cover letter if the form has a place for one.
 
     Returns:
         Whether there was a file input to attach the CV to
@@ -620,12 +694,13 @@ def upload_documents(root: Any, cv: Path, cover_letter: Optional[Path]) -> bool:
                 element.get_attribute("name") or "",
                 _describe(element)[0],
             ]
-        ).casefold()
-        if "cover" in hint:
-            if cover_letter:
-                element.send_keys(str(cover_letter.resolve()))
+        )
+        if is_cover_letter(hint):
+            letter = documents.letter()
+            if letter:
+                element.send_keys(str(letter.resolve()))
         elif not uploaded:
-            element.send_keys(str(cv.resolve()))
+            element.send_keys(str(documents.cv.resolve()))
             uploaded = True
     if uploaded:
         time.sleep(3)
@@ -667,7 +742,7 @@ class LinkedInApplyPage:
     """Drives the Easy Apply modal in the logged-in browser."""
 
     def __init__(self) -> None:
-        self._documents: Optional[tuple] = None
+        self._documents: Optional[Documents] = None
 
     def _dialog(self):
         return browser.driver.find_element(By.CSS_SELECTOR, DIALOG)
@@ -697,13 +772,13 @@ class LinkedInApplyPage:
                 return "easy"
         return "external" if buttons else "none"
 
-    def upload(self, cv: Path, cover_letter: Optional[Path]) -> None:
+    def upload(self, documents: Documents) -> None:
         # The CV step comes later in the form: attach when it shows up
-        self._documents = (cv, cover_letter)
+        self._documents = documents
 
     def fields(self) -> List[Field]:
         dialog = self._dialog()
-        if self._documents and upload_documents(dialog, *self._documents):
+        if self._documents and upload_documents(dialog, self._documents):
             self._documents = None
         return collect_fields(dialog)
 
@@ -807,7 +882,7 @@ class ExternalApplyPage:
 
     def __init__(self) -> None:
         self._form: Any = None
-        self._documents: Optional[tuple] = None
+        self._documents: Optional[Documents] = None
 
     def open(self, job: Job) -> str:
         if not supported_ats(job.apply_url):
@@ -822,12 +897,12 @@ class ExternalApplyPage:
         self._form = (with_file or forms or [None])[0]
         return "easy" if self._form is not None else "external"
 
-    def upload(self, cv: Path, cover_letter: Optional[Path]) -> None:
-        self._documents = (cv, cover_letter)
+    def upload(self, documents: Documents) -> None:
+        self._documents = documents
 
     def fields(self) -> List[Field]:
         if self._documents:
-            upload_documents(self._form, *self._documents)
+            upload_documents(self._form, self._documents)
             self._documents = None
         return collect_fields(self._form)
 

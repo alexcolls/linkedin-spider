@@ -30,11 +30,12 @@ def jobs(count):
 class FakePage:
     """An Easy Apply form whose last step has the Submit button."""
 
-    def __init__(self, *steps, kind="easy", errors=0, apply_url=""):
+    def __init__(self, *steps, kind="easy", errors=0, apply_url="", takes_letter=False):
         self.steps = steps or ([],)
         self.kind = kind
         self.errors = errors
         self.apply_url = apply_url
+        self.takes_letter = takes_letter
         self.opened = []
         self.submitted = []
         self.discarded = []
@@ -45,8 +46,10 @@ class FakePage:
         self.opened.append(job.job_id)
         return self.kind
 
-    def upload(self, cv, cover_letter):
-        self.cv, self.cover_letter = cv, cover_letter
+    def upload(self, documents):
+        # Like the real pages: a letter is only asked for where the form has a slot
+        self.cv = documents.cv
+        self.cover_letter = documents.letter() if self.takes_letter else None
 
     def external_url(self):
         return self.apply_url
@@ -114,6 +117,7 @@ def claude(monkeypatch):
 
 
 def run(page, job_list, confirm=lambda *_: True, ask_user=None, **options):
+    options.setdefault("cover_letters", False)
     return apply_module.apply_to_jobs(
         job_list,
         make_me(),
@@ -380,7 +384,9 @@ class TestCoverLetters:
         return path
 
     def test_existing_letter_is_attached_and_used_for_text_boxes(self, claude, letter):
-        page = FakePage([Field(label="Cover letter", kind="textarea")])
+        page = FakePage(
+            [Field(label="Cover letter", kind="textarea")], takes_letter=True
+        )
         confirm = MagicMock(return_value=True)
 
         run(page, jobs(1), confirm)
@@ -393,12 +399,50 @@ class TestCoverLetters:
         monkeypatch.setattr(apply_module, "fetch_job", MagicMock())
         build = MagicMock(return_value=Path("letter.pdf"))
         monkeypatch.setattr(apply_module, "build_cover_letter", build)
-        page = FakePage()
+        page = FakePage(takes_letter=True)
 
         run(page, jobs(1), cover_letters=True)
 
         build.assert_called_once()
         assert page.cover_letter == Path("letter.pdf")
+
+    def test_no_letter_when_the_form_has_no_place_for_one(self, monkeypatch, claude):
+        monkeypatch.setattr(apply_module, "fetch_job", MagicMock())
+        build = MagicMock()
+        monkeypatch.setattr(apply_module, "build_cover_letter", build)
+
+        run(FakePage(), jobs(1), cover_letters=True)
+
+        build.assert_not_called()
+
+    def test_letter_turned_down_means_applying_without_one(self, monkeypatch, claude):
+        monkeypatch.setattr(apply_module, "fetch_job", MagicMock())
+        monkeypatch.setattr(
+            apply_module,
+            "build_cover_letter",
+            MagicMock(side_effect=apply_module.CVError("You turned down the letter")),
+        )
+        page = FakePage(takes_letter=True)
+        confirm = MagicMock(return_value=True)
+
+        counts = run(page, jobs(1), confirm, cover_letters=True)
+
+        assert counts["applied"] == 1
+        assert confirm.call_args.args[2] == [CV]
+
+    def test_posting_is_read_before_the_form_opens(self, monkeypatch, claude):
+        order = []
+        monkeypatch.setattr(
+            apply_module, "fetch_job", lambda job: order.append("fetch")
+        )
+        monkeypatch.setattr(apply_module, "build_cover_letter", MagicMock())
+        page = FakePage(takes_letter=True)
+        real_open = page.open
+        page.open = lambda job: order.append("open") or real_open(job)
+
+        run(page, jobs(1), cover_letters=True)
+
+        assert order == ["fetch", "open"]
 
     def test_no_letter_unless_asked(self, monkeypatch, claude):
         build = MagicMock()

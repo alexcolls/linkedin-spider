@@ -352,19 +352,30 @@ def apply(
     pages: int = typer.Option(
         2, "--pages", "-p", min=1, max=2, help="Maximum pages for CVs built on the way"
     ),
-    cover_letters: bool = typer.Option(
-        False,
-        "--cover-letters",
-        help="Write cover letters for jobs without one (existing ones are always used)",
+    cover_letters: Optional[bool] = typer.Option(
+        None,
+        "--cover-letters/--no-cover-letters",
+        help="Write a cover letter when a form takes one (default: apply.cover_letters)",
     ),
     external: bool = typer.Option(
         False,
         "--external",
         help="Also apply on Greenhouse and Lever company sites for jobs without Easy Apply",
     ),
+    design: Optional[bool] = typer.Option(
+        None, "--design/--no-design", help=DESIGN_HELP
+    ),
+    photo: Optional[bool] = typer.Option(None, "--photo/--no-photo", help=PHOTO_HELP),
+    review: Optional[bool] = typer.Option(
+        None, "--review/--no-review", help=REVIEW_HELP
+    ),
 ):
-    """Guided Easy Apply: fills each form with the job's CV, you confirm every Submit."""
-    _run(lambda: commands.run_apply(jobs_file, pages, cover_letters, external))
+    """Apply with Easy Apply: fills each form with the job's CV and letter, you confirm every Submit."""
+    _run(
+        lambda: commands.run_apply(
+            jobs_file, pages, cover_letters, external, design, photo, review
+        )
+    )
 
 
 @app.command()

@@ -196,6 +196,11 @@ class Config:
         return self._switch("cv_review", "review", "cv", True)
 
     @property
+    def cover_letters(self) -> bool:
+        """Write a cover letter when an application form takes one."""
+        return self._switch("cover_letters", "cover_letters", "apply", True)
+
+    @property
     def data_dir(self) -> Path:
         """Get data directory path (relative to user's working directory)."""
         dir_str = self.get("data_dir", "data", "export")
