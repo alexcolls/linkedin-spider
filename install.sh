@@ -1,16 +1,20 @@
 #!/usr/bin/env bash
 #
-# Install the `linkedin-spider` command from this checkout.
+# Install the `linkedin-spider` command on macOS or Linux. Windows: install.ps1.
 #
-# It goes into its own isolated environment with uv (preferred) or pipx, so it
-# runs from any folder and can be upgraded or removed cleanly.
+#   curl -fsSL https://raw.githubusercontent.com/alexcolls/linkedin-spider/main/install.sh | bash
 #
-# Usage: ./install.sh
+# Piped like that, it installs the latest version from GitHub. Run as
+# ./install.sh from a checkout, it installs that checkout.
+#
+# The command goes into its own isolated environment with uv (installed first
+# if neither uv nor pipx is there), so it runs from any folder and can be
+# upgraded or removed cleanly.
 #
 set -euo pipefail
 
-REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-PACKAGE="${REPO}[excel]"
+# ponytail: PyPI is behind main, so install from GitHub; use "linkedin-tarantula[excel]" once releases are published again
+ARCHIVE="https://github.com/alexcolls/linkedin-spider/archive/refs/heads/main.zip"
 LEGACY_DIR="$HOME/.linkedin-spider-installation"
 LEGACY_WRAPPER="$HOME/.local/bin/linkedin-spider"
 
@@ -19,7 +23,16 @@ ok() { printf '\033[0;32m✓ %s\033[0m\n' "$*"; }
 warn() { printf '\033[1;33m⚠ %s\033[0m\n' "$*"; }
 fail() { printf '\033[0;31m✗ %s\033[0m\n' "$*" >&2; exit 1; }
 
-info "Installing linkedin-spider from $REPO"
+# Piped into bash there's no script file, and no checkout to install from
+SCRIPT_DIR="$(dirname "${BASH_SOURCE[0]:-}")"
+if [[ -n "${BASH_SOURCE[0]:-}" && -f "$SCRIPT_DIR/pyproject.toml" ]]; then
+    REPO="$(cd "$SCRIPT_DIR" && pwd)"
+    PACKAGE="${REPO}[excel]"
+    info "Installing linkedin-spider from $REPO"
+else
+    PACKAGE="linkedin-tarantula[excel] @ $ARCHIVE"
+    info "Installing the latest linkedin-spider from GitHub"
+fi
 
 # Versions before 0.2.0 installed a wrapper script where the new command goes
 if [[ -f "$LEGACY_WRAPPER" && ! -L "$LEGACY_WRAPPER" ]] \
@@ -28,26 +41,42 @@ if [[ -f "$LEGACY_WRAPPER" && ! -L "$LEGACY_WRAPPER" ]] \
     ok "Removed the old wrapper script"
 fi
 
+new_path=false
+if ! command -v uv >/dev/null 2>&1 && ! command -v pipx >/dev/null 2>&1; then
+    command -v curl >/dev/null 2>&1 || fail "curl is needed to install uv (https://docs.astral.sh/uv/)."
+    info "Installing uv, which installs and isolates Python tools (https://docs.astral.sh/uv/)"
+    curl -LsSf https://astral.sh/uv/install.sh | sh
+    export PATH="$HOME/.local/bin:$PATH"
+    new_path=true
+fi
+
 if command -v uv >/dev/null 2>&1; then
     # uv fetches a suitable Python itself if the system one is too old
     uv tool install --force --python ">=3.11" "$PACKAGE"
-elif command -v pipx >/dev/null 2>&1; then
+else
     python3 -c 'import sys; sys.exit(sys.version_info < (3, 11))' \
         || fail "Python 3.11 or newer is required (found $(python3 --version 2>&1))"
     pipx install --force "$PACKAGE"
-else
-    fail "Install uv (https://docs.astral.sh/uv/) or pipx (https://pipx.pypa.io), then run this again."
 fi
 ok "Installed the linkedin-spider command"
 
-if ! command -v linkedin-spider >/dev/null 2>&1; then
+if [[ "$new_path" == true ]]; then
+    warn "uv added ~/.local/bin to your PATH: open a new terminal before running linkedin-spider."
+elif ! command -v linkedin-spider >/dev/null 2>&1; then
     warn "linkedin-spider isn't on your PATH yet. Run 'uv tool update-shell' or 'pipx ensurepath', then open a new terminal."
 fi
 
 if ! command -v google-chrome >/dev/null 2>&1 \
+    && ! command -v google-chrome-stable >/dev/null 2>&1 \
     && ! command -v chromium >/dev/null 2>&1 \
-    && ! command -v chromium-browser >/dev/null 2>&1; then
-    warn "Google Chrome or Chromium is needed. On Debian/Ubuntu: sudo apt install chromium"
+    && ! command -v chromium-browser >/dev/null 2>&1 \
+    && [[ ! -d "/Applications/Google Chrome.app" && ! -d "$HOME/Applications/Google Chrome.app" ]] \
+    && [[ ! -d "/Applications/Chromium.app" ]]; then
+    if [[ "$(uname -s)" == Darwin ]]; then
+        warn "Google Chrome is needed: https://www.google.com/chrome (or: brew install --cask google-chrome)"
+    else
+        warn "Google Chrome or Chromium is needed. On Debian/Ubuntu: sudo apt install chromium"
+    fi
 fi
 
 if [[ -d "$LEGACY_DIR" ]]; then
@@ -61,5 +90,5 @@ Next steps:
   mkdir -p ~/job-hunt && cd ~/job-hunt
   linkedin-spider init      # writes config.yaml and your private .env here
   linkedin-spider doctor    # checks Chrome and your credentials
-  linkedin-spider           # opens the menu
+  linkedin-spider           # opens the chat
 EOF
