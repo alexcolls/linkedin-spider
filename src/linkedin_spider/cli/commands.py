@@ -580,7 +580,17 @@ def _confirm_application(
     display.console.print(f"[dim]{escape(job.apply_url or job.url)}[/dim]")
     for document in documents:
         display.console.print(f"[dim]  {escape(str(document))}[/dim]")
-    return display.confirm("Submit this application?", default=False)
+
+    while True:
+        choice = display.prompt(
+            "Submit this application? [y]es / [n]o / [v]iew documents", default="n"
+        ).lower()
+        if choice in ("v", "view"):
+            # The exact files being sent, in your default PDF viewer
+            for document in documents:
+                webbrowser.open(document.resolve().as_uri())
+            continue
+        return choice in ("y", "yes")
 
 
 def run_apply(
