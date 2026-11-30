@@ -1,65 +1,58 @@
-# LinkedIn Spider Configuration
+# LinkedIn Spider settings
+#
+# Read from the folder you run linkedin-spider in. `linkedin-spider init` writes
+# this file for you. An environment variable with the same name as a setting
+# (MIN_DELAY, HEADLESS, DATA_DIR, AI_MODEL, ...) overrides it.
 
 scraper:
-  # Delay between actions (in seconds)
+  # Random wait between pages, in seconds. Keep it: it limits the load on LinkedIn
+  # and makes your account less likely to be restricted.
   min_delay: 10
   max_delay: 25
-  
-  # Maximum number of Google search pages to scrape
+
+  # Google result pages to read per profile search
   max_search_pages: 100
-  
-  # Scroll duration for profile pages (in seconds)
+
+  # How long to scroll each profile page so it loads, in seconds
   scroll_duration: 15
 
 browser:
-  # Run browser in headless mode
+  # Run Chrome without a window. Keep it visible to solve CAPTCHAs and 2FA.
   headless: false
-  
-  # Browser window size
+
   window_width: 1920
   window_height: 1080
-  
-  # Custom user agent (leave empty for default)
+
+  # Custom user agent (leave empty for the default)
   user_agent: ""
 
-  # Chrome or Chromium executable, e.g. /usr/bin/chromium. Set it when Selenium
-  # picks a browser that doesn't match the chromedriver on your PATH.
+  # Chrome or Chromium executable, e.g. /usr/bin/chromium. Set it when Chrome
+  # won't start because the chromedriver on your PATH is for another version.
   binary: ""
 
 ai:
-  # Claude model for job search, CVs and Easy Apply answers
+  # Claude model for the job search, CVs, cover letters and form answers.
+  # claude-sonnet-5-5 costs about half.
   model: "claude-opus-5-5"
 
-vpn:
-  # Enable VPN switching between requests
-  enabled: false
-  
-  # VPN command to execute
-  # Examples:
-  # - ProtonVPN: protonvpn-cli c -r
-  # - NordVPN: nordvpn connect
-  # - OpenVPN: openvpn --config /path/to/config.ovpn
-  command: "protonvpn-cli c -r"
-  
-  # Switch VPN every N profiles
-  switch_frequency: 50
-
 export:
-  # Default export directory
+  # Where everything is saved, relative to this folder
   data_dir: "data"
-  
-  # Default export format: csv, json, excel
+
+  # Default export format for profiles: csv, json or excel
   default_format: "csv"
-  
-  # Include timestamp in filename
+
+  # Add a timestamp to export file names
   timestamp_filenames: true
 
 logging:
-  # Log level: DEBUG, INFO, WARNING, ERROR, CRITICAL
+  # DEBUG, INFO, WARNING, ERROR or CRITICAL
   level: "INFO"
-  
-  # Log file location
   file: "logs/linkedin-spider.log"
-  
-  # Enable console output
   console: true
+
+vpn:
+  # Unsupported: VPN switching is kept for reference only
+  enabled: false
+  command: "protonvpn-cli c -r"
+  switch_frequency: 50

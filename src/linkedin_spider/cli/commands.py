@@ -262,7 +262,9 @@ def configure_settings_command():
     display.console.print(f"  • AI Model: {config.ai_model}")
 
     display.console.print(
-        "\n[dim]To change settings, edit config.yaml or .env file[/dim]"
+        "\n[dim]To change settings, edit config.yaml and .env in this folder "
+        "(`linkedin-spider init` writes both). `linkedin-spider doctor` checks "
+        "your setup.[/dim]"
     )
     display.prompt("\nPress Enter to continue")
 
