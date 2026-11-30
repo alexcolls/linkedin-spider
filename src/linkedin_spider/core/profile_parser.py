@@ -1,5 +1,6 @@
 """Profile parser for extracting LinkedIn profile data."""
 
+import re
 import time
 from typing import Callable, List, Optional
 from urllib.parse import urlparse
@@ -20,6 +21,9 @@ SEND_BUTTONS = (
     "[role='dialog'] button[aria-label='Send now'], "
     "[role='dialog'] button[aria-label='Send without a note']"
 )
+
+
+FOLLOWERS = re.compile(r"([\d,.]+)\s+followers")
 
 
 class SessionBlocked(Exception):
@@ -88,6 +92,12 @@ class ProfileParser:
             browser.scroll_page(config.scroll_duration)
             self._raise_if_blocked()
 
+            # A removed profile lands on /404 or similar, whose <h1> isn't a name
+            path = urlparse(browser.current_url).path
+            if not path.startswith("/in/"):
+                logger.warning(f"Not a profile page ({path}): {url}")
+                return None
+
             # Get page source and parse with BeautifulSoup
             html = browser.page_source
             soup = BeautifulSoup(html, "lxml")
@@ -123,6 +133,10 @@ class ProfileParser:
         """
         Extract profile data from BeautifulSoup object.
 
+        CSS selectors match on classes regardless of order or extra classes, which
+        LinkedIn adds and removes often. Each field has the current layout first and
+        older ones after it.
+
         Args:
             soup: BeautifulSoup object of profile page
             url: Profile URL
@@ -130,85 +144,36 @@ class ProfileParser:
         Returns:
             Dictionary with profile data
         """
+
+        def text(selector: str) -> str:
+            elem = soup.select_one(selector)
+            return elem.get_text(" ", strip=True) if elem else ""
+
         data = {
-            "name": "",
-            "title": "",
+            "name": text("h1"),
+            "title": text("div.text-body-medium.break-words"),
             "company": "",
-            "location": "",
-            "about": "",
+            "location": text("span.text-body-small.inline.t-black--light.break-words"),
+            "about": text(
+                "section:has(> #about) .inline-show-more-text span[aria-hidden=true], "
+                "div.pv-shared-text-with-see-more span"
+            ),
             "followers": 0,
         }
 
-        # Extract name
-        try:
-            name_elem = soup.find("h1")
-            if name_elem:
-                data["name"] = name_elem.get_text(strip=True)
-        except Exception as e:
-            logger.debug(f"Error extracting name: {e}")
+        # "Current company: Acme. Click to skip to experience card"
+        current = soup.select_one('button[aria-label^="Current company:"]')
+        if current:
+            label = str(current.get("aria-label", ""))
+            data["company"] = label.split(":", 1)[1].split(". Click")[0].strip()
+        else:
+            data["company"] = text("h2.pv-text-details__right-panel-item-text")
 
-        # Extract title
-        try:
-            title_elem = soup.find("div", class_="text-body-medium break-words")
-            if title_elem:
-                data["title"] = title_elem.get_text(strip=True)
-        except Exception as e:
-            logger.debug(f"Error extracting title: {e}")
-
-        # Extract company
-        try:
-            company_elem = soup.find(
-                "h2",
-                class_="pv-text-details__right-panel-item-text hoverable-link-text break-words text-body-small inline",
-            )
-
-            if company_elem:
-                data["company"] = company_elem.get_text(strip=True)
-        except Exception as e:
-            logger.debug(f"Error extracting company: {e}")
-
-        # Extract location
-        try:
-            location_elem = soup.find(
-                "span", class_="text-body-small inline t-black--light break-words"
-            )
-            if location_elem:
-                data["location"] = location_elem.get_text(strip=True)
-        except Exception as e:
-            logger.debug(f"Error extracting location: {e}")
-
-        # Extract about section
-        try:
-            about_elem = soup.find(
-                "div",
-                class_="pv-shared-text-with-see-more t-14 t-normal t-black display-flex align-items-center",
-            )
-            if about_elem:
-                about_span = about_elem.find("span")
-                if about_span:
-                    data["about"] = about_span.get_text(strip=True)
-        except Exception as e:
-            logger.debug(f"Error extracting about: {e}")
-
-        # Extract followers count
-        try:
-            followers_elem = soup.find(
-                "p", class_="pvs-header__subtitle text-body-small"
-            )
-            if followers_elem:
-                followers_span = followers_elem.find("span")
-                if followers_span:
-                    followers_text = followers_span.get_text(strip=True)
-                    # Extract number from text like "1,234 followers"
-                    followers_text = followers_text.replace(" followers", "").replace(
-                        ",", ""
-                    )
-                    try:
-                        data["followers"] = int(followers_text)
-                    except ValueError:
-                        pass
-        except Exception as e:
-            logger.debug(f"Error extracting followers: {e}")
+        followers = soup.find(string=FOLLOWERS)
+        if followers:
+            match = FOLLOWERS.search(followers)
+            if match:
+                data["followers"] = int(re.sub(r"\D", "", match.group(1)) or 0)
 
         return data
 

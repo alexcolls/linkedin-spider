@@ -56,6 +56,27 @@ class TestExtractProfileData:
         assert data["company"] == ""
         assert data["location"] == "Madrid"
 
+    def test_reads_the_current_layout(self):
+        html = """
+        <main>
+          <h1>Ana García</h1>
+          <div class="break-words text-body-medium extra">Staff Engineer</div>
+          <button aria-label="Current company: Acme Corp. Click to skip to experience card">Acme Corp</button>
+          <section><div id="about"></div>
+            <div class="inline-show-more-text"><span aria-hidden="true">Builds things.</span>
+            <span class="visually-hidden">Builds things.</span></div>
+          </section>
+          <p><span>2.345 followers</span></p>
+        </main>
+        """
+
+        data = parser._extract_profile_data(BeautifulSoup(html, "lxml"), URL)
+
+        assert data["title"] == "Staff Engineer"
+        assert data["company"] == "Acme Corp"
+        assert data["about"] == "Builds things."
+        assert data["followers"] == 2345
+
 
 class TestParseProfile:
     def test_returns_profile(self, monkeypatch):
@@ -90,6 +111,14 @@ class TestParseProfile:
         monkeypatch.setattr(parser_module, "browser", fake_browser(current_url=url))
 
         assert parser.parse_profile(url).name == "Ana García"
+
+    def test_error_page_is_not_a_profile(self, monkeypatch):
+        page = fake_browser(
+            "<h1>This page doesn't exist</h1>", "https://www.linkedin.com/404/"
+        )
+        monkeypatch.setattr(parser_module, "browser", page)
+
+        assert parser.parse_profile(URL) is None
 
     def test_page_without_a_name_is_a_failure(self, monkeypatch):
         monkeypatch.setattr(parser_module, "browser", fake_browser("<html></html>"))
