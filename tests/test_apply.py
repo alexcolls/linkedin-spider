@@ -475,3 +475,40 @@ class TestSubmitGuard:
         with pytest.raises(RuntimeError):
             apply_module.LinkedInApplyPage().next()
         submit.click.assert_not_called()
+
+
+class TestStuckSteps:
+    def test_a_step_that_doesnt_move_asks_for_its_required_answers(self, claude):
+        class Stuck(FakePage):
+            def next(self):
+                # LinkedIn stays on the step until the question is answered
+                if self.filled.get("Commute?"):
+                    self.step += 1
+
+        field = Field(
+            label="Commute?", kind="radio", options=["Yes", "No"], required=True
+        )
+        # Left blank the first time, so the step doesn't move on
+        ask_user = MagicMock(side_effect=[[""], ["Yes"]])
+        page = Stuck([field], [])
+
+        counts = run(page, jobs(1), ask_user=ask_user)
+
+        assert counts["applied"] == 1
+        assert "required" in ask_user.call_args_list[1].args[0][0].question
+
+    def test_a_step_that_never_moves_gives_up(self, claude):
+        class Stuck(FakePage):
+            def next(self):
+                pass
+
+        field = Field(
+            label="Commute?", kind="radio", options=["Yes", "No"], required=True
+        )
+        page = Stuck([field], [])
+
+        counts = run(
+            page, jobs(1), ask_user=MagicMock(side_effect=lambda qs: [""] * len(qs))
+        )
+
+        assert counts["skipped"] == 1 and page.discarded == ["0"]

@@ -6,7 +6,7 @@ A person confirms every application before it's submitted.
 import csv
 import re
 import time
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import datetime
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Protocol, Set
@@ -310,10 +310,22 @@ def apply_to_job(
     page.upload(documents)
     filled: Dict[str, str] = {}
     error_rounds = 0
+    last_step: List[Any] = []
 
     for _ in range(MAX_STEPS):
         fields = page.fields()
         errored = [f for f in fields if f.error]
+
+        step = [(f.label, f.kind) for f in fields]
+        if not errored and step and step == last_step:
+            # Next didn't move on, without saying why: the empty required
+            # questions are what's holding it
+            errored = [
+                replace(f, error="This answer is required")
+                for f in fields
+                if f.required and not f.value
+            ]
+        last_step = step
 
         if errored:
             # The form rejected answers on this step: the user decides, once
@@ -505,6 +517,7 @@ def apply_to_jobs(
                 raise
             except (CVError, ValueError) as e:
                 logger.error(f"Skipped {job.label or job.url}: {e}")
+                _try_discard(page)
                 status = "skipped"
             except Exception as e:
                 logger.error(f"Failed on {job.label or job.url}: {e}")
@@ -551,27 +564,53 @@ const text = node => node ? node.innerText.trim() : '';
 const byIds = ids => (ids || '').split(' ').filter(Boolean)
   .map(id => text(document.getElementById(id))).join(' ');
 let label = '';
+const box = el.closest(
+  'fieldset, [role="radiogroup"], [role="group"], .application-question');
 if (group) {
-  const box = el.closest('fieldset, [role="radiogroup"], [role="group"], .application-question');
-  if (box) label = text(box.querySelector('legend, .application-label'))
-    || byIds(box.getAttribute('aria-labelledby')) || box.getAttribute('aria-label') || '';
+  if (box) {
+    // LinkedIn's current form puts the question in the paragraph before the group
+    const before = box.previousElementSibling;
+    label = text(box.querySelector('legend, .application-label'))
+      || (before && before.tagName === 'P' ? text(before) : '')
+      || byIds(box.getAttribute('aria-labelledby')) || box.getAttribute('aria-label')
+      || (el.closest('[role="radio"]') || {getAttribute: () => ''}).getAttribute('aria-label')
+      || '';
+  }
 } else {
   if (el.id) label = text(document.querySelector('label[for="' + CSS.escape(el.id) + '"]'));
-  label = label || el.getAttribute('aria-label') || byIds(el.getAttribute('aria-labelledby'))
+  label = label || (el.type === 'radio' || el.type === 'checkbox'
+      ? text(el.closest('[role="radio"], [role="checkbox"]')) : '')
+    || el.getAttribute('aria-label') || byIds(el.getAttribute('aria-labelledby'))
     || text(el.closest('label'));
   if (!label) {
     const q = el.closest('.application-question, .field, .form-group');
     label = q ? text(q.querySelector('.application-label, label, legend')) : '';
   }
+  // A required marker shown next to the field but not in its label
+  const before = el.closest('div') && el.closest('div').parentElement
+    && el.closest('div').parentElement.previousElementSibling;
+  if (before && before.tagName === 'P' && text(before).endsWith('*')) label = text(before);
 }
+// Errors: LinkedIn's old error class, the new helper text, or aria-invalid
 let error = '';
-const box = el.closest(
+const old = el.closest(
   '[data-test-form-element], .fb-dash-form-element, .jobs-easy-apply-form-element');
-const linkedinError = box && box.querySelector('.artdeco-inline-feedback--error');
-if (linkedinError) {
-  error = text(linkedinError);
-} else if (el.getAttribute('aria-invalid') === 'true') {
-  error = byIds(el.getAttribute('aria-describedby')) || 'Invalid answer';
+const oldError = old && old.querySelector('.artdeco-inline-feedback--error');
+const described = (group && box ? box : el).getAttribute('aria-describedby') || '';
+if (oldError) {
+  error = text(oldError);
+} else {
+  for (const id of described.split(' ').filter(Boolean)) {
+    const help = document.getElementById(id);
+    if (!help) continue;
+    // Character counters are live regions; error messages aren't
+    const messages = [...help.querySelectorAll('p')]
+      .filter(p => !p.closest('[aria-live]') && !p.querySelector('[aria-live]'))
+      .map(text).filter(Boolean);
+    if (messages.length) { error = messages.join(' '); break; }
+    if (id.startsWith('error')) { error = text(help) || 'Invalid answer'; break; }
+  }
+  if (!error && el.getAttribute('aria-invalid') === 'true') error = 'Invalid answer';
 }
 return [label, error];
 """
@@ -710,32 +749,83 @@ def upload_documents(root: Any, documents: Documents) -> bool:
 # --- LinkedIn's Easy Apply ---------------------------------------------------------
 
 # LinkedIn's test hooks first, English labels after (set LinkedIn's language to English)
-APPLY_BUTTONS = "button.jobs-apply-button, a.jobs-apply-button"
-DIALOG = ".jobs-easy-apply-modal, div[role='dialog']"
-SUBMIT_BUTTON = (
-    "button[data-live-test-easy-apply-submit-button], "
-    "button[aria-label='Submit application']"
+APPLY_BUTTONS = (
+    "button[data-view-name='job-apply-button'], a[data-view-name='job-apply-button'], "
+    "main button[aria-label*='apply' i], main a[aria-label*='apply' i], "
+    "button.jobs-apply-button, a.jobs-apply-button"
 )
+EASY_APPLY_ICONS = "[data-test-icon*='linkedin-bug'], [data-test-icon*='inbug']"
+DIALOG = "dialog[open], .jobs-easy-apply-modal, div[role='dialog']"
 NEXT_BUTTON = (
+    "button[data-view-name='continue-unify'], button[data-view-name='review-unify'], "
     "button[data-easy-apply-next-button], "
     "button[data-live-test-easy-apply-review-button], "
     "button[aria-label='Continue to next step'], "
     "button[aria-label='Review your application']"
 )
-DISMISS_BUTTON = "button[data-test-modal-close-btn], button.artdeco-modal__dismiss"
+UPLOAD_BUTTONS = "button[data-view-name='upload-document-unify']"
+DISMISS_BUTTON = (
+    "button[data-dialog-dismiss], button[data-test-modal-close-btn], "
+    "button.artdeco-modal__dismiss"
+)
 DISCARD_BUTTON = (
+    "button[data-view-name='discard-application-confirm-btn'], "
     "button[data-test-dialog-secondary-btn], "
     "button[data-control-name='discard_application_confirm_btn']"
 )
+# Words a button that sends the application uses, in the UI languages seen
+SUBMIT_WORDS = re.compile(r"submit|send|enviar|envoyer|senden|invia", re.I)
+# Some versions of LinkedIn's pages drop the data-view-name hooks, leaving only
+# the button text to go by
+NEXT_WORDS = re.compile(r"(next|continue|review|siguiente|continuar|revisar)\b", re.I)
+UPLOAD_WORDS = re.compile(r"(upload|subir|cargar)\b", re.I)
+DISCARD_WORDS = re.compile(r"(discard|descartar)\b", re.I)
+
+# The current form has no file input until its upload button is clicked, which
+# opens the system file picker. Catch that and hand the input to Selenium instead.
+CAPTURE_FILE_INPUT_JS = """
+if (!window.__spiderCapture) {
+  window.__spiderCapture = true;
+  const original = HTMLInputElement.prototype.click;
+  HTMLInputElement.prototype.click = function () {
+    if (this.type === 'file') {
+      if (!this.isConnected) { this.style.display = 'none'; document.body.appendChild(this); }
+      window.__spiderFileInput = this;
+      return;
+    }
+    return original.call(this);
+  };
+}
+window.__spiderFileInput = null;
+"""
+
+
+def visible_buttons(root: Any, selector: str, words: "re.Pattern[str]") -> List[Any]:
+    """Visible buttons matching selector, or else whose text starts with words."""
+    found = [
+        b for b in root.find_elements(By.CSS_SELECTOR, selector) if b.is_displayed()
+    ]
+    if found:
+        return found
+    return [
+        b
+        for b in root.find_elements(By.CSS_SELECTOR, "button")
+        if b.is_displayed() and words.match((b.text or "").strip())
+    ]
 
 
 def is_submit_button(button: Any) -> bool:
     """Whether a button would send the application."""
-    label = f"{button.get_attribute('aria-label') or ''} {button.text}".casefold()
-    return (
-        button.get_attribute("data-live-test-easy-apply-submit-button") is not None
-        or "submit" in label
+    words = " ".join(
+        [
+            button.get_attribute("aria-label") or "",
+            button.get_attribute("data-view-name") or "",
+            button.text or "",
+        ]
     )
+    return button.get_attribute(
+        "data-live-test-easy-apply-submit-button"
+    ) is not None or bool(SUBMIT_WORDS.search(words))
 
 
 class LinkedInApplyPage:
@@ -758,45 +848,94 @@ class LinkedInApplyPage:
         self._documents = None
         browser.get(job.url)
         raise_if_blocked(browser.current_url)
-        time.sleep(3)
 
-        buttons = self._apply_buttons()
-        for button in buttons:
-            label = f"{button.text} {button.get_attribute('aria-label') or ''}".lower()
-            easy = "easy apply" in label or button.find_elements(
-                By.CSS_SELECTOR, "[data-test-icon*='linkedin-bug']"
-            )
-            if easy:
-                button.click()
-                time.sleep(2)
-                return "easy"
-        return "external" if buttons else "none"
+        # The job page draws its Apply button a few seconds after loading, and
+        # redraws it once more, which makes a button found too early go stale
+        deadline = time.time() + 15
+        while True:
+            try:
+                buttons = self._apply_buttons()
+                for button in buttons:
+                    label = f"{button.text} {button.get_attribute('aria-label') or ''}"
+                    easy = "easy apply" in label.lower() or button.find_elements(
+                        By.CSS_SELECTOR, EASY_APPLY_ICONS
+                    )
+                    if easy:
+                        button.click()
+                        time.sleep(2)
+                        return "easy"
+                if buttons:
+                    return "external"
+            except StaleElementReferenceException:
+                pass
+            if time.time() > deadline:
+                return "none"
+            time.sleep(1)
 
     def upload(self, documents: Documents) -> None:
         # The CV step comes later in the form: attach when it shows up
         self._documents = documents
 
     def fields(self) -> List[Field]:
-        dialog = self._dialog()
-        if self._documents and upload_documents(dialog, self._documents):
-            self._documents = None
-        return collect_fields(dialog)
+        for attempt in range(3):
+            try:
+                dialog = self._dialog()
+                if self._documents and (
+                    upload_documents(dialog, self._documents)
+                    or self._upload_with_buttons(dialog, self._documents)
+                ):
+                    self._documents = None
+                return collect_fields(dialog)
+            except StaleElementReferenceException:
+                # The step was still being redrawn: read it again
+                if attempt == 2:
+                    raise
+                time.sleep(1)
+        return []
+
+    def _upload_with_buttons(self, dialog: Any, documents: Documents) -> bool:
+        """Attach documents through the current form's upload buttons."""
+        uploaded = False
+        for button in visible_buttons(dialog, UPLOAD_BUTTONS, UPLOAD_WORDS):
+            if is_cover_letter(button.text):
+                document = documents.letter()
+            else:
+                document = None if uploaded else documents.cv
+            if document is None:
+                continue
+            browser.driver.execute_script(CAPTURE_FILE_INPUT_JS)
+            button.click()
+            time.sleep(1)
+            file_input = browser.driver.execute_script(
+                "return window.__spiderFileInput || null"
+            )
+            if file_input is None:
+                logger.warning(f"Couldn't attach {document.name}: no file input")
+                continue
+            file_input.send_keys(str(document.resolve()))
+            time.sleep(4)
+            uploaded = uploaded or document == documents.cv
+        return uploaded
 
     def fill(self, field: Field, value: str) -> None:
         fill_field(field, value)
 
+    def _submit_buttons(self) -> List[Any]:
+        return [
+            b
+            for b in self._dialog().find_elements(By.CSS_SELECTOR, "button")
+            if b.is_displayed() and is_submit_button(b)
+        ]
+
     def at_submit(self) -> bool:
-        return any(
-            b.is_displayed()
-            for b in self._dialog().find_elements(By.CSS_SELECTOR, SUBMIT_BUTTON)
-        )
+        return bool(self._submit_buttons())
 
     def next(self) -> None:
         # Never let "next" send the application: only submit() may do that
         buttons = [
             b
-            for b in self._dialog().find_elements(By.CSS_SELECTOR, NEXT_BUTTON)
-            if b.is_displayed() and not is_submit_button(b)
+            for b in visible_buttons(self._dialog(), NEXT_BUTTON, NEXT_WORDS)
+            if not is_submit_button(b)
         ]
         if not buttons:
             raise RuntimeError("No Next or Review button on this step")
@@ -804,7 +943,10 @@ class LinkedInApplyPage:
         time.sleep(2)
 
     def submit(self) -> None:
-        self._dialog().find_element(By.CSS_SELECTOR, SUBMIT_BUTTON).click()
+        buttons = self._submit_buttons()
+        if not buttons:
+            raise RuntimeError("No submit button on this step")
+        buttons[0].click()
         time.sleep(3)
         logger.info("✅ Application submitted")
         # Close the "application sent" dialog
@@ -819,10 +961,9 @@ class LinkedInApplyPage:
             return
         dismiss[0].click()
         time.sleep(1)
-        for button in browser.driver.find_elements(By.CSS_SELECTOR, DISCARD_BUTTON):
-            if button.is_displayed():
-                button.click()
-                break
+        discard = visible_buttons(browser.driver, DISCARD_BUTTON, DISCARD_WORDS)
+        if discard:
+            discard[0].click()
         time.sleep(1)
 
     def external_url(self) -> str:
