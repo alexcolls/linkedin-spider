@@ -412,6 +412,24 @@ class TestLogin:
 
         assert not browser_module.is_logged_in_url("https://www.linkedin.com/in/feed")
 
+    def test_without_credentials_you_log_in_in_the_window(self, manager, monkeypatch):
+        browser_module = importlib.import_module("linkedin_spider.core.browser")
+        monkeypatch.delenv("LINKEDIN_PASSWORD")
+        manager.driver.current_url = "https://www.linkedin.com/login"
+        wait = MagicMock()
+        monkeypatch.setattr(browser_module, "WebDriverWait", wait)
+
+        assert manager.login_linkedin() is True
+        manager.driver.find_element.assert_not_called()
+        assert wait.call_args.args[1] == browser_module.LOGIN_TIMEOUT_VISIBLE
+
+    def test_headless_without_credentials_fails(self, manager, monkeypatch):
+        monkeypatch.delenv("LINKEDIN_PASSWORD")
+        monkeypatch.setenv("HEADLESS", "true")
+        manager.driver.current_url = "https://www.linkedin.com/login"
+
+        assert manager.login_linkedin() is False
+
 
 class TestChromeProfile:
     @pytest.fixture

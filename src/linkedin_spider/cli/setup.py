@@ -111,12 +111,22 @@ def _check_chrome() -> Check:
 
 
 def _check_linkedin() -> Check:
+    profile = config.chrome_profile
+    if profile and Path(profile, "Default").exists():
+        return "LinkedIn login", OK, f"saved browser session in {profile}"
     if config.linkedin_email and config.linkedin_password:
         return "LinkedIn login", OK, f"{config.linkedin_email}"
+    if profile:
+        return (
+            "LinkedIn login",
+            OK,
+            "log in once in the browser window when asked; the session is kept",
+        )
     return (
         "LinkedIn login",
         WARN,
-        "Not set. Needed to scrape profiles, capture yours (`me`) and apply. "
+        "No saved session (browser.profile_dir is none) and no credentials. "
+        "Needed to scrape profiles, capture yours (`me`) and apply. "
         "Run `linkedin-spider init`.",
     )
 
