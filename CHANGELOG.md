@@ -13,6 +13,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `cv`: a 1-2 page PDF CV per job, written only from your profile and focused on the job, checked against the profile for invented facts; optional Word version (`--docx`) and cover letter (`--cover-letters`), and `--rebuild`
 - `apply`: guided Easy Apply that uploads the job's CV, answers questions from saved answers, your profile or you, and asks before every Submit (10 per run); `--external` fills Greenhouse and Lever forms on company sites the same way
 - Menu items for the job search, CVs and applications
+- `init`: write `config.yaml` and a private `.env` with your credentials to the current folder
+- `doctor`: check Chrome, credentials and settings without calling LinkedIn or Claude
 - `ai.model` and `browser.binary` settings
 
 ### Fixed
@@ -27,6 +29,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Profile fields broke when LinkedIn added extra classes
 - The log file was readable by other users
 - Interactive export ignored the configured default format
+- `${...}` in a `.env` value, such as a password, was expanded instead of kept as written
 
 - Interrupted or blocked scraping runs keep everything scraped so far and can be resumed
 - Location was saved as company; false CAPTCHA waits in Google search; page scrolling and delays
@@ -44,7 +47,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Breaking:** Guided Connect asks before each connection request and sends at most 10 per run
 - **Breaking:** profile URLs are canonicalized (`https://www.linkedin.com/in/<slug>`) and other hosts are dropped
 - Nothing is created on disk at import time
-- `install.sh` copies files with `tar` instead of `rsync`
+- **Breaking:** `install.sh` installs the command with uv or pipx instead of copying the repository to `~/.linkedin-spider-installation`; run it again to migrate, and `uninstall.sh` removes the old copy
+- `run.sh` runs the checkout through Poetry from your current folder
+- The README is rewritten around installing with uv or pipx, `init` and `doctor`; the distributed docs moved to `docs/distributed/`
+- Issue forms for bug reports and feature requests
 - CI runs lint, types and tests on every change and before publishing
 - The Docker/Kubernetes distributed setup is marked unsupported
 

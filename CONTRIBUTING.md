@@ -1,90 +1,73 @@
-# Contributing to LinkedIn Spider
+# Contributing
 
-Thank you for considering contributing to LinkedIn Spider! 🎉
+Thanks for helping improve LinkedIn Spider. This guide covers the development setup, the conventions the project follows, and how releases are made.
 
-## Code of Conduct
+## Reporting bugs and ideas
 
-Be respectful, inclusive, and professional. We're here to build something great together.
+Search the [issues](https://github.com/alexcolls/linkedin-spider/issues) first, then open one with the matching template. For a bug, include the command you ran, what happened, your OS and Python version, the output of `linkedin-spider doctor`, and the relevant part of `logs/linkedin-spider.log`. Remove credentials and other people's personal data first.
 
-## How to Contribute
+## Development setup
 
-### Reporting Bugs
-
-1. Check if the bug has already been reported in [Issues](https://github.com/alexcolls/linkedin-spider/issues)
-2. If not, create a new issue with:
-   - Clear description of the bug
-   - Steps to reproduce
-   - Expected vs actual behavior
-   - Environment details (OS, Python version, etc.)
-
-### Suggesting Features
-
-1. Open an issue with the `enhancement` label
-2. Describe the feature and its use case
-3. Explain how it would benefit users
-
-### Pull Requests
-
-1. Fork the repository
-2. Create a feature branch (`git checkout -b feature/amazing-feature`)
-3. Make your changes
-4. Write or update tests
-5. Ensure code quality:
-   ```bash
-   poetry run ruff format .
-   poetry run ruff check .
-   poetry run mypy src
-   poetry run pytest
-   ```
-6. Commit with emoji prefixes:
-   - ✨ `:sparkles:` - New feature
-   - 🐛 `:bug:` - Bug fix
-   - 📝 `:memo:` - Documentation
-   - ♻️ `:recycle:` - Refactoring
-   - ✅ `:white_check_mark:` - Tests
-   - 🎨 `:art:` - UI/UX improvements
-7. Push to your fork
-8. Open a Pull Request
-
-### Development Setup
+You need Python 3.11+, [Poetry](https://python-poetry.org) 2.x and Chrome or Chromium.
 
 ```bash
-# Clone your fork
-git clone https://github.com/YOUR_USERNAME/linkedin-spider.git
+git clone https://github.com/<you>/linkedin-spider.git
 cd linkedin-spider
-
-# Install dependencies
-poetry install -E excel
-
-# Run tests
-poetry run pytest
-
-# Format code
-poetry run ruff format .
-
-# Lint
-poetry run ruff check .
+poetry install --extras excel
+poetry run linkedin-spider --help     # or ./run.sh from any folder
 ```
 
-### Code Style
+Without Poetry, uv works too:
 
-- Follow PEP 8
-- Use type hints
-- Write docstrings for all functions/classes
-- Keep functions focused and single-purpose
-- Add comments for complex logic
+```bash
+uv venv && uv pip install -e ".[excel]" pytest pytest-cov mypy ruff types-pyyaml
+```
 
-### Testing
+## Checks
 
-- Write tests for new features
-- Maintain or improve code coverage
-- Use pytest fixtures for common setup
-- Mock external services (Selenium, API calls)
+CI runs these on Python 3.11 and 3.14, and every pull request must pass them:
 
-## Questions?
+```bash
+poetry run ruff check .
+poetry run ruff format --check .
+poetry run mypy src
+poetry run pytest
+```
 
-Open an issue or reach out to the maintainers. We're happy to help!
+## Project layout
+
+```
+src/linkedin_spider/
+├── ai.py                 # Claude calls with structured answers
+├── cli/                  # Typer commands, interactive menu, init and doctor
+├── core/
+│   ├── browser.py        # Chrome and the LinkedIn login
+│   ├── jobs.py           # Job search, ranking and CSV
+│   ├── cv.py             # Profile capture, CVs, cover letters, PDF and Word output
+│   ├── apply.py          # Easy Apply and Greenhouse/Lever forms
+│   ├── scraper.py        # Profile scraping runs, resume, guided connect
+│   ├── google_search.py  # Google Search for profile URLs
+│   └── profile_parser.py # Reading profile pages
+├── models/               # Profile model and URL checks
+└── utils/                # Config, export, logging, progress sessions
+```
+
+## Conventions
+
+- **Tests:** every behaviour change comes with a test. Tests never touch the network, a real browser or Claude: they use fakes for the browser and for `ai.ask`, as the existing tests show. Each test runs in an empty temporary folder.
+- **Safety:** anything that reaches real people, such as applications or connection requests, needs a human confirmation and a per-run limit. Only LinkedIn URLs, plus Greenhouse and Lever forms when asked, are opened in the logged-in browser. Files with personal data are created readable only by their owner, and spreadsheet formulas are neutralised.
+- **AI output:** facts come from the user's profile only, and are checked deterministically where possible (see `check_grounded`).
+- **Commits** follow [Conventional Commits](https://www.conventionalcommits.org): `feat(jobs): …`, `fix(browser): …`, `docs: …`, `test: …`, `refactor: …`. Mark breaking changes with `!` or a `BREAKING CHANGE:` footer.
+- **Pull requests** target `main`, explain the why, and update `README.md` and `CHANGELOG.md` when users would notice the change.
+
+The Docker, Kubernetes, queue, database, worker and VPN code is unsupported. Only security fixes are accepted there, and nothing that adds scale, stealth or evasion.
+
+## Releasing
+
+1. Bump `version` in `pyproject.toml` and move the changes into a new section in `CHANGELOG.md`.
+2. Merge to `main`.
+3. Publish a GitHub release tagged `v<version>`. The PyPI workflow builds and uploads `linkedin-tarantula` (see [.github/PYPI_SETUP.md](.github/PYPI_SETUP.md)).
 
 ## License
 
-By contributing, you agree that your contributions will be licensed under the MIT License.
+By contributing you agree that your contributions are licensed under the [MIT License](LICENSE).
