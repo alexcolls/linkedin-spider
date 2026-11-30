@@ -3,7 +3,6 @@
 import csv
 import json
 import pickle
-import stat
 import sys
 from pathlib import Path
 
@@ -13,13 +12,10 @@ from linkedin_spider.models import Profile
 from linkedin_spider.utils.export import Exporter, load_urls, save_urls
 from linkedin_spider.utils.session import SessionManager
 from linkedin_spider.utils.vpn import VPNManager
+from tests.conftest import private
 
 URL = "https://www.linkedin.com/in/x"
 FORMULA = '=HYPERLINK("http://evil.example","click")'
-
-
-def mode(path: Path) -> int:
-    return stat.S_IMODE(path.stat().st_mode)
 
 
 @pytest.fixture
@@ -63,7 +59,7 @@ class TestExporter:
 
         path = exporter.export([Profile(url=URL, name="X")], format=format)
 
-        assert mode(path) == 0o600
+        assert private(path)
 
     def test_json_round_trip(self, exporter, sample_profiles):
         path = exporter.export(sample_profiles, format="json")
@@ -127,7 +123,7 @@ class TestCookieFiles:
         assert manager.save_cookies(self.COOKIES)
 
         assert json.loads(manager.cookie_path.read_text()) == self.COOKIES
-        assert mode(manager.cookie_path) == 0o600
+        assert private(manager.cookie_path)
         assert manager.load_cookies() == self.COOKIES
 
     def test_pickle_file_is_never_executed(self, tmp_path):
@@ -148,7 +144,7 @@ class TestCookieFiles:
 
         assert SessionManager().create_k8s_secret_yaml(self.COOKIES, path)
 
-        assert mode(path) == 0o600
+        assert private(path)
 
 
 class TestVpnCommands:

@@ -2,11 +2,12 @@
 
 import importlib
 import json
-import stat
 from pathlib import Path
 from unittest.mock import MagicMock
 
 import pytest
+
+from tests.conftest import private
 
 cv_module = importlib.import_module("linkedin_spider.core.cv")
 jobs_module = importlib.import_module("linkedin_spider.core.jobs")
@@ -166,7 +167,7 @@ class TestBuildCv:
         assert "3 pages" in feedback[1]
         assert path.name == "42-acme-corp-backend-engineer.pdf"
         assert path.read_bytes() == b"pdf"
-        assert stat.S_IMODE(path.stat().st_mode) == 0o600
+        assert private(path)
         assert json.loads(path.with_suffix(".json").read_text())["headline"]
         assert m.find_cv("42") == path
 
@@ -185,7 +186,7 @@ class TestFiles:
     def test_profile_round_trip_is_private(self):
         path = m.save_me(make_me())
 
-        assert stat.S_IMODE(path.stat().st_mode) == 0o600
+        assert private(path)
         assert m.load_me() == make_me()
 
     def test_no_profile_yet(self):
@@ -207,7 +208,7 @@ class TestWordVersion:
 
         path = m.write_docx(make_cv(), make_me(), Path("cv.docx"))
 
-        assert stat.S_IMODE(path.stat().st_mode) == 0o600
+        assert private(path)
         with zipfile.ZipFile(path) as docx:
             assert {"[Content_Types].xml", "_rels/.rels", "word/document.xml"} <= set(
                 docx.namelist()
@@ -248,7 +249,7 @@ class TestCoverLetters:
         path = m.build_cover_letter(make_me(), JOB, review=False, photo=False)
 
         assert path.parent.name == "cover-letters"
-        assert stat.S_IMODE(path.stat().st_mode) == 0o600
+        assert private(path)
         text = path.with_suffix(".txt").read_text()
         assert text.startswith("Dear Hiring Team,") and text.endswith("Ana García")
         assert m.find_cover_letter("42") == path
@@ -485,7 +486,7 @@ class TestPhoto:
             "https://media.licdn.com/dms/image/v2/profile-displayphoto/x"
         )
 
-        assert stat.S_IMODE(path.stat().st_mode) == 0o600
+        assert private(path)
         assert m.load_photo().startswith("data:image/png;base64,")
         assert 'class="photo"' in m.render_html(
             make_cv(), make_me(), photo=m.load_photo()
