@@ -34,16 +34,19 @@ poetry run mypy src
 poetry run pytest
 ```
 
+CI also installs the command with `install.sh` on Linux and macOS and `install.ps1` on Windows, then runs it. Test changes to either script the same way, with `UV_TOOL_DIR` and `UV_TOOL_BIN_DIR` pointing at a scratch folder so your own install isn't replaced.
+
 ## Project layout
 
 ```
 src/linkedin_spider/
-├── ai.py                 # Claude calls with structured answers
-├── cli/                  # Typer commands, interactive menu, init and doctor
+├── ai.py                 # Claude client, errors and structured answers
+├── cli/                  # Typer commands, chat, interactive menu, init and doctor
 ├── core/
 │   ├── browser.py        # Chrome and the LinkedIn login
 │   ├── jobs.py           # Job search, ranking and CSV
-│   ├── cv.py             # Profile capture, CVs, cover letters, PDF and Word output
+│   ├── cv.py             # Profile and photo capture, CVs, cover letters, PDF and Word output
+│   ├── agents.py         # Review and design agents for CVs and cover letters
 │   ├── apply.py          # Easy Apply and Greenhouse/Lever forms
 │   ├── scraper.py        # Profile scraping runs, resume, guided connect
 │   ├── google_search.py  # Google Search for profile URLs
