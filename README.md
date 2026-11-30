@@ -7,7 +7,7 @@
 [![Poetry](https://img.shields.io/badge/Poetry-Dependency%20Manager-blue?style=for-the-badge&logo=poetry)](https://python-poetry.org)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg?style=for-the-badge)](https://opensource.org/licenses/MIT)
 
-**A professional CLI tool for scraping LinkedIn profiles via Google Search**
+**A CLI for LinkedIn: find profiles, find jobs, build tailored CVs with Claude, and apply through Easy Apply**
 
 > **📦 PyPI Package Name:** This project is available on PyPI as [`linkedin-tarantula`](https://pypi.org/project/linkedin-tarantula/) because `linkedin-spider` was already taken by another project. The GitHub repository remains `linkedin-spider`.
 
@@ -17,10 +17,16 @@
 
 ## 📖 Overview
 
-LinkedIn Spider is a command-line tool that finds LinkedIn profiles through Google Search, then opens each one in a browser to collect its data. It runs on one machine, with delays between profiles.
+LinkedIn Spider is a command-line tool with two halves. Both run on one machine, in a real browser, with delays between pages.
+
+- **Profiles:** find LinkedIn profiles through Google Search, then open each one to collect its data.
+- **Job hunter:** describe the job you want in your own words, get the open jobs as a CSV, build a CV for each one from your own LinkedIn profile, and apply through Easy Apply, confirming every application.
 
 ## ✨ Features
 
+- 💼 **Job Search from a Prompt** - Describe the job you want; Claude asks about anything unclear, ranks what it finds by fit, and the open jobs go to a CSV
+- 📄 **Tailored CVs** - A 1-2 page PDF per job (and optionally a Word file and a cover letter), written only from your LinkedIn profile and focused on that job
+- 🚀 **Guided Applications** - Fills Easy Apply, or a Greenhouse or Lever form on the company's site, with the job's CV and your answers, and waits for your yes before every Submit
 - 🔍 **Smart Search** - Find profiles via Google Search
 - 🎨 **Beautiful CLI** - Interactive arrow-key menu navigation with ASCII art
 - 📊 **Data Export** - Export to CSV, JSON, or Excel formats, safe to open in a spreadsheet
@@ -99,9 +105,17 @@ cp .env.sample .env
 # Edit .env with your LinkedIn credentials
 ```
 
+`.env` holds secrets only and is read from the folder you run `linkedin-spider` in:
+
+- `LINKEDIN_EMAIL` / `LINKEDIN_PASSWORD` - needed to scrape profiles and for the job hunter
+- `ANTHROPIC_API_KEY` - needed for the job hunter ([get one](https://console.anthropic.com)). Not needed if you've run `ant auth login`.
+
 ### 2. Configuration File
 
-Edit `config.yaml` for advanced settings (delays, export format, logging, etc.)
+Edit `config.yaml` for everything else (delays, export format, logging, etc.). An environment variable with the same name overrides it.
+
+- `ai.model` - the Claude model for the job hunter (default `claude-opus-5-5`; `claude-sonnet-5-5` costs about half)
+- `browser.binary` - the Chrome or Chromium to use, e.g. `/usr/bin/chromium`. Set it if Chrome won't start because the `chromedriver` on your PATH is for a different Chrome version.
 
 ## 🎯 Usage
 
@@ -141,9 +155,12 @@ Menu options:
 2. 📊 Scrape Profile Data
 3. 🤝 Auto-Connect to Profiles
 4. 📁 View/Export Results
-5. ⚙️ Configure Settings
-6. ❓ Help
-7. 🚪 Exit
+5. 💼 Find Jobs → CSV
+6. 📄 Build Tailored CVs
+7. 🚀 Guided Easy Apply
+8. ⚙️ Configure Settings
+9. ❓ Help
+0. 🚪 Exit
 
 ### Command-Line Mode
 
@@ -163,6 +180,12 @@ linkedin-spider scrape --resume session_20250110_143022
 # Custom session name with debug mode
 linkedin-spider scrape --urls data/profile_urls.txt --session my-scrape --debug
 
+# Job hunter (see below)
+linkedin-spider jobs "remote senior Python backend roles in Spain, posted this week"
+linkedin-spider me https://www.linkedin.com/in/your-name
+linkedin-spider cv --jobs data/jobs_20261130_101500.csv --pages 1 --cover-letters --docx
+linkedin-spider apply --jobs data/jobs_20261130_101500.csv --external
+
 # List active sessions
 linkedin-spider sessions
 
@@ -172,6 +195,74 @@ linkedin-spider sessions --cleanup
 # Show version
 linkedin-spider version
 ```
+
+## 💼 Job Hunter
+
+Three steps, each its own command and menu item. They need your LinkedIn login and Claude credentials (see Configuration). Set LinkedIn's language to English: Easy Apply is driven by English button labels.
+
+### 1. Find jobs → CSV
+
+```bash
+linkedin-spider jobs "remote senior Python backend roles in Spain, posted this week, Easy Apply only"
+```
+
+Claude turns your request into LinkedIn job searches. If something that changes the search is unclear, it asks first, the way a person would:
+
+```
+? Which seniority are you after?
+  1. Mid-senior
+  2. Senior and above
+  3. Any
+➤ Pick a number, or type your own answer: 2
+```
+
+You see the plan (keywords, locations, filters) and confirm it. The search reads LinkedIn's public job pages, so it doesn't need a login. `--max 20` caps the number of jobs.
+
+Claude then ranks what was found from 0 to 10 by how well each job fits your request, and your profile if you've captured it (step 2). It only sees titles, companies and locations, so this is a quick first sort. Jobs below `--min-fit` (default 4) are dropped; `--no-rank` keeps everything unranked.
+
+The jobs are saved to `data/jobs_<timestamp>.csv`, best first (`job_id, url, title, company, location, posted, easy_apply, fit, fit_reason, search`).
+
+### 2. Tailored CVs
+
+```bash
+linkedin-spider me https://www.linkedin.com/in/your-name   # once
+linkedin-spider cv --jobs data/jobs_<timestamp>.csv --pages 1 [--cover-letters] [--docx]
+```
+
+`me` reads your profile once: About, experience, education, skills, languages, certifications, projects, volunteering, honors and courses. Claude structures it into `data/me.json`, and you're asked for the contact details to print. **Review and edit `data/me.json`**: it's the only source of facts for every CV and form answer. Run `me --refresh` after you update LinkedIn.
+
+`cv` writes a CV for each job in the file (or a text file of job URLs):
+
+- your About rewritten into a summary aimed at the job
+- the most relevant roles and bullets first, rephrased toward what the job asks for
+- skills ordered by the job's keywords, so applicant tracking systems find them
+- in the job posting's language, on 1 or 2 A4 pages (`--pages`, default 2)
+
+Nothing is made up. Each CV is checked against your profile, and any employer, job title, school, degree, date or language not in it is sent back to Claude to fix. A CV that's too long is shortened. PDFs go to `data/cvs/<job_id>-<company>-<title>.pdf`, with the structured CV next to each as JSON.
+
+- `--docx` also saves a Word version, for sites that want one or for your own edits. It's built from the same CV, so adding it later costs nothing.
+- `--cover-letters` also writes a one-page cover letter per job, from the same profile and the posting, to `data/cover-letters/` as PDF and plain text.
+- Jobs that already have a CV are skipped; `--rebuild` writes new ones.
+
+### 3. Guided applications
+
+```bash
+linkedin-spider apply --jobs data/jobs_<timestamp>.csv [--external] [--cover-letters]
+```
+
+For each job, the CV is built first if it doesn't exist yet. Its cover letter is attached too when there is one; `--cover-letters` writes any that are missing. The Easy Apply form is opened, the documents uploaded, and each question answered:
+
+1. from `data/answers.yaml`, answers you've given before;
+2. otherwise by Claude, only from your profile (years of experience with X, for example). Salary, notice period, visas and other personal questions are never guessed;
+3. otherwise you're asked, and your answer is saved to `data/answers.yaml` for next time.
+
+Before Submit you see every answer and the documents, and nothing is sent until you say yes. A run stops after 10 submitted applications.
+
+**Company sites.** Jobs without Easy Apply send you to the company's own site. With `--external`, the tool follows the job's Apply link. If it leads to a **Greenhouse** or **Lever** form, single pages that need no account, it fills that form the same way and again waits for your yes. If a CAPTCHA appears after Submit, solve it in the browser window and the run carries on. Other sites (Workday, Taleo, company portals) are logged as `external` with their link, for you to apply by hand.
+
+Every outcome (`applied`, `declined`, `external`, `skipped`) is appended to `data/applications.csv` with the company-site link when there is one, and jobs already applied to are skipped next time.
+
+**Cost:** with `claude-opus-5-5`, a CV or a cover letter costs a few cents. Planning and ranking a search, or answering a form, cost less.
 
 ## 🚀 Advanced Features
 
@@ -273,11 +364,17 @@ LinkedIn Spider automatically detects and handles Google CAPTCHA challenges:
 All data is saved in the `data/` folder in your current working directory:
 
 - Profile URLs: `data/profile_urls.txt`
+- Jobs: `data/jobs_YYYYMMDD_HHMMSS.csv`
+- Your profile for CVs: `data/me.json`
+- Tailored CVs: `data/cvs/`
+- Cover letters: `data/cover-letters/`
+- Saved form answers: `data/answers.yaml`
+- Application log: `data/applications.csv`
 - Exported profiles: `data/profiles_YYYYMMDD_HHMMSS.csv/json/xlsx`
 - Session progress, including scraped profiles: `data/.progress_<session>.json`
 - Logs: `logs/linkedin-spider.log`
 
-Exports and session files are readable only by you, because they hold personal data.
+Exports, session files, the job hunter's files and the log are readable only by you, because they hold personal data.
 
 ### Distributed Deployment (Unsupported)
 
@@ -288,6 +385,8 @@ The Docker and Kubernetes files, the `worker` command, cookie extraction and VPN
 - **Terms of Service**: LinkedIn's User Agreement prohibits automated access, and using this tool can get your account restricted. You're responsible for how you use it.
 - **Personal Data**: Scraped profiles are personal data. Laws such as GDPR and CCPA may apply to collecting, storing and using them, even when the profile is public.
 - **Connection Requests**: Requests reach real people. Only send ones you'd send by hand.
+- **Job Applications**: Applications reach real recruiters. Read each CV and the answers before you confirm, and only apply where you'd apply by hand.
+- **AI-written CVs**: Claude writes from your profile and is checked against it, but you're responsible for what you send. Keep `data/me.json` accurate.
 - **Rate Limiting**: Keep the delays. They limit the load you put on the site.
 
 ## 📄 License
@@ -296,7 +395,7 @@ MIT License - see [LICENSE](LICENSE) file for details.
 
 ## 🙏 Acknowledgments
 
-Built with [Selenium](https://www.selenium.dev/), [Typer](https://typer.tiangolo.com/), [Rich](https://rich.readthedocs.io/), and [Poetry](https://python-poetry.org/).
+Built with [Selenium](https://www.selenium.dev/), [Typer](https://typer.tiangolo.com/), [Rich](https://rich.readthedocs.io/), [Poetry](https://python-poetry.org/) and [Claude](https://www.anthropic.com/claude).
 
 ---
 
