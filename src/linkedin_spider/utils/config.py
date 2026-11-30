@@ -32,7 +32,7 @@ class Config:
 
         # Load YAML config if exists
         if self.config_path.exists():
-            with open(self.config_path, "r") as f:
+            with open(self.config_path, encoding="utf-8") as f:
                 self._config_data = yaml.safe_load(f) or {}
 
     def get(

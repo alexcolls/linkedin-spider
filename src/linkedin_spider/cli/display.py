@@ -38,7 +38,7 @@ def load_ascii_art(filename: str) -> str:
         assets_dir = Path(__file__).parent.parent / "assets"
         filepath = assets_dir / filename
 
-        with open(filepath, "r") as f:
+        with open(filepath, encoding="utf-8") as f:
             return f.read()
     except Exception:
         return ""
