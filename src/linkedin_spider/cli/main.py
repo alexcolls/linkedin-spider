@@ -345,7 +345,7 @@ def apply(
 
 @app.command()
 def worker():
-    """Run in distributed worker mode (unsupported and not working, see README-K8S.md)."""
+    """Run in distributed worker mode (unsupported and not working, see docs/distributed/README-K8S.md)."""
     from linkedin_spider.core.worker import start_worker
 
     try:

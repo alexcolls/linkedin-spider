@@ -1,6 +1,6 @@
 # 🕷️ LinkedIn Spider - Kubernetes Deployment Guide
 
-> **⚠️ Unsupported and not working.** This distributed setup isn't maintained: the Docker image doesn't build, workers never load their session cookies, and the queue's retry logic is wrong. It's kept for reference, and only security problems get fixed. Use the single-machine CLI described in [README.md](README.md).
+> **⚠️ Unsupported and not working.** This distributed setup isn't maintained: the Docker image doesn't build, workers never load their session cookies, and the queue's retry logic is wrong. It's kept for reference, and only security problems get fixed. Use the single-machine CLI described in [README.md](../../README.md).
 
 ## Overview
 
