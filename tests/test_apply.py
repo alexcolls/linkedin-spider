@@ -476,6 +476,23 @@ class TestSubmitGuard:
             apply_module.LinkedInApplyPage().next()
         submit.click.assert_not_called()
 
+    def test_discard_closes_the_visible_dialog_and_waits_for_its_question(
+        self, browser, monkeypatch
+    ):
+        monkeypatch.setattr(apply_module.time, "sleep", lambda seconds: None)
+        hidden, dismiss, confirm = MagicMock(), MagicMock(), MagicMock()
+        hidden.is_displayed.return_value = False
+        browser.driver.find_elements.return_value = [hidden, dismiss]
+        # "Discard this application?" shows up on the second look
+        looks = iter([[], [confirm]])
+        monkeypatch.setattr(apply_module, "visible_buttons", lambda *a: next(looks))
+
+        apply_module.LinkedInApplyPage().discard()
+
+        hidden.click.assert_not_called()
+        dismiss.click.assert_called_once()
+        confirm.click.assert_called_once()
+
 
 class TestStuckSteps:
     def test_a_step_that_doesnt_move_asks_for_its_required_answers(self, claude):

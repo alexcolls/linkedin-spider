@@ -1,8 +1,11 @@
 """Tests for configuration loading."""
 
+from pathlib import Path
+
 import pytest
 
 from linkedin_spider.utils.config import Config
+from tests.conftest import private
 
 
 @pytest.fixture
@@ -109,14 +112,13 @@ def test_env_file_is_read_from_the_working_directory(tmp_path, monkeypatch):
 
 
 def test_log_file_is_owner_only(tmp_path):
-    import stat
 
     from linkedin_spider.utils.logger import add_file_handler
 
     log = tmp_path / "logs" / "x.log"
     add_file_handler(str(log))
 
-    assert stat.S_IMODE(log.stat().st_mode) == 0o600
+    assert private(log)
 
 
 def test_env_values_are_taken_literally(tmp_path, monkeypatch):
@@ -142,5 +144,5 @@ def test_chrome_profile_defaults_and_none(tmp_path, monkeypatch):
     assert config.chrome_profile == ""
 
     monkeypatch.setenv("CHROME_PROFILE", "~/spider-profile")
-    assert config.chrome_profile.endswith("/spider-profile")
+    assert config.chrome_profile == str(Path("~/spider-profile").expanduser())
     assert "~" not in config.chrome_profile

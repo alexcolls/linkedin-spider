@@ -36,6 +36,6 @@ body:
     id: environment
     attributes:
       label: Environment
-      placeholder: linkedin-spider 0.2.0, Ubuntu 24.04, Python 3.12, LinkedIn UI in English
+      placeholder: linkedin-spider 0.3.0, Ubuntu 24.04, Python 3.12, LinkedIn UI in English
     validations:
       required: true
