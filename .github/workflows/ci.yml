@@ -10,11 +10,21 @@ permissions:
 
 jobs:
   test:
-    runs-on: ubuntu-latest
+    runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
       matrix:
+        os: [ubuntu-latest]
         python-version: ["3.11", "3.14"]
+        include:
+          - os: macos-latest
+            python-version: "3.14"
+          - os: windows-latest
+            python-version: "3.14"
+    defaults:
+      run:
+        # Poetry's installer and `poetry run` need bash on Windows too
+        shell: bash
 
     steps:
       - uses: actions/checkout@v4

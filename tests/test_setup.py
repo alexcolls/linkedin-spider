@@ -1,7 +1,6 @@
 """Tests for first-run setup: init and doctor."""
 
 import importlib
-import stat
 from pathlib import Path
 from unittest.mock import MagicMock
 
@@ -10,6 +9,7 @@ from dotenv import dotenv_values, load_dotenv
 from typer.testing import CliRunner
 
 from linkedin_spider.cli.main import app
+from tests.conftest import private
 
 setup = importlib.import_module("linkedin_spider.cli.setup")
 browser_module = importlib.import_module("linkedin_spider.core.browser")
@@ -35,7 +35,7 @@ class TestInit:
         init()
 
         assert Path("config.yaml").read_text() == (ROOT / "config.yaml").read_text()
-        assert stat.S_IMODE(Path(".env").stat().st_mode) == 0o600
+        assert private(Path(".env"))
 
     def test_secrets_read_back_exactly(self, monkeypatch):
         init()

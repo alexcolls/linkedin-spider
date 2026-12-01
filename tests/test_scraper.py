@@ -2,13 +2,13 @@
 
 import importlib
 import json
-import stat
 from pathlib import Path
 from unittest.mock import MagicMock
 
 import pytest
 
 from linkedin_spider.models import Profile
+from tests.conftest import private
 
 # core/__init__.py replaces these submodule names with instances
 scraper_module = importlib.import_module("linkedin_spider.core.scraper")
@@ -123,7 +123,7 @@ class TestKeepingData:
     def test_progress_file_is_owner_only(self, parse):
         LinkedInScraper().scrape_profiles(urls(1), session_name="s")
 
-        assert stat.S_IMODE(progress_file("s").stat().st_mode) == 0o600
+        assert private(progress_file("s"))
 
     def test_save_leaves_no_temp_files(self, parse):
         LinkedInScraper().scrape_profiles(urls(2), session_name="s")
@@ -442,7 +442,6 @@ class TestChromeProfile:
     def test_keeps_a_private_profile_and_the_real_user_agent(
         self, chrome, tmp_path, monkeypatch
     ):
-        import stat
 
         browser_module = importlib.import_module("linkedin_spider.core.browser")
         monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path))
@@ -450,7 +449,7 @@ class TestChromeProfile:
 
         profile = tmp_path / "linkedin-spider" / "chrome-profile"
         assert f"--user-data-dir={profile}" in chrome()
-        assert stat.S_IMODE(profile.stat().st_mode) == 0o700
+        assert private(profile, 0o700)
         assert not any(a.startswith("user-agent=") for a in chrome())
 
     def test_none_starts_fresh(self, chrome, monkeypatch):

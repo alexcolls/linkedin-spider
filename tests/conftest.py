@@ -2,6 +2,9 @@
 
 import importlib
 import logging
+import stat
+import sys
+from pathlib import Path
 
 import pytest
 
@@ -68,3 +71,13 @@ def sample_profiles():
             title="Data Scientist",
         ),
     ]
+
+
+def private(path, bits=0o600) -> bool:
+    """
+    Whether only the owner can read it.
+
+    Windows has no permission bits to check: files in the user's folders are
+    private through its access lists.
+    """
+    return sys.platform == "win32" or stat.S_IMODE(Path(path).stat().st_mode) == bits

@@ -25,7 +25,7 @@ uv venv && uv pip install -e ".[excel]" pytest pytest-cov mypy ruff types-pyyaml
 
 ## Checks
 
-CI runs these on Python 3.11 and 3.14, and every pull request must pass them:
+CI runs these on Python 3.11 and 3.14 on Linux, and 3.14 on macOS and Windows. Every pull request must pass them:
 
 ```bash
 poetry run ruff check .
@@ -61,14 +61,14 @@ src/linkedin_spider/
 - **Safety:** anything that reaches real people, such as applications or connection requests, needs a human confirmation and a per-run limit. Only LinkedIn URLs, plus Greenhouse and Lever forms when asked, are opened in the logged-in browser. Files with personal data are created readable only by their owner, and spreadsheet formulas are neutralised.
 - **AI output:** facts come from the user's profile only, and are checked deterministically where possible (see `check_grounded`).
 - **Commits** follow [Conventional Commits](https://www.conventionalcommits.org): `feat(jobs): …`, `fix(browser): …`, `docs: …`, `test: …`, `refactor: …`. Mark breaking changes with `!` or a `BREAKING CHANGE:` footer.
-- **Pull requests** target `main`, explain the why, and update `README.md` and `CHANGELOG.md` when users would notice the change.
+- **Branches:** work lands on `dev`, then goes to `stg` and `main` through pull requests from `dev`. Pull requests explain the why, and update `README.md` and `CHANGELOG.md` when users would notice the change.
 
 The Docker, Kubernetes, queue, database, worker and VPN code is unsupported. Only security fixes are accepted there, and nothing that adds scale, stealth or evasion.
 
 ## Releasing
 
 1. Bump `version` in `pyproject.toml` and move the changes into a new section in `CHANGELOG.md`.
-2. Merge to `main`.
+2. Merge `dev` into `stg` and `main` through pull requests.
 3. Publish a GitHub release tagged `v<version>`. The PyPI workflow builds and uploads `linkedin-tarantula` (see [.github/PYPI_SETUP.md](.github/PYPI_SETUP.md)).
 
 ## License

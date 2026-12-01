@@ -2,12 +2,13 @@
 
 import csv
 import importlib
-import stat
 from pathlib import Path
 from unittest.mock import MagicMock, PropertyMock
 from urllib.parse import parse_qs, urlparse
 
 import pytest
+
+from tests.conftest import private
 
 jobs_module = importlib.import_module("linkedin_spider.core.jobs")
 parser_module = importlib.import_module("linkedin_spider.core.profile_parser")
@@ -250,7 +251,7 @@ class TestFiles:
 
         path = jobs_module.write_jobs_csv(jobs, "jobs")
 
-        assert stat.S_IMODE(path.stat().st_mode) == 0o600
+        assert private(path)
         rows = list(csv.DictReader(path.open(encoding="utf-8")))
         assert rows[1]["title"] == '\'=HYPERLINK("evil")'
         assert rows[0]["url"] == "https://www.linkedin.com/jobs/view/4493814435/"
