@@ -636,6 +636,8 @@ def build_cv(
         if not problems and review and reviews < agents.MAX_REVIEW_ROUNDS:
             reviews += 1
             verdict = agents.review_cv(cv.model_dump_json(indent=1), profile, job)
+            if not verdict.approved:
+                budget += 1  # Review rounds have their own cap; keep the fitting tries
 
         if problems:
             feedback = (
@@ -963,6 +965,8 @@ def build_cover_letter(
         if review and reviews < agents.MAX_REVIEW_ROUNDS:
             reviews += 1
             verdict = agents.review_letter(text, profile, job)
+            if not verdict.approved:
+                budget += 1  # Review rounds have their own cap; keep the fitting tries
 
         if verdict and not verdict.approved:
             feedback = (

@@ -181,6 +181,17 @@ class TestBuildCv:
                 make_me(), JOB, max_pages=1, design=False, review=False, photo=False
             )
 
+    def test_review_rounds_leave_every_fitting_try(self, claude, pages, monkeypatch):
+        replies, _ = claude
+        no = agents.Review(approved=False, issues=["More"])
+        monkeypatch.setattr(cv_module.agents, "review_cv", lambda *a: no)
+        replies += [make_cv()] * (agents.MAX_REVIEW_ROUNDS + m.MAX_CV_ATTEMPTS)
+        pages += [2] * (m.MAX_CV_ATTEMPTS - 1) + [1]
+
+        assert m.build_cv(
+            make_me(), JOB, max_pages=1, design=False, review=True, photo=False
+        )
+
 
 class TestFiles:
     def test_profile_round_trip_is_private(self):
