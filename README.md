@@ -79,9 +79,9 @@ The installer gets [uv](https://docs.astral.sh/uv/) if you don't have it (or use
 <summary><b>With uv or pipx yourself</b></summary>
 
 ```bash
-uv tool install "linkedin-tarantula[excel] @ https://github.com/alexcolls/linkedin-spider/archive/refs/heads/main.zip"
+uv tool install "linkedin-tarantula[excel]"
 # or
-pipx install "linkedin-tarantula[excel] @ https://github.com/alexcolls/linkedin-spider/archive/refs/heads/main.zip"
+pipx install "linkedin-tarantula[excel]"
 ```
 
 `[excel]` adds Excel export.
