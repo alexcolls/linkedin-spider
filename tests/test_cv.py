@@ -478,14 +478,15 @@ class TestPhoto:
     def test_saved_photo_is_private_and_embedded(self, monkeypatch):
         response = MagicMock()
         response.__enter__.return_value.read.return_value = b"\x89PNG data"
-        monkeypatch.setattr(
-            cv_module.urllib.request, "urlopen", lambda *a, **k: response
-        )
+        opened = MagicMock(return_value=response)
+        monkeypatch.setattr(cv_module.urllib.request, "urlopen", opened)
 
         path = m.save_photo(
-            "https://media.licdn.com/dms/image/v2/profile-displayphoto/x"
+            "https://media.licdn.com/dms/image/v2/profile-displayphoto/x", "Chrome/1"
         )
 
+        # LinkedIn's CDN answers Python's default user agent with a 403
+        assert opened.call_args.args[0].get_header("User-agent") == "Chrome/1"
         assert private(path)
         assert m.load_photo().startswith("data:image/png;base64,")
         assert 'class="photo"' in m.render_html(

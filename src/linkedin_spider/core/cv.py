@@ -251,7 +251,7 @@ def capture_me(profile_url: Optional[str] = None) -> Me:
             "return document.querySelector('main')?.innerText || ''"
         )
         if not path:
-            save_photo(browser.driver.execute_script(PHOTO_JS))
+            _save_page_photo()
         pages.append(f'<page url="{url}">\n{text}\n</page>')
         browser.random_delay()
 
@@ -270,21 +270,31 @@ def capture_photo(profile_url: Optional[str] = None) -> Optional[Path]:
     browser.get(f"{base}/")
     raise_if_blocked(browser.current_url)
     time.sleep(3)
-    return save_photo(browser.driver.execute_script(PHOTO_JS))
+    return _save_page_photo()
+
+
+def _save_page_photo() -> Optional[Path]:
+    """Save the photo on the open profile page, fetched as the browser showing it."""
+    # LinkedIn's image CDN refuses Python's own user agent with a 403
+    user_agent = browser.driver.execute_script("return navigator.userAgent")
+    return save_photo(browser.driver.execute_script(PHOTO_JS), user_agent)
 
 
 def photo_path() -> Path:
     return config.data_dir / "photo.jpg"
 
 
-def save_photo(url: Optional[str]) -> Optional[Path]:
+def save_photo(url: Optional[str], user_agent: str = "") -> Optional[Path]:
     """Save your LinkedIn profile photo for your CVs. Failing just means no photo."""
     host = (urlparse(url).hostname or "") if url else ""
     if not url or not (host == "licdn.com" or host.endswith(".licdn.com")):
         logger.info("No profile photo found")
         return None
     try:
-        request = urllib.request.Request(url, headers={"Accept": "image/*"})
+        headers = {"Accept": "image/*"}
+        if user_agent:
+            headers["User-Agent"] = user_agent
+        request = urllib.request.Request(url, headers=headers)
         with urllib.request.urlopen(request, timeout=20) as response:
             data = response.read(5_000_000)
     except Exception as e:
