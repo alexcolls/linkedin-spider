@@ -1,5 +1,5 @@
 [tool.poetry]
-name = "linkedin-tarantula"
+name = "linkedin-spider-package"
 version = "0.3.0"
 description = "LinkedIn CLI: find profiles and jobs, build tailored CVs with Claude and apply through Easy Apply (linkedin-spider was taken)"
 authors = ["quantium <alexcollsoutumuro@gmail.com>"]
@@ -57,7 +57,7 @@ pytest-cov = ">=6,<8"
 types-pyyaml = "^6.0"
 
 [tool.poetry.scripts]
-linkedin-tarantula = "linkedin_spider.cli.main:app"
+linkedin-spider-package = "linkedin_spider.cli.main:app"
 linkedin-spider = "linkedin_spider.cli.main:app"
 
 [build-system]

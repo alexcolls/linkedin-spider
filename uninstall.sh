@@ -17,15 +17,17 @@ info() { printf '\033[0;36m%s\033[0m\n' "$*"; }
 
 removed=false
 
-if command -v uv >/dev/null 2>&1 && uv tool list 2>/dev/null | grep -q '^linkedin-tarantula '; then
-    uv tool uninstall linkedin-tarantula
-    removed=true
-fi
-
-if command -v pipx >/dev/null 2>&1 && pipx list --short 2>/dev/null | grep -q '^linkedin-tarantula '; then
-    pipx uninstall linkedin-tarantula
-    removed=true
-fi
+# Up to 0.3.0 the package was linkedin-tarantula
+for package in linkedin-spider-package linkedin-tarantula; do
+    if command -v uv >/dev/null 2>&1 && uv tool list 2>/dev/null | grep -q "^$package "; then
+        uv tool uninstall "$package"
+        removed=true
+    fi
+    if command -v pipx >/dev/null 2>&1 && pipx list --short 2>/dev/null | grep -q "^$package "; then
+        pipx uninstall "$package"
+        removed=true
+    fi
+done
 
 # Before 0.2.0: a wrapper script and a copy of the repository
 if [[ -f "$LEGACY_WRAPPER" && ! -L "$LEGACY_WRAPPER" ]] \
