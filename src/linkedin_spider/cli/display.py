@@ -199,7 +199,7 @@ def show_menu(selected_index: int = 0):
         ("5", "💼  Find Jobs → CSV"),
         ("6", "📄  Build Tailored CVs"),
         ("7", "🚀  Guided Easy Apply"),
-        ("8", "⚙️   Configure Settings"),
+        ("8", "⚙   Configure Settings"),  # no U+FE0F: terminals disagree on its width
         ("9", "❓  Help"),
         ("0", "💬  Back to chat"),
     ]
