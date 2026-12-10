@@ -5,8 +5,8 @@
 **Find jobs and people on LinkedIn, write a tailored CV for every job, and apply, from your terminal.**
 
 [![CI](https://github.com/alexcolls/linkedin-spider/actions/workflows/ci.yml/badge.svg)](https://github.com/alexcolls/linkedin-spider/actions/workflows/ci.yml)
-[![PyPI](https://img.shields.io/pypi/v/linkedin-tarantula?label=PyPI)](https://pypi.org/project/linkedin-tarantula/)
-[![Python](https://img.shields.io/pypi/pyversions/linkedin-tarantula)](https://pypi.org/project/linkedin-tarantula/)
+[![PyPI](https://img.shields.io/pypi/v/linkedin-spider-package?label=PyPI)](https://pypi.org/project/linkedin-spider-package/)
+[![Python](https://img.shields.io/pypi/pyversions/linkedin-spider-package)](https://pypi.org/project/linkedin-spider-package/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://github.com/alexcolls/linkedin-spider/blob/main/LICENSE)
 
 </div>
@@ -17,7 +17,7 @@ LinkedIn Spider is a command-line tool that runs on your machine (macOS, Linux o
 - **Job hunter:** describe the job you want in plain words. It finds the open positions, ranks them, writes a CV and cover letter for each one from your own LinkedIn profile, and fills in the applications. You confirm every one before it's sent, unless you turn on automatic mode.
 - **Profiles:** find LinkedIn profiles through Google Search, collect their public details, and export them to CSV, JSON or Excel.
 
-> The package is published on PyPI as **`linkedin-tarantula`**, because `linkedin-spider` was taken. The command is `linkedin-spider`.
+> The package is published on PyPI as **`linkedin-spider-package`**, because `linkedin-spider` was taken. The command is `linkedin-spider`.
 
 ## Contents
 
@@ -73,15 +73,15 @@ powershell -ExecutionPolicy ByPass -c "irm https://raw.githubusercontent.com/ale
 
 The installer gets [uv](https://docs.astral.sh/uv/) if you don't have it (or uses [pipx](https://pipx.pypa.io) if you do, on macOS and Linux). uv fetches Python 3.11+ if needed. The installer then installs the latest [release](https://github.com/alexcolls/linkedin-spider/releases) of the `linkedin-spider` command, with Excel export, into an isolated environment of its own, and tells you if Chrome is missing. If the command isn't found afterwards, open a new terminal.
 
-**Upgrade** by running the same line again. **Uninstall** with `uv tool uninstall linkedin-tarantula` (or `pipx uninstall linkedin-tarantula`). Your work folders are never touched.
+**Upgrade** by running the same line again. **Uninstall** with `uv tool uninstall linkedin-spider-package` (or `pipx uninstall linkedin-spider-package`). Your work folders are never touched.
 
 <details>
 <summary><b>With uv or pipx yourself</b></summary>
 
 ```bash
-uv tool install "linkedin-tarantula[excel]"
+uv tool install "linkedin-spider-package[excel]"
 # or
-pipx install "linkedin-tarantula[excel]"
+pipx install "linkedin-spider-package[excel]"
 ```
 
 `[excel]` adds Excel export.

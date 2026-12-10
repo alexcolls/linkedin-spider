@@ -35,7 +35,7 @@ else
         || fail "Couldn't reach $GITHUB"
     [[ "$LATEST" == */releases/tag/* ]] || fail "No release found at $GITHUB/releases"
     TAG="${LATEST##*/}"
-    PACKAGE="linkedin-tarantula[excel] @ $GITHUB/archive/refs/tags/$TAG.zip"
+    PACKAGE="linkedin-spider-package[excel] @ $GITHUB/archive/refs/tags/$TAG.zip"
     info "Installing linkedin-spider $TAG from GitHub"
 fi
 
@@ -44,6 +44,16 @@ if [[ -f "$LEGACY_WRAPPER" && ! -L "$LEGACY_WRAPPER" ]] \
     && grep -q "LinkedIn Spider - System wrapper script" "$LEGACY_WRAPPER"; then
     rm -f "$LEGACY_WRAPPER"
     ok "Removed the old wrapper script"
+fi
+
+# Up to 0.3.0 the package was linkedin-tarantula, with the same command: remove it
+if command -v uv >/dev/null 2>&1 && uv tool list 2>/dev/null | grep -q '^linkedin-tarantula '; then
+    uv tool uninstall linkedin-tarantula
+    ok "Removed the old linkedin-tarantula package"
+fi
+if command -v pipx >/dev/null 2>&1 && pipx list --short 2>/dev/null | grep -q '^linkedin-tarantula '; then
+    pipx uninstall linkedin-tarantula
+    ok "Removed the old linkedin-tarantula package"
 fi
 
 new_path=false

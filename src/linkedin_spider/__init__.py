@@ -5,7 +5,7 @@ from importlib.metadata import PackageNotFoundError, version
 from linkedin_spider.models import Profile, ProfileCollection
 
 try:
-    __version__ = version("linkedin-tarantula")
+    __version__ = version("linkedin-spider-package")
 except PackageNotFoundError:
     __version__ = "0.0.0+unknown"
 

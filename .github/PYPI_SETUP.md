@@ -2,7 +2,7 @@
 
 This guide explains how to publish **linkedin-spider** to PyPI, automatically through GitHub Actions or by hand.
 
-> **Note:** The PyPI package name is `linkedin-tarantula` (not `linkedin-spider`) because that name was already taken by another project. The CLI command remains `linkedin-spider`.
+> **Note:** The PyPI package name is `linkedin-spider-package` (not `linkedin-spider`) because that name was already taken by another project. Up to 0.3.0 it was `linkedin-tarantula`. The CLI command remains `linkedin-spider`.
 
 ---
 
@@ -10,7 +10,7 @@ This guide explains how to publish **linkedin-spider** to PyPI, automatically th
 
 The workflow uploads with PyPI's [trusted publishing](https://docs.pypi.org/trusted-publishers/), so there's no token to store in GitHub. Set it up once:
 
-1. Open [linkedin-tarantula's publishing settings](https://pypi.org/manage/project/linkedin-tarantula/settings/publishing/) on PyPI. The project already exists, so use this page and not "pending publishers".
+1. Open [linkedin-spider-package's publishing settings](https://pypi.org/manage/project/linkedin-spider-package/settings/publishing/) on PyPI. Before the project's first upload, add it under [pending publishers](https://pypi.org/manage/account/publishing/) instead.
 2. Add a GitHub publisher:
    - Owner: `alexcolls`
    - Repository name: `linkedin-spider`
@@ -46,7 +46,7 @@ For TestPyPI, add the same publisher at [test.pypi.org](https://test.pypi.org/ma
 4. The workflow will automatically:
    - Build the package
    - Publish to PyPI
-   - Make it available via `pip install linkedin-tarantula`
+   - Make it available via `pip install linkedin-spider-package`
 
 ### Method 2: Manual Workflow Trigger
 
@@ -120,7 +120,7 @@ poetry build
 poetry publish -r testpypi
 
 # Test installation
-pip install --index-url https://test.pypi.org/simple/ linkedin-tarantula
+pip install --index-url https://test.pypi.org/simple/ linkedin-spider-package
 ```
 
 ---

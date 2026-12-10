@@ -131,7 +131,7 @@ class Exporter:
             except ImportError as e:
                 raise ImportError(
                     "Excel export requires openpyxl. "
-                    "Install with: pip install linkedin-tarantula[excel]"
+                    "Install with: pip install linkedin-spider-package[excel]"
                 ) from e
 
         return format
