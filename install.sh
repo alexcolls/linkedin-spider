@@ -4,7 +4,7 @@
 #
 #   curl -fsSL https://raw.githubusercontent.com/alexcolls/linkedin-spider/main/install.sh | bash
 #
-# Piped like that, it installs the latest version from GitHub. Run as
+# Piped like that, it installs the latest GitHub release. Run as
 # ./install.sh from a checkout, it installs that checkout.
 #
 # The command goes into its own isolated environment with uv (installed first
@@ -13,8 +13,7 @@
 #
 set -euo pipefail
 
-# ponytail: PyPI is behind main, so install from GitHub; use "linkedin-tarantula[excel]" once releases are published again
-ARCHIVE="https://github.com/alexcolls/linkedin-spider/archive/refs/heads/main.zip"
+GITHUB="https://github.com/alexcolls/linkedin-spider"
 LEGACY_DIR="$HOME/.linkedin-spider-installation"
 LEGACY_WRAPPER="$HOME/.local/bin/linkedin-spider"
 
@@ -30,8 +29,14 @@ if [[ -n "${BASH_SOURCE[0]:-}" && -f "$SCRIPT_DIR/pyproject.toml" ]]; then
     PACKAGE="${REPO}[excel]"
     info "Installing linkedin-spider from $REPO"
 else
-    PACKAGE="linkedin-tarantula[excel] @ $ARCHIVE"
-    info "Installing the latest linkedin-spider from GitHub"
+    command -v curl >/dev/null 2>&1 || fail "curl is needed to find the latest release."
+    # GitHub redirects releases/latest to releases/tag/<tag>
+    LATEST="$(curl -fsSLI -o /dev/null -w '%{url_effective}' "$GITHUB/releases/latest")" \
+        || fail "Couldn't reach $GITHUB"
+    [[ "$LATEST" == */releases/tag/* ]] || fail "No release found at $GITHUB/releases"
+    TAG="${LATEST##*/}"
+    PACKAGE="linkedin-tarantula[excel] @ $GITHUB/archive/refs/tags/$TAG.zip"
+    info "Installing linkedin-spider $TAG from GitHub"
 fi
 
 # Versions before 0.2.0 installed a wrapper script where the new command goes

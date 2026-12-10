@@ -18,19 +18,19 @@ permissions:
   contents: read
 
 jobs:
-  build-and-publish:
-    name: 🚀 Build and Publish Package
+  build:
+    name: 🏗️ Test and Build
     runs-on: ubuntu-latest
-    
+
     steps:
       - name: 📥 Checkout code
         uses: actions/checkout@v4
-      
+
       - name: 🐍 Set up Python
         uses: actions/setup-python@v5
         with:
           python-version: '3.11'
-      
+
       - name: 📦 Install Poetry
         uses: snok/install-poetry@v1
         with:
@@ -52,36 +52,34 @@ jobs:
             echo "::error::Release tag ${{ github.ref_name }} doesn't match version $VERSION in pyproject.toml"
             exit 1
           fi
-          echo "VERSION=$VERSION" >> $GITHUB_ENV
-      
+
       - name: 🏗️ Build package
         run: poetry build
-      
-      - name: 📋 List build artifacts
-        run: |
-          echo "📦 Build artifacts:"
-          ls -lh dist/
-      
-      - name: 🚀 Publish to PyPI
-        if: github.event_name == 'release' || (github.event_name == 'workflow_dispatch' && inputs.environment == 'pypi')
-        env:
-          POETRY_PYPI_TOKEN_PYPI: ${{ secrets.PYPI_API_TOKEN }}
-        run: |
-          echo "🚀 Publishing to PyPI..."
-          poetry publish
-      
-      - name: 🧪 Publish to TestPyPI
-        if: github.event_name == 'workflow_dispatch' && inputs.environment == 'testpypi'
-        env:
-          POETRY_REPOSITORIES_TESTPYPI_URL: https://test.pypi.org/legacy/
-          POETRY_PYPI_TOKEN_TESTPYPI: ${{ secrets.TEST_PYPI_API_TOKEN }}
-        run: |
-          echo "🧪 Publishing to TestPyPI..."
-          poetry config repositories.testpypi https://test.pypi.org/legacy/
-          poetry publish -r testpypi
-      
-      - name: ✅ Success
-        run: |
-          echo "✨ Successfully published linkedin-tarantula v${{ env.VERSION }}!"
-          echo "📦 Install with: pip install linkedin-tarantula"
-          echo "🔧 Run with: linkedin-spider"
+
+      - name: 📤 Upload build
+        uses: actions/upload-artifact@v4
+        with:
+          name: dist
+          path: dist/
+
+  # A job of its own, so the tests and dependencies above never hold the upload permission
+  publish:
+    name: 🚀 Publish
+    needs: build
+    runs-on: ubuntu-latest
+    # Trusted publishing: PyPI (or TestPyPI) trusts this workflow file in this environment, no token needed
+    environment: ${{ inputs.environment || 'pypi' }}
+    permissions:
+      id-token: write
+
+    steps:
+      - name: 📥 Download build
+        uses: actions/download-artifact@v4
+        with:
+          name: dist
+          path: dist/
+
+      - name: 🚀 Publish
+        uses: pypa/gh-action-pypi-publish@release/v1
+        with:
+          repository-url: ${{ inputs.environment == 'testpypi' && 'https://test.pypi.org/legacy/' || 'https://upload.pypi.org/legacy/' }}

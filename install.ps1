@@ -2,7 +2,7 @@
 #
 #   powershell -ExecutionPolicy ByPass -c "irm https://raw.githubusercontent.com/alexcolls/linkedin-spider/main/install.ps1 | iex"
 #
-# Run like that, it installs the latest version from GitHub. Run as
+# Run like that, it installs the latest GitHub release. Run as
 # .\install.ps1 from a checkout, it installs that checkout.
 #
 # The command goes into its own isolated environment with uv (installed first
@@ -11,14 +11,14 @@
 
 $ErrorActionPreference = "Stop"
 
-# ponytail: PyPI is behind main, so install from GitHub; use "linkedin-tarantula[excel]" once releases are published again
-$Package = "linkedin-tarantula[excel] @ https://github.com/alexcolls/linkedin-spider/archive/refs/heads/main.zip"
 # Piped into iex there's no script file, and no checkout to install from
 if ($PSScriptRoot -and (Test-Path (Join-Path $PSScriptRoot "pyproject.toml"))) {
     $Package = $PSScriptRoot + "[excel]"
     Write-Host "Installing linkedin-spider from $PSScriptRoot" -ForegroundColor Cyan
 } else {
-    Write-Host "Installing the latest linkedin-spider from GitHub" -ForegroundColor Cyan
+    $Tag = (Invoke-RestMethod https://api.github.com/repos/alexcolls/linkedin-spider/releases/latest).tag_name
+    $Package = "linkedin-tarantula[excel] @ https://github.com/alexcolls/linkedin-spider/archive/refs/tags/$Tag.zip"
+    Write-Host "Installing linkedin-spider $Tag from GitHub" -ForegroundColor Cyan
 }
 
 $NewPath = $false

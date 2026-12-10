@@ -6,30 +6,20 @@ This guide explains how to publish **linkedin-spider** to PyPI, automatically th
 
 ---
 
-## 🔐 Setup GitHub Secrets
+## 🔐 Trusted publishing
 
-To use the automated workflow, you need to add your PyPI API token to GitHub Secrets:
+The workflow uploads with PyPI's [trusted publishing](https://docs.pypi.org/trusted-publishers/), so there's no token to store in GitHub. Set it up once:
 
-### 1. Get your PyPI API Token
+1. Open [linkedin-tarantula's publishing settings](https://pypi.org/manage/project/linkedin-tarantula/settings/publishing/) on PyPI. The project already exists, so use this page and not "pending publishers".
+2. Add a GitHub publisher:
+   - Owner: `alexcolls`
+   - Repository name: `linkedin-spider`
+   - Workflow name: `pypi.yaml`
+   - Environment name: `pypi`
 
-1. Go to [https://pypi.org/manage/account/token/](https://pypi.org/manage/account/token/)
-2. Click **"Add API token"**
-3. Name it `linkedin-spider-github`
-4. Scope: **"Entire account"** (or project-specific after first upload)
-5. **Copy the token** (starts with `pypi-`)
+GitHub creates the `pypi` environment the first time the workflow runs. In the repository's **Settings → Environments → pypi** you can require your approval before each upload.
 
-### 2. Add Secret to GitHub
-
-1. Go to your repository: `https://github.com/YOUR_USERNAME/linkedin-spider`
-2. Click **Settings** → **Secrets and variables** → **Actions**
-3. Click **"New repository secret"**
-4. Name: `PYPI_API_TOKEN`
-5. Value: Paste your PyPI token
-6. Click **"Add secret"**
-
-### 3. (Optional) TestPyPI Token
-
-For testing, create a token at [https://test.pypi.org/manage/account/token/](https://test.pypi.org/manage/account/token/) and add it as `TEST_PYPI_API_TOKEN`.
+For TestPyPI, add the same publisher at [test.pypi.org](https://test.pypi.org/manage/account/publishing/) with environment `testpypi`.
 
 ---
 
@@ -137,10 +127,9 @@ pip install --index-url https://test.pypi.org/simple/ linkedin-tarantula
 
 ## 🐛 Troubleshooting
 
-### "Invalid authentication"
-- Verify token is correct and starts with `pypi-`
-- Check token hasn't expired
-- Ensure token has correct scope
+### "invalid-publisher" or "Invalid authentication"
+- Check the trusted publisher's owner, repository, workflow name (`pypi.yaml`) and environment (`pypi`) on PyPI
+- By hand: check the token is correct, starts with `pypi-` and hasn't expired
 
 ### "File already exists"
 - Can't re-upload same version

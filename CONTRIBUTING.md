@@ -69,7 +69,7 @@ The Docker, Kubernetes, queue, database, worker and VPN code is unsupported. Onl
 
 1. Bump `version` in `pyproject.toml` and move the changes into a new section in `CHANGELOG.md`.
 2. Merge `dev` into `stg` and `main` through pull requests.
-3. Publish a GitHub release tagged `v<version>`. The PyPI workflow builds and uploads `linkedin-tarantula` (see [.github/PYPI_SETUP.md](.github/PYPI_SETUP.md)).
+3. Publish a GitHub release tagged `v<version>`. The one-line installers pick it up, and the PyPI workflow builds and uploads `linkedin-tarantula` (see [.github/PYPI_SETUP.md](.github/PYPI_SETUP.md)).
 
 ## License
 
