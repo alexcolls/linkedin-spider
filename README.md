@@ -71,7 +71,7 @@ curl -fsSL https://raw.githubusercontent.com/alexcolls/linkedin-spider/main/inst
 powershell -ExecutionPolicy ByPass -c "irm https://raw.githubusercontent.com/alexcolls/linkedin-spider/main/install.ps1 | iex"
 ```
 
-The installer gets [uv](https://docs.astral.sh/uv/) if you don't have it (or uses [pipx](https://pipx.pypa.io) if you do, on macOS and Linux). uv fetches Python 3.11+ if needed. The installer then installs the `linkedin-spider` command, with Excel export, into an isolated environment of its own, and tells you if Chrome is missing. If the command isn't found afterwards, open a new terminal.
+The installer gets [uv](https://docs.astral.sh/uv/) if you don't have it (or uses [pipx](https://pipx.pypa.io) if you do, on macOS and Linux). uv fetches Python 3.11+ if needed. The installer then installs the latest [release](https://github.com/alexcolls/linkedin-spider/releases) of the `linkedin-spider` command, with Excel export, into an isolated environment of its own, and tells you if Chrome is missing. If the command isn't found afterwards, open a new terminal.
 
 **Upgrade** by running the same line again. **Uninstall** with `uv tool uninstall linkedin-tarantula` (or `pipx uninstall linkedin-tarantula`). Your work folders are never touched.
 
@@ -79,9 +79,9 @@ The installer gets [uv](https://docs.astral.sh/uv/) if you don't have it (or use
 <summary><b>With uv or pipx yourself</b></summary>
 
 ```bash
-uv tool install "linkedin-tarantula[excel] @ https://github.com/alexcolls/linkedin-spider/archive/refs/heads/main.zip"
+uv tool install "linkedin-tarantula[excel]"
 # or
-pipx install "linkedin-tarantula[excel] @ https://github.com/alexcolls/linkedin-spider/archive/refs/heads/main.zip"
+pipx install "linkedin-tarantula[excel]"
 ```
 
 `[excel]` adds Excel export.
