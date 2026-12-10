@@ -7,7 +7,7 @@
 #
 # The command goes into its own isolated environment with uv (installed first
 # if it's missing), so it runs from any folder and can be upgraded or removed
-# cleanly with: uv tool uninstall linkedin-tarantula
+# cleanly with: uv tool uninstall linkedin-spider-package
 
 $ErrorActionPreference = "Stop"
 
@@ -17,7 +17,7 @@ if ($PSScriptRoot -and (Test-Path (Join-Path $PSScriptRoot "pyproject.toml"))) {
     Write-Host "Installing linkedin-spider from $PSScriptRoot" -ForegroundColor Cyan
 } else {
     $Tag = (Invoke-RestMethod https://api.github.com/repos/alexcolls/linkedin-spider/releases/latest).tag_name
-    $Package = "linkedin-tarantula[excel] @ https://github.com/alexcolls/linkedin-spider/archive/refs/tags/$Tag.zip"
+    $Package = "linkedin-spider-package[excel] @ https://github.com/alexcolls/linkedin-spider/archive/refs/tags/$Tag.zip"
     Write-Host "Installing linkedin-spider $Tag from GitHub" -ForegroundColor Cyan
 }
 
@@ -27,6 +27,12 @@ if (-not (Get-Command uv -ErrorAction SilentlyContinue)) {
     Invoke-RestMethod https://astral.sh/uv/install.ps1 | Invoke-Expression
     $env:Path = (Join-Path $HOME ".local\bin") + [IO.Path]::PathSeparator + $env:Path
     $NewPath = $true
+}
+
+# Up to 0.3.0 the package was linkedin-tarantula, with the same command: remove it
+if (Test-Path (Join-Path (uv tool dir) "linkedin-tarantula")) {
+    uv tool uninstall linkedin-tarantula
+    Write-Host "Removed the old linkedin-tarantula package" -ForegroundColor Green
 }
 
 # uv fetches a suitable Python itself if there's none or it's too old
