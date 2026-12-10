@@ -61,15 +61,17 @@ src/linkedin_spider/
 - **Safety:** anything that reaches real people, such as applications or connection requests, needs a human confirmation and a per-run limit. Only LinkedIn URLs, plus Greenhouse and Lever forms when asked, are opened in the logged-in browser. Files with personal data are created readable only by their owner, and spreadsheet formulas are neutralised.
 - **AI output:** facts come from the user's profile only, and are checked deterministically where possible (see `check_grounded`).
 - **Commits** follow [Conventional Commits](https://www.conventionalcommits.org): `feat(jobs): …`, `fix(browser): …`, `docs: …`, `test: …`, `refactor: …`. Mark breaking changes with `!` or a `BREAKING CHANGE:` footer.
-- **Branches:** work lands on `dev`, then goes to `stg` and `main` through pull requests from `dev`. Pull requests explain the why, and update `README.md` and `CHANGELOG.md` when users would notice the change.
+- **Branches:** work lands on `dev`, then goes to `stg` and `main` through pull requests from `dev`. Pull requests explain the why, and update `README.md` when users would notice the change. Don't edit `CHANGELOG.md` or the version: releases write them.
 
 The Docker, Kubernetes, queue, database, worker and VPN code is unsupported. Only security fixes are accepted there, and nothing that adds scale, stealth or evasion.
 
 ## Releasing
 
-1. Bump `version` in `pyproject.toml` and move the changes into a new section in `CHANGELOG.md`.
-2. Merge `dev` into `stg` and `main` through pull requests.
-3. Publish a GitHub release tagged `v<version>`. The one-line installers pick it up, and the PyPI workflow builds and uploads `linkedin-spider-package` (see [.github/PYPI_SETUP.md](.github/PYPI_SETUP.md)).
+Merging `dev` into `main` releases it. On each push to `main`, the [release workflow](.github/workflows/pypi.yaml) runs the tests, then [python-semantic-release](https://python-semantic-release.readthedocs.io) reads the Conventional Commits since the last tag: a `fix` or `perf` makes a patch release, a `feat` a minor one, and a breaking change a minor one while on 0.x. It bumps `pyproject.toml`, adds the release to `CHANGELOG.md`, commits `chore(release): <version>` to `main`, tags `v<version>` and creates the GitHub release. The one-line installers and `linkedin-spider` itself update to it, and `linkedin-spider-package` is uploaded to PyPI (see [.github/PYPI_SETUP.md](.github/PYPI_SETUP.md)).
+
+Commits that are only `build`, `chore`, `ci`, `docs`, `refactor`, `style` or `test` release nothing. With squash merges, the squashed message must be a Conventional Commit too. Merge `main` back into `dev` after a release, so `dev` has its version and changelog.
+
+To see what the next release would be: `uvx --from python-semantic-release semantic-release --noop version --print` on `main`.
 
 ## License
 
