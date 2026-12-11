@@ -1,0 +1,44 @@
+---
+title: Introduction
+description: LinkedIn Spider finds jobs and people on LinkedIn, writes a tailored CV for every job, and applies, from your terminal.
+---
+
+import { Card, CardGrid, LinkCard } from '@astrojs/starlight/components';
+
+LinkedIn Spider is a command-line tool that runs on your machine (macOS, Linux or Windows), in a real browser, at a human pace.
+
+<CardGrid>
+	<Card title="Chat" icon="comment">
+		Say what you're after. It sets up the steps as a task, and runs it in the background once you confirm.
+	</Card>
+	<Card title="Job hunter" icon="rocket">
+		Describe the job you want in plain words. It finds the open positions, ranks them, writes a CV and cover letter for each one from your own LinkedIn profile, and fills in the applications. You confirm every one before it's sent, unless you turn on automatic mode.
+	</Card>
+	<Card title="Profiles" icon="magnifier">
+		Find LinkedIn profiles through Google Search, collect their public details, and export them to CSV, JSON or Excel.
+	</Card>
+	<Card title="Private by default" icon="padlock">
+		Credentials stay in a local `.env`; every file with personal data is readable only by you.
+	</Card>
+</CardGrid>
+
+## Requirements
+
+- **macOS, Linux or Windows**
+- **Google Chrome or Chromium**
+- **Python 3.11+**: the installer sets it up if yours is missing or older
+- **A LinkedIn account**, to scrape profiles, capture your own profile and apply
+- **Claude API access** for the chat and the job hunter: an [Anthropic API key](https://console.anthropic.com) or an `ant auth login` profile
+
+:::note
+The package is published on PyPI as **`linkedin-spider-package`**, because `linkedin-spider` was taken. The command is `linkedin-spider`.
+:::
+
+## Where next
+
+<CardGrid>
+	<LinkCard title="Install it" description="One line for macOS, Linux or Windows." href="/docs/install/" />
+	<LinkCard title="Quick start" description="A folder of its own, init, doctor, and the chat." href="/docs/quick-start/" />
+	<LinkCard title="Job hunter" description="Find jobs, write CVs, apply." href="/docs/jobs/" />
+	<LinkCard title="Responsible use" description="Read this before you start." href="/docs/responsible-use/" />
+</CardGrid>

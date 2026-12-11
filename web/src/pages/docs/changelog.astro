@@ -1,0 +1,21 @@
+---
+// The repo's CHANGELOG.md, which python-semantic-release writes on every release
+import StarlightPage from '@astrojs/starlight/components/StarlightPage.astro';
+import { Content, getHeadings } from '../../../../CHANGELOG.md';
+
+const headings = getHeadings().filter((h) => h.depth === 2);
+---
+
+<StarlightPage
+	frontmatter={{ title: 'Changelog', description: 'What changed in each release of LinkedIn Spider.' }}
+	headings={headings}
+>
+	<div class="changelog"><Content /></div>
+</StarlightPage>
+
+<style>
+	/* Starlight already titles the page */
+	.changelog :global(h1:first-child) {
+		display: none;
+	}
+</style>

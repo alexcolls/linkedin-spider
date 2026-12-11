@@ -1,0 +1,31 @@
+---
+title: Installation
+description: Install the linkedin-spider command with one line on macOS, Linux or Windows.
+---
+
+import Installer from '../../../components/Installer.astro';
+
+Paste one line into a terminal. Your system is picked for you.
+
+<Installer name="docs-os" />
+
+If the command isn't found afterwards, open a new terminal (see [Troubleshooting](/docs/troubleshooting/)).
+
+## With uv or pipx yourself
+
+```bash
+uv tool install "linkedin-spider-package[excel]"
+# or
+pipx install "linkedin-spider-package[excel]"
+```
+
+`[excel]` adds Excel export.
+
+## From source
+
+```bash
+git clone https://github.com/alexcolls/linkedin-spider.git
+cd linkedin-spider
+./install.sh      # installs this checkout (Windows: .\install.ps1)
+./uninstall.sh    # removes it again, and anything older versions installed
+```
