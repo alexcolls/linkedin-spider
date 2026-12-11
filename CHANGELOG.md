@@ -8,6 +8,60 @@ From 0.5.0, entries are written by python-semantic-release from Conventional Com
 
 <!-- version list -->
 
+## v0.5.0 (2026-12-11)
+
+### Bug Fixes
+
+- **cli**: Line up the right border of the settings menu row
+  ([`9cd7400`](https://github.com/alexcolls/linkedin-spider/commit/9cd7400a1303639cb74ac666658afb7002d4cdcc))
+
+- **cv**: Fail when no cv could be built
+  ([`4f66ecc`](https://github.com/alexcolls/linkedin-spider/commit/4f66ecc9df93d5338dd7775cbbb7f0313c3af463))
+
+- **cv**: Keep every page-fitting try after the review rounds
+  ([`c8ebb0c`](https://github.com/alexcolls/linkedin-spider/commit/c8ebb0cc1de4a630f800373b1ddd328da5aac22b))
+
+- **cv**: Keep the languages the job or its location uses
+  ([`36bb3f1`](https://github.com/alexcolls/linkedin-spider/commit/36bb3f19c236041dbfa1fe834b9f3dc98a448851))
+
+- **cv**: Print dates and language names in the cv's language
+  ([`7147792`](https://github.com/alexcolls/linkedin-spider/commit/71477929e4708979b576fc03ad68f058b8be3b59))
+
+- **deps**: Require soupsieve 4 for three security advisories
+  ([`c7e2751`](https://github.com/alexcolls/linkedin-spider/commit/c7e27518f9ab2f6032e6d9859ec53945e0a3c7d9))
+
+- **me**: Check claude access before reading the profile
+  ([`6186160`](https://github.com/alexcolls/linkedin-spider/commit/6186160b2770b1419ec4d5d5b22f2caf37af140b))
+
+- **me**: Download the profile photo with the browser's user agent
+  ([`7cd5aab`](https://github.com/alexcolls/linkedin-spider/commit/7cd5aab83a5eec7c6eb7c088f3c43e352cae207f))
+
+### Documentation
+
+- Describe releases by python-semantic-release
+  ([`e246a72`](https://github.com/alexcolls/linkedin-spider/commit/e246a722564b2b9adbe81fcb1b4ebc819663f609))
+
+- **changelog**: Add 0.4.0
+  ([`e7707c8`](https://github.com/alexcolls/linkedin-spider/commit/e7707c8fdaf3f8d97dcb9c35f2427379d9edd5ed))
+
+- **readme**: Install from linkedin-spider.com and link the site
+  ([`2f3e0d4`](https://github.com/alexcolls/linkedin-spider/commit/2f3e0d45b79652b54179fcae86dd2da582370551))
+
+- **web**: Add a download page for each os and serve the installers
+  ([`0bb6321`](https://github.com/alexcolls/linkedin-spider/commit/0bb63217037cc7e22fd66748c7510e038466ace6))
+
+- **web**: Add the landing page, with a spider web that reacts to you
+  ([`768b21b`](https://github.com/alexcolls/linkedin-spider/commit/768b21bb9da69f31a7652b59e7f6bdba3bb9ee73))
+
+- **web**: Port the readme to the docs, with the changelog
+  ([`82f6225`](https://github.com/alexcolls/linkedin-spider/commit/82f62257c071f0e0464ead3a98b5d41328cb8c3e))
+
+### Features
+
+- **cli**: Update to the latest release before running
+  ([`d7c0178`](https://github.com/alexcolls/linkedin-spider/commit/d7c01785a78e0f3c80f1143ffc3a0b645c25ea53))
+
+
 ## [0.4.0] - 2026-12-10
 
 ### Changed
