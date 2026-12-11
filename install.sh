@@ -96,7 +96,12 @@ fi
 
 if [[ -d "$LEGACY_DIR" ]]; then
     warn "$LEGACY_DIR is from an older version and no longer used."
-    warn "Copy its .env to the folder you'll work in, then remove it with ./uninstall.sh"
+    # Not with its uninstall.sh: that deletes ~/.local/bin/linkedin-spider, now the new command
+    if [[ -f "$LEGACY_DIR/.env" ]]; then
+        warn "Copy its .env to the folder you'll work in, then delete it: rm -rf $LEGACY_DIR"
+    else
+        warn "Delete it: rm -rf $LEGACY_DIR"
+    fi
 fi
 
 cat <<'EOF'
