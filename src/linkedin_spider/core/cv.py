@@ -165,6 +165,8 @@ the timeline honest: don't hide recent roles.
 - Write in the language of the job posting (`language` is its ISO 639-1 code), \
 headings included.
 - Bullets start with a verb and stay under about 25 words.
+- Keep every language the job or its location could use, such as Catalan for a \
+job in Catalonia, even on one page.
 - extra_sections: certifications, projects, volunteering, honors or courses, only \
 when they're relevant to the job."""
 
