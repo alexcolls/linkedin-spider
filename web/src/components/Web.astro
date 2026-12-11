@@ -1,0 +1,344 @@
+---
+// The hero's orb web. It weaves itself on load; the pointer lights the silk
+// like a lamp and plucks the threads, a click sends a ripple out along them,
+// and the spider at the hub steps round to face you. Decorative only.
+---
+
+<canvas class="web" aria-hidden="true"></canvas>
+
+<script>
+	const canvas = document.querySelector<HTMLCanvasElement>('canvas.web');
+	if (canvas) weave(canvas);
+
+	function weave(canvas: HTMLCanvasElement) {
+		const ctx = canvas.getContext('2d')!;
+		const host = canvas.parentElement!;
+		const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+		// Springs: back to rest, towards the neighbours (which is what carries a ripple), damping
+		const REST = 0.012;
+		const PULL = 0.45;
+		const DAMP = 0.035;
+		const LEVELS = [
+			'rgb(236 232 220 / 0.07)',
+			'rgb(236 232 220 / 0.14)',
+			'rgb(236 232 220 / 0.24)',
+			'rgb(236 232 220 / 0.38)',
+			'rgb(245 185 66 / 0.55)',
+			'rgb(245 185 66 / 0.9)',
+		];
+
+		let W = 0, H = 0, hx = 0, hy = 0;
+		let S = 0; // spokes
+		let R = 0; // rings; the last one is the anchors, past the edges
+		let scale = 1;
+		let angles: number[] = [];
+		let bx = new Float32Array(0), by = bx, dx = bx, dy = bx, vx = bx, vy = bx, ax = bx, ay = bx;
+		let dew: { k: number; i: number; t: number; r: number; phase: number }[] = [];
+		const feet = Array.from({ length: 8 }, () => ({ x: 0, y: 0 }));
+
+		let frame = 0;
+		let woven = still ? 1 : 0; // 0 → 1 as the web is spun
+		let px = -1e4, py = -1e4, inside = false;
+		let heading = -Math.PI / 2, lunge = 0;
+
+		const at = (k: number, i: number) => k * S + (((i % S) + S) % S);
+
+		function build() {
+			const rect = canvas.getBoundingClientRect();
+			W = rect.width;
+			H = rect.height;
+			const dpr = Math.min(devicePixelRatio || 1, 2);
+			canvas.width = Math.round(W * dpr);
+			canvas.height = Math.round(H * dpr);
+			ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+			const wide = W > 900;
+			hx = W * (wide ? 0.72 : 0.5);
+			hy = H * (wide ? 0.47 : 0.3);
+			S = wide ? 26 : 18;
+			scale = wide ? 1.25 : 1;
+			const reach = Math.hypot(Math.max(hx, W - hx), Math.max(hy, H - hy)) * 1.05;
+
+			// A seeded random, so the web looks the same on every visit
+			let seed = 11;
+			const rand = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+
+			angles = Array.from({ length: S }, (_, i) => (i / S) * Math.PI * 2 + (rand() - 0.5) * 0.14);
+			const radii: number[] = [];
+			for (let r = 36 * scale, gap = 10 * scale; r < reach * 0.85; r += gap, gap *= 1.075) radii.push(r);
+			radii.push(radii.at(-1)! * 1.08, reach);
+			R = radii.length - 1; // the extra radius only shapes the outer turn of the spiral
+
+			const n = R * S;
+			[bx, by, dx, dy, vx, vy, ax, ay] = Array.from({ length: 8 }, () => new Float32Array(n));
+			for (let k = 0; k < R; k++) {
+				for (let i = 0; i < S; i++) {
+					// The capture spiral: the radius grows a little from spoke to spoke
+					const r = k === R - 1 ? reach : radii[k] + (radii[k + 1] - radii[k]) * (i / S);
+					const j = at(k, i);
+					bx[j] = hx + Math.cos(angles[i]) * r;
+					by[j] = hy + Math.sin(angles[i]) * r;
+				}
+			}
+
+			dew = Array.from({ length: wide ? 80 : 40 }, () => ({
+				k: 2 + Math.floor(rand() * (R - 4)),
+				i: Math.floor(rand() * S),
+				t: 0.2 + rand() * 0.6,
+				r: (1 + rand() * 2.2) * scale,
+				phase: rand() * Math.PI * 2,
+			}));
+			for (const f of feet) {
+				f.x = hx;
+				f.y = hy;
+			}
+		}
+
+		function physics() {
+			const breeze = Math.sin(frame * 0.011) * 0.004;
+			for (let k = 0; k < R - 1; k++) {
+				for (let i = 0; i < S; i++) {
+					const j = at(k, i);
+					const inner = k > 0 ? at(k - 1, i) : -1;
+					const outer = at(k + 1, i), left = at(k, i - 1), right = at(k, i + 1);
+					const nx = (inner < 0 ? 0 : dx[inner]) + dx[outer] + dx[left] + dx[right];
+					const ny = (inner < 0 ? 0 : dy[inner]) + dy[outer] + dy[left] + dy[right];
+					ax[j] = -REST * dx[j] + PULL * (nx / 4 - dx[j]) + breeze * Math.sin(by[j] * 0.01);
+					ay[j] = -REST * dy[j] + PULL * (ny / 4 - dy[j]) + breeze * Math.cos(bx[j] * 0.01);
+				}
+			}
+			for (let j = 0; j < (R - 1) * S; j++) {
+				vx[j] = (vx[j] + ax[j]) * (1 - DAMP);
+				vy[j] = (vy[j] + ay[j]) * (1 - DAMP);
+				dx[j] += vx[j];
+				dy[j] += vy[j];
+			}
+		}
+
+		// Push the threads near a point: along the pointer's motion, or outward from a click
+		function poke(x: number, y: number, radius: number, push: (j: number, f: number, ux: number, uy: number) => void) {
+			for (let j = 0; j < (R - 1) * S; j++) {
+				const ex = bx[j] + dx[j] - x, ey = by[j] + dy[j] - y;
+				const d = Math.hypot(ex, ey);
+				if (d < radius && d > 0) push(j, (1 - d / radius) ** 2, ex / d, ey / d);
+			}
+		}
+
+		function draw() {
+			ctx.clearRect(0, 0, W, H);
+			const paths = LEVELS.map(() => new Path2D());
+			const shown = woven * 1.15;
+
+			const segment = (a: number, b: number, base: number) => {
+				const x1 = bx[a] + dx[a], y1 = by[a] + dy[a];
+				const x2 = bx[b] + dx[b], y2 = by[b] + dy[b];
+				let level = base;
+				if (inside) {
+					const glow = Math.max(0, 1 - Math.hypot((x1 + x2) / 2 - px, (y1 + y2) / 2 - py) / 260);
+					level += glow ** 1.6 * 4.8;
+				}
+				level += Math.min(2, (Math.abs(vx[a]) + Math.abs(vy[a]) + Math.abs(vx[b]) + Math.abs(vy[b])) * 0.6);
+				const p = paths[Math.min(LEVELS.length - 1, level | 0)];
+				p.moveTo(x1, y1);
+				p.lineTo(x2, y2);
+			};
+
+			// Spokes, from the hub out
+			for (let i = 0; i < S; i++) {
+				if (shown <= 0) break;
+				const reach = Math.min(1, shown * 2.2);
+				const first = at(0, i);
+				const p = paths[2];
+				p.moveTo(hx, hy);
+				p.lineTo(hx + (bx[first] + dx[first] - hx) * Math.min(1, reach * 6), hy + (by[first] + dy[first] - hy) * Math.min(1, reach * 6));
+				const last = Math.floor(reach * (R - 1));
+				for (let k = 0; k < last; k++) segment(at(k, i), at(k + 1, i), k < R * 0.5 ? 1 : 0);
+			}
+			// The capture spiral, spun from the inside out once the spokes are up
+			const spun = Math.max(0, (shown - 0.35) / 0.65) * (R - 1) * S;
+			for (let s = 0; s < Math.min(spun, (R - 2) * S); s++) {
+				const k = Math.floor(s / S), i = s % S;
+				segment(at(k, i), i < S - 1 ? at(k, i + 1) : at(k + 1, 0), 0);
+			}
+			// The hub's tight mesh
+			if (shown > 0.2) {
+				for (const r of [10, 17, 25]) {
+					const p = paths[2];
+					angles.forEach((a, i) => {
+						const rr = r * scale * (1 + Math.sin(i * 2.3 + r) * 0.08);
+						const x = hx + Math.cos(a) * rr, y = hy + Math.sin(a) * rr;
+						if (i === 0) p.moveTo(x, y);
+						else p.lineTo(x, y);
+					});
+					p.closePath();
+				}
+			}
+			paths.forEach((p, level) => {
+				ctx.strokeStyle = LEVELS[level];
+				ctx.lineWidth = level > 3 ? 1.1 : 0.8;
+				ctx.stroke(p);
+			});
+
+			// Dew, once the spiral reaches it; it catches the light near the pointer
+			for (const d of dew) {
+				if (d.k * S + d.i > spun) continue;
+				const a = at(d.k, d.i), b = d.i < S - 1 ? at(d.k, d.i + 1) : at(d.k + 1, 0);
+				const x = bx[a] + dx[a] + (bx[b] + dx[b] - bx[a] - dx[a]) * d.t;
+				const y = by[a] + dy[a] + (by[b] + dy[b] - by[a] - dy[a]) * d.t;
+				const near = inside ? Math.max(0, 1 - Math.hypot(x - px, y - py) / 220) : 0;
+				const twinkle = 0.5 + 0.5 * Math.sin(frame * 0.03 + d.phase);
+				ctx.beginPath();
+				ctx.arc(x, y, d.r, 0, Math.PI * 2);
+				ctx.fillStyle = `rgb(236 232 220 / ${0.18 + twinkle * 0.14 + near * 0.4})`;
+				ctx.fill();
+				if (near > 0.05 || twinkle > 0.93) {
+					ctx.beginPath();
+					ctx.arc(x - d.r * 0.3, y - d.r * 0.3, d.r * 0.45, 0, Math.PI * 2);
+					ctx.fillStyle = `rgb(245 185 66 / ${Math.max(near, (twinkle - 0.93) * 10)})`;
+					ctx.fill();
+				}
+			}
+
+			if (woven >= 0.6) spider(Math.min(1, (woven - 0.6) / 0.3));
+		}
+
+		// Seen from above, facing `heading`; its feet stand on the first turn of the spiral
+		function spider(alpha: number) {
+			const cx = hx + Math.cos(heading) * lunge, cy = hy + Math.sin(heading) * lunge;
+			const s = scale * 1.15;
+			const cos = Math.cos(heading), sin = Math.sin(heading);
+			const toWorld = (fx: number, fy: number) => ({ x: cx + (fx * cos - fy * sin) * s, y: cy + (fx * sin + fy * cos) * s });
+			const reachFor = [0.6, 1.25, 1.95, 2.55]; // each leg's angle off the heading, front to back
+			const hips = [5, 3, 1, -1];
+
+			ctx.save();
+			ctx.globalAlpha = alpha;
+			ctx.strokeStyle = '#ece8dc';
+			ctx.fillStyle = '#ece8dc';
+			ctx.lineCap = 'round';
+			ctx.lineJoin = 'round';
+			ctx.lineWidth = 1.6 * scale;
+
+			let leg = 0;
+			for (const side of [-1, 1]) {
+				for (let l = 0; l < 4; l++, leg++) {
+					// Step to the spoke closest to where this leg wants to be
+					const want = heading + side * reachFor[l];
+					let best = 0, bestGap = 9;
+					angles.forEach((a, i) => {
+						const gap = Math.abs(Math.atan2(Math.sin(a - want), Math.cos(a - want)));
+						if (gap < bestGap) [best, bestGap] = [i, gap];
+					});
+					const j = at(0, best);
+					const foot = feet[leg];
+					foot.x += (bx[j] + dx[j] - foot.x) * (still ? 1 : 0.3);
+					foot.y += (by[j] + dy[j] - foot.y) * (still ? 1 : 0.3);
+					const hip = toWorld(hips[l], side * 3.2);
+					const mx = (hip.x + foot.x) / 2, my = (hip.y + foot.y) / 2;
+					const ox = mx - cx, oy = my - cy;
+					const out = Math.hypot(ox, oy) || 1;
+					const bend = Math.hypot(foot.x - hip.x, foot.y - hip.y) * 0.32;
+					ctx.beginPath();
+					ctx.moveTo(hip.x, hip.y);
+					ctx.lineTo(mx + (ox / out) * bend, my + (oy / out) * bend);
+					ctx.lineTo(foot.x, foot.y);
+					ctx.stroke();
+				}
+			}
+
+			const head = toWorld(3, 0), body = toWorld(-9, 0);
+			ctx.beginPath();
+			ctx.ellipse(head.x, head.y, 5.5 * s, 4.6 * s, heading, 0, Math.PI * 2);
+			ctx.fill();
+			ctx.beginPath();
+			ctx.ellipse(body.x, body.y, 9.5 * s, 7.2 * s, heading, 0, Math.PI * 2);
+			ctx.fill();
+			// The amber mark on its back
+			ctx.fillStyle = '#d39320';
+			ctx.beginPath();
+			for (const [fx, fy] of [[-4, 0], [-8.5, 3], [-13, 0], [-8.5, -3]]) {
+				const p = toWorld(fx, fy);
+				ctx.lineTo(p.x, p.y);
+			}
+			ctx.fill();
+			ctx.restore();
+		}
+
+		function tick() {
+			frame++;
+			if (woven < 1) woven = Math.min(1, woven + 1 / 110);
+			const want = inside ? Math.atan2(py - hy, px - hx) : -Math.PI / 2 + Math.sin(frame * 0.004) * 0.6;
+			heading += Math.atan2(Math.sin(want - heading), Math.cos(want - heading)) * 0.06;
+			lunge *= 0.88;
+			physics();
+			draw();
+		}
+
+		let running = false;
+		let visible = true;
+		const loop = () => {
+			if (!visible) {
+				running = false;
+				return;
+			}
+			tick();
+			requestAnimationFrame(loop);
+		};
+		const play = () => {
+			if (still || running) return;
+			running = true;
+			requestAnimationFrame(loop);
+		};
+
+		build();
+		draw();
+		new ResizeObserver(() => {
+			build();
+			draw();
+		}).observe(canvas);
+		if (still) return;
+
+		new IntersectionObserver(([entry]) => {
+			visible = entry.isIntersecting;
+			if (visible) play();
+		}).observe(canvas);
+
+		let lastX = 0, lastY = 0;
+		host.addEventListener('pointermove', (e) => {
+			const rect = canvas.getBoundingClientRect();
+			px = e.clientX - rect.left;
+			py = e.clientY - rect.top;
+			if (inside) {
+				const mx = Math.max(-30, Math.min(30, px - lastX)), my = Math.max(-30, Math.min(30, py - lastY));
+				poke(px, py, 90, (j, f) => {
+					vx[j] += mx * 0.06 * f;
+					vy[j] += my * 0.06 * f;
+				});
+			}
+			[lastX, lastY, inside] = [px, py, true];
+		});
+		host.addEventListener('pointerleave', () => (inside = false));
+		host.addEventListener('pointerdown', (e) => {
+			if ((e.target as Element).closest('a, button, input, label, code, .installer')) return;
+			const rect = canvas.getBoundingClientRect();
+			const x = e.clientX - rect.left, y = e.clientY - rect.top;
+			poke(x, y, 170, (j, f, ux, uy) => {
+				vx[j] += ux * 7 * f;
+				vy[j] += uy * 7 * f;
+			});
+			lunge = 9 * scale;
+		});
+	}
+</script>
+
+<style>
+	.web {
+		position: absolute;
+		inset: 0;
+		width: 100%;
+		height: 100%;
+		display: block;
+		touch-action: pan-y;
+	}
+</style>

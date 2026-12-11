@@ -554,6 +554,9 @@ def run_build_cvs(
         if i < len(jobs):
             browser.random_delay()
 
+    if not paths:
+        # Fail the command (exit 1) and a chat task, so nothing goes on without CVs
+        raise CVError("No CV could be built")
     display.success(
         f"{len(paths)} of {len(jobs)} CVs ready in {config.data_dir / 'cvs'}"
     )

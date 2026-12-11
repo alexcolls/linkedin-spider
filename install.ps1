@@ -36,7 +36,7 @@ if (Test-Path (Join-Path (uv tool dir) "linkedin-tarantula")) {
 }
 
 # uv fetches a suitable Python itself if there's none or it's too old
-uv tool install --force --python ">=3.11" $Package
+uv tool install --force --python ">=3.11.5" $Package
 if ($LASTEXITCODE -ne 0) { throw "uv couldn't install linkedin-spider (exit code $LASTEXITCODE)" }
 Write-Host "Installed the linkedin-spider command" -ForegroundColor Green
 

@@ -67,10 +67,10 @@ fi
 
 if command -v uv >/dev/null 2>&1; then
     # uv fetches a suitable Python itself if the system one is too old
-    uv tool install --force --python ">=3.11" "$PACKAGE"
+    uv tool install --force --python ">=3.11.5" "$PACKAGE"
 else
-    python3 -c 'import sys; sys.exit(sys.version_info < (3, 11))' \
-        || fail "Python 3.11 or newer is required (found $(python3 --version 2>&1))"
+    python3 -c 'import sys; sys.exit(sys.version_info < (3, 11, 5))' \
+        || fail "Python 3.11.5 or newer is required (found $(python3 --version 2>&1))"
     pipx install --force "$PACKAGE"
 fi
 ok "Installed the linkedin-spider command"

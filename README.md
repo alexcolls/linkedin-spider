@@ -9,6 +9,8 @@
 [![Python](https://img.shields.io/pypi/pyversions/linkedin-spider-package)](https://pypi.org/project/linkedin-spider-package/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://github.com/alexcolls/linkedin-spider/blob/main/LICENSE)
 
+**[linkedin-spider.com](https://linkedin-spider.com)** · [Docs](https://linkedin-spider.com/docs/) · [Download](https://linkedin-spider.com/download/)
+
 </div>
 
 LinkedIn Spider is a command-line tool that runs on your machine (macOS, Linux or Windows), in a real browser, at a human pace:
@@ -51,7 +53,7 @@ LinkedIn Spider is a command-line tool that runs on your machine (macOS, Linux o
 
 - **macOS, Linux or Windows**
 - **Google Chrome or Chromium**
-- **Python 3.11+**: the installer sets it up if yours is missing or older
+- **Python 3.11.5+**: the installer sets it up if yours is missing or older
 - **A LinkedIn account**, to scrape profiles, capture your own profile and apply
 - **Claude API access** for the chat and the job hunter: an [Anthropic API key](https://console.anthropic.com) or an `ant auth login` profile
 
@@ -62,18 +64,18 @@ Paste one line into a terminal.
 **macOS and Linux**
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/alexcolls/linkedin-spider/main/install.sh | bash
+curl -fsSL https://linkedin-spider.com/install.sh | bash
 ```
 
 **Windows** (PowerShell)
 
 ```powershell
-powershell -ExecutionPolicy ByPass -c "irm https://raw.githubusercontent.com/alexcolls/linkedin-spider/main/install.ps1 | iex"
+powershell -ExecutionPolicy ByPass -c "irm https://linkedin-spider.com/install.ps1 | iex"
 ```
 
-The installer gets [uv](https://docs.astral.sh/uv/) if you don't have it (or uses [pipx](https://pipx.pypa.io) if you do, on macOS and Linux). uv fetches Python 3.11+ if needed. The installer then installs the latest [release](https://github.com/alexcolls/linkedin-spider/releases) of the `linkedin-spider` command, with Excel export, into an isolated environment of its own, and tells you if Chrome is missing. If the command isn't found afterwards, open a new terminal.
+The installer gets [uv](https://docs.astral.sh/uv/) if you don't have it (or uses [pipx](https://pipx.pypa.io) if you do, on macOS and Linux). uv fetches Python 3.11.5+ if needed. The installer then installs the latest [release](https://github.com/alexcolls/linkedin-spider/releases) of the `linkedin-spider` command, with Excel export, into an isolated environment of its own, and tells you if Chrome is missing. If the command isn't found afterwards, open a new terminal.
 
-**Upgrade** by running the same line again. **Uninstall** with `uv tool uninstall linkedin-spider-package` (or `pipx uninstall linkedin-spider-package`). Your work folders are never touched.
+**Upgrades** are automatic: each time it starts, `linkedin-spider` installs the latest release if there is one and carries on with it (on Windows it tells you to run the same line again). **Uninstall** with `uv tool uninstall linkedin-spider-package` (or `pipx uninstall linkedin-spider-package`). Your work folders are never touched.
 
 <details>
 <summary><b>With uv or pipx yourself</b></summary>

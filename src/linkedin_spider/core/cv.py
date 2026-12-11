@@ -127,6 +127,11 @@ class Headings(BaseModel):
     languages: str
 
 
+class Translation(BaseModel):
+    profile: str
+    cv: str
+
+
 class TailoredCV(BaseModel):
     language: str
     headings: Headings
@@ -137,6 +142,9 @@ class TailoredCV(BaseModel):
     education: List[Education]
     languages: List[Language]
     extra_sections: List[Section]
+    # Month names, "Present" and language names as printed in the CV's language:
+    # the fields above keep the profile's words, so they can be checked
+    translations: List[Translation] = []
 
 
 ME_SYSTEM = """\
@@ -155,7 +163,11 @@ Rules:
 - Never invent anything. Every employer, job title, school, degree, date, \
 language, certification and number must come from the profile.
 - Copy employer names, job titles, schools, degrees, dates and language names \
-exactly as the profile writes them, without translating them.
+exactly as the profile writes them, without translating them. When the posting is \
+in another language than the profile, list in `translations` every month name, \
+"Present" and language name you used, as the profile writes it and in the \
+posting's language (e.g. "Aug" → "ago.", "Present" → "actualidad", "Spanish" → \
+"Español"). They're translated when the CV is printed.
 - Focus everything on the job: write the summary from the profile's About and \
 experience toward what the job asks for; pick and rephrase each role's bullets \
 from its description, most relevant first; order skills by the job's keywords so \
@@ -165,6 +177,8 @@ the timeline honest: don't hide recent roles.
 - Write in the language of the job posting (`language` is its ISO 639-1 code), \
 headings included.
 - Bullets start with a verb and stay under about 25 words.
+- Keep every language the job or its location could use, such as Catalan for a \
+job in Catalonia, even on one page.
 - extra_sections: certifications, projects, volunteering, honors or courses, only \
 when they're relevant to the job."""
 
@@ -226,6 +240,10 @@ def capture_me(profile_url: Optional[str] = None) -> Me:
         CVError: If logging in fails or your profile can't be found
         SessionBlocked: If LinkedIn shows a login wall
     """
+    # Claude reads the pages at the end: fail now, not after minutes of reading
+    with ai.errors():
+        ai.client()
+
     browser.start()
     if not browser.login_linkedin():
         raise CVError(
@@ -251,7 +269,7 @@ def capture_me(profile_url: Optional[str] = None) -> Me:
             "return document.querySelector('main')?.innerText || ''"
         )
         if not path:
-            save_photo(browser.driver.execute_script(PHOTO_JS))
+            _save_page_photo()
         pages.append(f'<page url="{url}">\n{text}\n</page>')
         browser.random_delay()
 
@@ -270,21 +288,31 @@ def capture_photo(profile_url: Optional[str] = None) -> Optional[Path]:
     browser.get(f"{base}/")
     raise_if_blocked(browser.current_url)
     time.sleep(3)
-    return save_photo(browser.driver.execute_script(PHOTO_JS))
+    return _save_page_photo()
+
+
+def _save_page_photo() -> Optional[Path]:
+    """Save the photo on the open profile page, fetched as the browser showing it."""
+    # LinkedIn's image CDN refuses Python's own user agent with a 403
+    user_agent = browser.driver.execute_script("return navigator.userAgent")
+    return save_photo(browser.driver.execute_script(PHOTO_JS), user_agent)
 
 
 def photo_path() -> Path:
     return config.data_dir / "photo.jpg"
 
 
-def save_photo(url: Optional[str]) -> Optional[Path]:
+def save_photo(url: Optional[str], user_agent: str = "") -> Optional[Path]:
     """Save your LinkedIn profile photo for your CVs. Failing just means no photo."""
     host = (urlparse(url).hostname or "") if url else ""
     if not url or not (host == "licdn.com" or host.endswith(".licdn.com")):
         logger.info("No profile photo found")
         return None
     try:
-        request = urllib.request.Request(url, headers={"Accept": "image/*"})
+        headers = {"Accept": "image/*"}
+        if user_agent:
+            headers["User-Agent"] = user_agent
+        request = urllib.request.Request(url, headers=headers)
         with urllib.request.urlopen(request, timeout=20) as response:
             data = response.read(5_000_000)
     except Exception as e:
@@ -472,6 +500,31 @@ def _header(me: Me, headline: str, photo: Optional[str]) -> str:
     )
 
 
+def printable(cv: TailoredCV) -> TailoredCV:
+    """The CV with its dates and language names in the CV's language."""
+    words = {t.profile: t.cv for t in cv.translations}
+
+    def local(date: str) -> str:
+        return re.sub(r"[^\s\d]+", lambda m: words.get(m[0], m[0]), date)
+
+    return cv.model_copy(
+        update={
+            "experience": [
+                r.model_copy(update={"start": local(r.start), "end": local(r.end)})
+                for r in cv.experience
+            ],
+            "education": [
+                d.model_copy(update={"start": local(d.start), "end": local(d.end)})
+                for d in cv.education
+            ],
+            "languages": [
+                lang.model_copy(update={"name": words.get(lang.name, lang.name)})
+                for lang in cv.languages
+            ],
+        }
+    )
+
+
 def render_html(
     cv: TailoredCV,
     me: Me,
@@ -486,6 +539,7 @@ def render_html(
     The main column comes first in the document, so applicant tracking systems
     read it in the same order whichever layout is used.
     """
+    cv = printable(cv)
     e = escape
 
     def dates(start: str, end: str) -> str:
@@ -626,6 +680,8 @@ def build_cv(
         if not problems and review and reviews < agents.MAX_REVIEW_ROUNDS:
             reviews += 1
             verdict = agents.review_cv(cv.model_dump_json(indent=1), profile, job)
+            if not verdict.approved:
+                budget += 1  # Review rounds have their own cap; keep the fitting tries
 
         if problems:
             feedback = (
@@ -766,6 +822,7 @@ def write_docx(cv: TailoredCV, me: Me, path: Path) -> Path:
 
     Built with the standard library: a .docx is a zip of a few XML files.
     """
+    cv = printable(cv)
 
     def heading(text: str) -> str:
         return _para(_run(text.upper(), bold=True, size=22, color="0A4D8C"), before=200)
@@ -953,6 +1010,8 @@ def build_cover_letter(
         if review and reviews < agents.MAX_REVIEW_ROUNDS:
             reviews += 1
             verdict = agents.review_letter(text, profile, job)
+            if not verdict.approved:
+                budget += 1  # Review rounds have their own cap; keep the fitting tries
 
         if verdict and not verdict.approved:
             feedback = (

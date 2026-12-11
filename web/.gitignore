@@ -1,0 +1,5 @@
+node_modules/
+.astro/
+dist/
+# The root .gitignore ignores *.json (data exports); this project needs its own
+!*.json
