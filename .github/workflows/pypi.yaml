@@ -1,8 +1,14 @@
-name: 📦 Publish to PyPI
+name: 📦 Release
 
+# Every push to main is released when its Conventional Commits call for it: a
+# fix or perf makes a patch, a feat a minor version, a breaking change (type!)
+# a minor version while on 0.x. python-semantic-release bumps pyproject.toml,
+# writes CHANGELOG.md, tags v<version> and creates the GitHub release that the
+# installers follow; then the build goes to PyPI.
 on:
-  release:
-    types: [published]
+  push:
+    branches: [main]
+  # Publish the current version again, e.g. to TestPyPI
   workflow_dispatch:
     inputs:
       environment:
@@ -18,8 +24,8 @@ permissions:
   contents: read
 
 jobs:
-  build:
-    name: 🏗️ Test and Build
+  test:
+    name: 🧪 Test
     runs-on: ubuntu-latest
 
     steps:
@@ -43,18 +49,64 @@ jobs:
           poetry install -E excel
           poetry run pytest -q
 
-      - name: 🔍 Verify version
-        run: |
-          VERSION=$(poetry version -s)
-          echo "📌 Publishing version: $VERSION"
-          # A release tagged before its version bump was merged would upload the old code
-          if [ "${{ github.event_name }}" = "release" ] && [ "${{ github.ref_name }}" != "v$VERSION" ]; then
-            echo "::error::Release tag ${{ github.ref_name }} doesn't match version $VERSION in pyproject.toml"
-            exit 1
-          fi
+  # A job of its own, so the tests and their dependencies never hold write access
+  release:
+    name: 🔖 Version, changelog and GitHub release
+    needs: test
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    concurrency:
+      group: release
+      cancel-in-progress: false
+    permissions:
+      contents: write
+    outputs:
+      released: ${{ steps.release.outputs.released }}
+      tag: ${{ steps.release.outputs.tag }}
+
+    steps:
+      - name: 📥 Checkout main with its history and tags
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref_name }}
+          fetch-depth: 0
+
+      - name: 📌 Release the commit that was pushed, not a later one
+        run: git reset --hard ${{ github.sha }}
+
+      - name: 🔖 Release
+        id: release
+        uses: python-semantic-release/python-semantic-release@v10.7.0
+        with:
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+
+  build:
+    name: 🏗️ Build
+    needs: [test, release]
+    # A new release, or a manual run; never after a failed test or release
+    if: ${{ !cancelled() && !failure() && (github.event_name == 'workflow_dispatch' || needs.release.outputs.released == 'true') }}
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: 📥 Checkout the release
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.release.outputs.tag || github.ref }}
+
+      - name: 🐍 Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: 📦 Install Poetry
+        uses: snok/install-poetry@v1
+        with:
+          version: 2.5.1
 
       - name: 🏗️ Build package
-        run: poetry build
+        run: |
+          echo "📌 Publishing version: $(poetry version -s)"
+          poetry build
 
       - name: 📤 Upload build
         uses: actions/upload-artifact@v4

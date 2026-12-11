@@ -2,6 +2,7 @@
 
 import importlib
 import json
+import zipfile
 from pathlib import Path
 from unittest.mock import MagicMock
 
@@ -123,6 +124,27 @@ class TestPdf:
         with pytest.raises(m.CVError):
             m.pdf_page_count(b"%PDF-1.7 compressed")
 
+    def test_dates_and_languages_are_printed_in_the_cv_language(self):
+        cv = make_cv(
+            language="es",
+            translations=[
+                m.Translation(profile="Jan", cv="ene."),
+                m.Translation(profile="present", cv="actualidad"),
+                m.Translation(profile="spanish", cv="Español"),
+            ],
+        )
+
+        html = m.render_html(cv, make_me())
+        m.write_docx(cv, make_me(), Path("cv.docx"))
+        with zipfile.ZipFile("cv.docx") as docx:
+            word = docx.read("word/document.xml").decode()
+
+        for text in (html, word):
+            assert "ene. 2020 – actualidad" in text
+            assert "Español (Nativo)" in text
+        # The checked facts are still the profile's own words
+        assert m.check_grounded(cv, make_me()) == []
+
     def test_html_escapes_everything(self):
         html = m.render_html(make_cv(), make_me())
 
@@ -180,6 +202,17 @@ class TestBuildCv:
             m.build_cv(
                 make_me(), JOB, max_pages=1, design=False, review=False, photo=False
             )
+
+    def test_review_rounds_leave_every_fitting_try(self, claude, pages, monkeypatch):
+        replies, _ = claude
+        no = agents.Review(approved=False, issues=["More"])
+        monkeypatch.setattr(cv_module.agents, "review_cv", lambda *a: no)
+        replies += [make_cv()] * (agents.MAX_REVIEW_ROUNDS + m.MAX_CV_ATTEMPTS)
+        pages += [2] * (m.MAX_CV_ATTEMPTS - 1) + [1]
+
+        assert m.build_cv(
+            make_me(), JOB, max_pages=1, design=False, review=True, photo=False
+        )
 
 
 class TestFiles:
@@ -282,6 +315,7 @@ class TestCaptureMe:
         page.driver.execute_script.return_value = "page text"
         monkeypatch.setattr(cv_module, "browser", page)
         monkeypatch.setattr(cv_module.time, "sleep", lambda _: None)
+        monkeypatch.setattr(cv_module.ai, "client", lambda: None)
         monkeypatch.setattr(cv_module.ai, "ask", lambda *a, **k: make_me())
 
         me = m.capture_me()
@@ -289,6 +323,21 @@ class TestCaptureMe:
         assert visited[1] == "https://www.linkedin.com/in/ana-garcia/"
         assert all("/in/ana-garcia/" in url for url in visited[1:])
         assert me.contact.links == ["https://www.linkedin.com/in/ana-garcia"]
+
+    def test_no_claude_access_stops_before_the_browser(self, monkeypatch):
+        import anthropic
+
+        page = MagicMock()
+        monkeypatch.setattr(cv_module, "browser", page)
+
+        def no_credentials():
+            raise anthropic.AnthropicError("Credentials file not found")
+
+        monkeypatch.setattr(cv_module.ai, "client", no_credentials)
+
+        with pytest.raises(cv_module.ai.AIError, match="ANTHROPIC_API_KEY"):
+            m.capture_me()
+        page.start.assert_not_called()
 
 
 agents = importlib.import_module("linkedin_spider.core.agents")
@@ -478,14 +527,15 @@ class TestPhoto:
     def test_saved_photo_is_private_and_embedded(self, monkeypatch):
         response = MagicMock()
         response.__enter__.return_value.read.return_value = b"\x89PNG data"
-        monkeypatch.setattr(
-            cv_module.urllib.request, "urlopen", lambda *a, **k: response
-        )
+        opened = MagicMock(return_value=response)
+        monkeypatch.setattr(cv_module.urllib.request, "urlopen", opened)
 
         path = m.save_photo(
-            "https://media.licdn.com/dms/image/v2/profile-displayphoto/x"
+            "https://media.licdn.com/dms/image/v2/profile-displayphoto/x", "Chrome/1"
         )
 
+        # LinkedIn's CDN answers Python's default user agent with a 403
+        assert opened.call_args.args[0].get_header("User-agent") == "Chrome/1"
         assert private(path)
         assert m.load_photo().startswith("data:image/png;base64,")
         assert 'class="photo"' in m.render_html(
