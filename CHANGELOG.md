@@ -8,6 +8,14 @@ From 0.5.0, entries are written by python-semantic-release from Conventional Com
 
 <!-- version list -->
 
+## v0.5.1 (2026-12-11)
+
+### Bug Fixes
+
+- **install**: Tell users to delete the old install folder, not run its uninstall.sh
+  ([`0065199`](https://github.com/alexcolls/linkedin-spider/commit/0065199bc624e6e6fc07bef8ce5e3bc33b5bb763))
+
+
 ## v0.5.0 (2026-12-11)
 
 ### Bug Fixes
