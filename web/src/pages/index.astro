@@ -1,0 +1,489 @@
+---
+import Base from '../layouts/Base.astro';
+import Installer from '../components/Installer.astro';
+import Terminal from '../components/Terminal.astro';
+import Web from '../components/Web.astro';
+import { version } from '../site';
+
+const steps = [
+	{
+		verb: 'Find',
+		command: 'linkedin-spider jobs "remote Python roles in Spain"',
+		text: 'Describe the job in plain words. Claude turns it into LinkedIn job searches, asks about anything unclear, and ranks what it finds from 0 to 10 by fit.',
+		href: '/docs/jobs/',
+		link: 'Finding jobs',
+	},
+	{
+		verb: 'Write',
+		command: 'linkedin-spider cv --cover-letters',
+		text: 'A 1–2 page CV for every job, written only from your own LinkedIn profile, in the posting’s language. A writer drafts it, a reviewer checks it against the job, a designer styles it.',
+		href: '/docs/cv/',
+		link: 'CVs and cover letters',
+	},
+	{
+		verb: 'Apply',
+		command: 'linkedin-spider apply --external',
+		text: 'Fills LinkedIn Easy Apply, Greenhouse and Lever forms with the job’s CV and your answers. You see every answer and document before each Submit.',
+		href: '/docs/apply/',
+		link: 'Applying',
+	},
+];
+
+const features = [
+	['Chat', 'Ask in plain words. Claude proposes a task built from the commands, and runs it in the background once you confirm.'],
+	['Job search from a prompt', 'Describe the job you want. Claude asks about anything unclear, searches LinkedIn, ranks the results by fit and saves them as CSV.'],
+	['Tailored CVs', 'A PDF per job, from your profile only, focused on that job. Reviewed, designed, with your photo. Optional Word version and cover letter.'],
+	['Nothing made up', 'Every CV is checked against your profile. Employers, titles, schools, degrees, dates and languages that aren’t in it are sent back to be fixed.'],
+	['Guided applications', 'Easy Apply, Greenhouse and Lever forms filled with the job’s CV and your answers. Nothing is sent until you say yes.'],
+	['Profile search', 'Finds profiles through Google Search and collects their public details, with resume, dry run and progress tracking. CSV, JSON or Excel.'],
+	['Guided connect', 'Connection requests one person at a time, each with your confirmation, and a limit per run.'],
+	['Private by default', 'Credentials stay in a local .env. Every file with personal data is readable only by you.'],
+];
+
+const promises = [
+	['yes', 'Nothing is sent until you say yes, unless you turn on automatic mode yourself.'],
+	['10–25 s', 'between pages, at random: a human pace, in a real browser you can watch.'],
+	['≤ 10', 'applications or connection requests per run, even in automatic mode.'],
+	['1', 'source of facts for every CV and answer: your own profile, in a file you can edit.'],
+	['0', 'servers of ours. It runs on your machine, with your own Claude key.'],
+];
+---
+
+<Base title="LinkedIn Spider: your job hunt, from the terminal">
+	<section class="hero">
+		<Web />
+		<div class="hero-inner wrap">
+			<div class="copy">
+				<p class="eyebrow">LinkedIn Spider · v{version}</p>
+				<h1><span>Spin the web.</span> <span class="outline">Catch the job.</span></h1>
+				<p class="lead">
+					Find jobs and people on LinkedIn, write a tailored CV for every job, and apply, from your
+					terminal. In a real browser, at a human pace, and nothing goes out until you say yes.
+				</p>
+				<Installer compact name="hero-os" />
+				<p class="cta">
+					<a class="btn" href="/docs/">Read the docs</a>
+					<a class="btn ghost" href="/download/">All downloads</a>
+				</p>
+				<p class="needs">macOS, Linux or Windows · Chrome · a Claude API key · MIT</p>
+			</div>
+		</div>
+		<p class="pluck" aria-hidden="true">pluck a thread · click to send a ripple</p>
+	</section>
+
+	<section class="chat wrap">
+		<div>
+			<p class="eyebrow">The chat</p>
+			<h2 class="section-title">Just say what you’re after.</h2>
+			<p class="lead">
+				Claude reads what’s saved and proposes a task: the steps, built from the commands. Nothing
+				runs until you confirm it. The task then works in the background while you keep chatting,
+				and when it needs you, for a question, a CV to approve or a Submit to confirm, it asks right
+				there.
+			</p>
+			<ul class="chips" aria-label="Chat commands">
+				<li><code>/status</code></li>
+				<li><code>/task</code></li>
+				<li><code>/stop</code></li>
+				<li><code>/menu</code></li>
+				<li><code>/clear</code></li>
+			</ul>
+			<a href="/docs/chat/">How the chat works →</a>
+		</div>
+		<Terminal />
+	</section>
+
+	<section class="threads">
+		<div class="wrap">
+			<p class="eyebrow">The job hunter</p>
+			<h2 class="section-title">Three threads, one web.</h2>
+			<p class="lead">
+				Each step is a command, a menu item, and something you can ask for in the chat.
+			</p>
+		</div>
+		<div class="strand wrap">
+			<svg class="silk" viewBox="0 0 1000 80" preserveAspectRatio="none" aria-hidden="true">
+				<path
+					d="M-20 6Q80 46 166 40Q333 72 500 40Q666 72 833 40Q920 46 1020 6"
+					pathLength="1"
+					vector-effect="non-scaling-stroke"></path>
+			</svg>
+			<ol>
+				{
+					steps.map((s, i) => (
+						<li>
+							<span class="knot" aria-hidden="true" />
+							<p class="num">0{i + 1}</p>
+							<h3>{s.verb}</h3>
+							<p>{s.text}</p>
+							<code>{s.command}</code>
+							<a href={s.href}>{s.link} →</a>
+						</li>
+					))
+				}
+			</ol>
+		</div>
+	</section>
+
+	<section class="woven wrap">
+		<p class="eyebrow">Everything it does</p>
+		<h2 class="section-title">Woven in.</h2>
+		<ul class="grid">
+			{
+				features.map(([title, text]) => (
+					<li>
+						<svg class="corner" viewBox="0 0 60 60" aria-hidden="true">
+							<path d="M60 0L0 60M60 0L20 60M60 0L0 20M60 0L44 60M60 0L0 44M60 22Q38 22 38 0M60 38Q22 38 22 0M60 52Q8 52 8 0" />
+						</svg>
+						<h3>{title}</h3>
+						<p>{text}</p>
+					</li>
+				))
+			}
+		</ul>
+	</section>
+
+	<section class="hold">
+		<div class="wrap">
+			<p class="eyebrow">You hold the thread</p>
+			<h2 class="section-title">It works for you, not around you.</h2>
+			<ul class="promises">
+				{
+					promises.map(([big, text]) => (
+						<li>
+							<strong>{big}</strong>
+							<span>{text}</span>
+						</li>
+					))
+				}
+			</ul>
+			<p class="caveat">
+				LinkedIn’s terms prohibit automated access, and using this tool can get your account
+				restricted. Scraped profiles are personal data, and applications reach real people. <a
+					href="/docs/responsible-use/">Read Responsible use</a
+				> before you start.
+			</p>
+		</div>
+	</section>
+
+	<section class="install wrap" id="install">
+		<p class="eyebrow">Install</p>
+		<h2 class="section-title">Let it down on your machine.</h2>
+		<p class="lead">One line, then <code>linkedin-spider init</code> in a folder of its own.</p>
+		<Installer name="install-os" />
+	</section>
+</Base>
+
+<style>
+	/* --- Hero --- */
+	.hero {
+		position: relative;
+		min-height: calc(100svh - 3.6rem);
+		display: grid;
+		align-items: center;
+		padding-block: 4rem;
+		overflow: hidden;
+		isolation: isolate;
+	}
+	.hero::after {
+		content: '';
+		position: absolute;
+		inset: 0;
+		pointer-events: none;
+		background:
+			linear-gradient(90deg, var(--ink) 0%, rgb(10 10 15 / 0.75) 38%, transparent 62%),
+			linear-gradient(0deg, var(--ink), transparent 18%);
+	}
+	/* Clicks between the words still reach the web */
+	.hero-inner {
+		position: relative;
+		z-index: 1;
+		pointer-events: none;
+	}
+	.copy {
+		max-width: 40rem;
+	}
+	.copy > :global(*) {
+		pointer-events: auto;
+	}
+	h1 {
+		font-size: clamp(2.4rem, 6.2vw, 5.25rem);
+		font-weight: 700;
+		line-height: 0.98;
+		margin-bottom: 1.5rem;
+	}
+	h1 span {
+		display: block;
+		white-space: nowrap;
+	}
+	h1 .outline {
+		color: transparent;
+		-webkit-text-stroke: 1.5px var(--silk);
+	}
+	.cta {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.75rem;
+		margin: 1.5rem 0 1rem;
+	}
+	.needs {
+		color: var(--thread);
+		font: 0.8rem/1.4 var(--font-code);
+	}
+	.pluck {
+		position: absolute;
+		right: clamp(1.25rem, 4vw, 2.5rem);
+		bottom: 1.5rem;
+		z-index: 1;
+		margin: 0;
+		font: 0.75rem/1 var(--font-code);
+		letter-spacing: 0.08em;
+		color: var(--thread);
+		pointer-events: none;
+	}
+	@media (max-width: 900px) {
+		.hero {
+			align-items: end;
+			padding-top: 52svh;
+		}
+		.hero::after {
+			background: linear-gradient(0deg, var(--ink) 30%, rgb(10 10 15 / 0.7) 60%, transparent 85%);
+		}
+		.pluck {
+			display: none;
+		}
+	}
+	@media (prefers-reduced-motion: reduce) {
+		.pluck {
+			display: none;
+		}
+	}
+
+	/* --- Chat --- */
+	.chat {
+		display: grid;
+		grid-template-columns: minmax(0, 0.85fr) minmax(0, 1.15fr);
+		gap: clamp(2rem, 5vw, 4.5rem);
+		align-items: center;
+	}
+	.chips {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.5rem;
+		padding: 0;
+		margin: 1.5rem 0;
+		list-style: none;
+	}
+	.chips code {
+		display: block;
+		padding: 0.35rem 0.75rem;
+		border-radius: 999px;
+		border: 1px solid rgb(236 232 220 / 0.14);
+		font-size: 0.85rem;
+		color: var(--silk);
+	}
+	@media (max-width: 900px) {
+		.chat {
+			grid-template-columns: 1fr;
+		}
+	}
+
+	/* --- Three threads --- */
+	.strand {
+		position: relative;
+		margin-top: 3rem;
+	}
+	.silk {
+		position: absolute;
+		inset: 0 0 auto;
+		width: 100%;
+		height: 5rem;
+		overflow: visible;
+	}
+	.silk path {
+		fill: none;
+		stroke: var(--silk-dim);
+		stroke-width: 1.2;
+		stroke-dasharray: 1;
+		stroke-dashoffset: 0;
+	}
+	@supports (animation-timeline: view()) {
+		/* Longhands, as in Base.astro's dropline */
+		.silk path {
+			animation-name: spin-thread;
+			animation-timing-function: linear;
+			animation-fill-mode: both;
+			animation-timeline: view();
+			animation-range: entry 10% cover 45%;
+		}
+	}
+	@keyframes spin-thread {
+		from {
+			stroke-dashoffset: 1;
+		}
+		to {
+			stroke-dashoffset: 0;
+		}
+	}
+	.strand ol {
+		position: relative;
+		display: grid;
+		grid-template-columns: repeat(3, minmax(0, 1fr));
+		gap: 2rem;
+		padding: 0;
+		margin: 0;
+		list-style: none;
+	}
+	.strand li {
+		position: relative;
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		padding-top: 4rem;
+		text-align: center;
+	}
+	/* Where the thread (y = 2.5rem) crosses each step */
+	.knot {
+		position: absolute;
+		top: calc(2.5rem - 7px);
+		left: calc(50% - 7px);
+		width: 14px;
+		height: 14px;
+		border-radius: 50%;
+		background: var(--dew);
+		box-shadow:
+			0 0 0 6px var(--dew-glow),
+			0 0 24px var(--dew);
+	}
+	.num {
+		font: 0.8rem/1 var(--font-code);
+		color: var(--dew);
+		margin: 0 0 0.6rem;
+	}
+	.strand h3 {
+		font-size: 2rem;
+	}
+	.strand li p:not(.num) {
+		color: var(--silk-dim);
+		margin: 0 0 1rem;
+	}
+	.strand code {
+		display: block;
+		max-width: 100%;
+		margin-bottom: 1rem;
+		padding: 0.6rem 0.8rem;
+		border-radius: 10px;
+		background: var(--ink-2);
+		border: 1px solid rgb(236 232 220 / 0.1);
+		font-size: 0.78rem;
+		overflow-wrap: anywhere;
+	}
+	@media (max-width: 860px) {
+		.silk,
+		.knot {
+			display: none;
+		}
+		.strand ol {
+			grid-template-columns: 1fr;
+		}
+		.strand li {
+			align-items: flex-start;
+			padding: 0 0 0 1.5rem;
+			text-align: left;
+			border-left: 1px solid var(--thread);
+		}
+	}
+
+	/* --- Woven in --- */
+	.grid {
+		display: grid;
+		grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr));
+		gap: 1px;
+		padding: 0;
+		margin: 3rem 0 0;
+		list-style: none;
+		background: rgb(236 232 220 / 0.1);
+		border: 1px solid rgb(236 232 220 / 0.1);
+		border-radius: 18px;
+		overflow: hidden;
+	}
+	.grid li {
+		position: relative;
+		padding: 1.75rem 1.5rem;
+		background: var(--ink);
+		transition: background 0.3s;
+	}
+	.grid li:hover {
+		background: var(--ink-2);
+	}
+	.grid h3 {
+		font-size: 1.15rem;
+		margin-bottom: 0.6rem;
+	}
+	.grid p {
+		margin: 0;
+		color: var(--silk-dim);
+		font-size: 0.95rem;
+	}
+	.corner {
+		position: absolute;
+		top: 0;
+		right: 0;
+		width: 3.5rem;
+		height: 3.5rem;
+		fill: none;
+		stroke: var(--thread);
+		stroke-width: 0.8;
+		opacity: 0.35;
+		transform-origin: 100% 0;
+		transition:
+			opacity 0.4s,
+			transform 0.6s cubic-bezier(0.2, 0.8, 0.2, 1.3),
+			stroke 0.4s;
+	}
+	.grid li:hover .corner {
+		opacity: 1;
+		stroke: var(--dew);
+		transform: scale(1.35) rotate(-6deg);
+	}
+
+	/* --- You hold the thread --- */
+	.hold {
+		background:
+			radial-gradient(ellipse 50% 60% at 85% 50%, rgb(245 185 66 / 0.07), transparent 70%),
+			var(--ink-2);
+		border-block: 1px solid rgb(236 232 220 / 0.07);
+	}
+	.promises {
+		display: grid;
+		grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));
+		gap: 2.5rem 2rem;
+		padding: 0;
+		margin: 3rem 0;
+		list-style: none;
+	}
+	.promises strong {
+		display: block;
+		white-space: nowrap;
+		font: 700 clamp(2.25rem, 4vw, 3.25rem)/1 var(--font-display);
+		color: var(--dew);
+		margin-bottom: 0.6rem;
+	}
+	.promises span {
+		color: var(--silk-dim);
+	}
+	.caveat {
+		max-width: 46rem;
+		color: var(--silk-dim);
+		padding-left: 1rem;
+		border-left: 2px solid var(--dew);
+	}
+
+	/* --- Install --- */
+	.install .lead {
+		margin-bottom: 2rem;
+	}
+	.install code {
+		color: var(--silk);
+	}
+</style>
