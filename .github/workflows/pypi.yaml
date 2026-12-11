@@ -19,6 +19,11 @@ on:
         options:
           - pypi
           - testpypi
+      attestations:
+        description: 'Sign with attestations (turn off only while Sigstore is down)'
+        required: true
+        default: true
+        type: boolean
 
 permissions:
   contents: read
@@ -135,3 +140,5 @@ jobs:
         uses: pypa/gh-action-pypi-publish@release/v1
         with:
           repository-url: ${{ inputs.environment == 'testpypi' && 'https://test.pypi.org/legacy/' || 'https://upload.pypi.org/legacy/' }}
+          # Pushes always sign; only a manual run can skip it
+          attestations: ${{ github.event_name != 'workflow_dispatch' || inputs.attestations }}
