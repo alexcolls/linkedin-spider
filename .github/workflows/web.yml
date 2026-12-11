@@ -1,0 +1,62 @@
+name: 🕸️ Website
+
+# Builds web/ and deploys it to the Cloudflare Pages project linkedin-spider:
+# main is production at linkedin-spider.com, any other branch gets a preview
+# at <branch>.linkedin-spider.pages.dev. Needs two secrets: CLOUDFLARE_ACCOUNT_ID,
+# the account that holds the project, and CLOUDFLARE_API_TOKEN, a token with
+# Cloudflare Pages: Edit on it.
+on:
+  push:
+    paths:
+      - 'web/**'
+      # Served by the site, or shown on it
+      - 'install.sh'
+      - 'install.ps1'
+      - 'pyproject.toml'
+      - 'CHANGELOG.md'
+      - '.github/workflows/web.yml'
+  # The release commit is pushed with GITHUB_TOKEN, which triggers no workflow:
+  # rebuild once a release is done, so the site shows the new version
+  workflow_run:
+    workflows: ['📦 Release']
+    types: [completed]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: website-${{ github.event_name == 'workflow_run' && 'main' || github.ref_name }}
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    name: 🚀 Build and deploy
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: 📥 Checkout code
+        uses: actions/checkout@v4
+
+      - name: 🟢 Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: web/.node-version
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - name: 🏗️ Build
+        working-directory: web
+        run: |
+          npm ci
+          npm run build
+
+      - name: ☁️ Deploy to Cloudflare Pages
+        uses: cloudflare/wrangler-action@v3
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          command: >-
+            pages deploy web/dist --project-name=linkedin-spider
+            --branch=${{ github.event_name == 'workflow_run' && 'main' || github.ref_name }}
