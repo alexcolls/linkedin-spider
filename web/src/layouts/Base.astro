@@ -1,0 +1,366 @@
+---
+// The shell of the bespoke pages (landing, download, 404); the docs are Starlight's
+import '@fontsource-variable/space-grotesk';
+import '@fontsource-variable/jetbrains-mono';
+import '../styles/theme.css';
+import Spider from '../assets/spider.svg';
+import art from '../assets/spider.txt?raw';
+import { changelog, pypi, repo, site, version } from '../site';
+
+interface Props {
+	title: string;
+	description?: string;
+}
+const {
+	title,
+	description = 'Find jobs and people on LinkedIn, write a tailored CV for every job, and apply, from your terminal.',
+} = Astro.props;
+const canonical = new URL(Astro.url.pathname, site);
+---
+
+<!doctype html>
+<html lang="en">
+	<head>
+		<meta charset="utf-8" />
+		<meta name="viewport" content="width=device-width, initial-scale=1" />
+		<title>{title}</title>
+		<meta name="description" content={description} />
+		<link rel="canonical" href={canonical} />
+		<link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+		<link rel="sitemap" href="/sitemap-index.xml" />
+		<meta name="theme-color" content="#0a0a0f" />
+		<meta property="og:type" content="website" />
+		<meta property="og:title" content={title} />
+		<meta property="og:description" content={description} />
+		<meta property="og:url" content={canonical} />
+		<meta name="twitter:card" content="summary" />
+	</head>
+	<body>
+		<a class="skip" href="#main">Skip to content</a>
+
+		<header class="top">
+			<a class="brand" href="/" aria-label="LinkedIn Spider, home">
+				<Spider width="26" height="26" aria-hidden="true" />
+				<span>linkedin<b>-</b>spider</span>
+			</a>
+			<nav aria-label="Main">
+				<a href="/docs/">Docs</a>
+				<a href="/download/">Download</a>
+				<a href={changelog} class="wide">Changelog</a>
+				<a href={repo}>GitHub</a>
+			</nav>
+		</header>
+
+		<!-- Lets itself down on a thread as you scroll -->
+		<div class="dropline" aria-hidden="true">
+			<i></i>
+			<Spider width="30" height="30" />
+		</div>
+
+		<main id="main"><slot /></main>
+
+		<footer class="foot">
+			<div class="foot-text">
+				<p class="foot-brand">LinkedIn Spider <span>v{version}</span></p>
+				<nav aria-label="Footer">
+					<a href="/docs/">Docs</a>
+					<a href="/download/">Download</a>
+					<a href="/docs/responsible-use/">Responsible use</a>
+					<a href={changelog}>Changelog</a>
+					<a href={repo}>GitHub</a>
+					<a href={pypi}>PyPI</a>
+				</nav>
+				<p class="fine">
+					Not affiliated with, endorsed or sponsored by LinkedIn Corporation. LinkedIn is a
+					trademark of LinkedIn Corporation.
+				</p>
+				<p class="fine">
+					<a href={`${repo}/blob/main/LICENSE`}>MIT</a> © Alex Colls Outumuro
+				</p>
+			</div>
+			<pre class="ascii" aria-hidden="true">{art}</pre>
+		</footer>
+	</body>
+</html>
+
+<style is:global>
+	*,
+	*::before,
+	*::after {
+		box-sizing: border-box;
+	}
+	html {
+		color-scheme: dark;
+		scroll-behavior: smooth;
+		-webkit-text-size-adjust: 100%;
+	}
+	body {
+		margin: 0;
+		min-height: 100vh;
+		background:
+			radial-gradient(ellipse 60% 40% at 12% -8%, rgb(236 232 220 / 0.07), transparent 70%),
+			var(--ink);
+		color: var(--silk);
+		font: 400 1.0625rem/1.6 ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
+	}
+	h1,
+	h2,
+	h3 {
+		font-family: var(--font-display);
+		line-height: 1.1;
+		letter-spacing: -0.02em;
+		margin: 0 0 0.5em;
+		text-wrap: balance;
+	}
+	p {
+		text-wrap: pretty;
+	}
+	a {
+		color: var(--dew);
+		text-underline-offset: 0.2em;
+	}
+	code,
+	pre,
+	kbd {
+		font-family: var(--font-code);
+	}
+	::selection {
+		background: var(--dew);
+		color: var(--ink);
+	}
+	:focus-visible {
+		outline: 2px solid var(--dew);
+		outline-offset: 3px;
+		border-radius: 4px;
+	}
+
+	.wrap {
+		width: min(1120px, 100% - 2.5rem);
+		margin-inline: auto;
+	}
+	.eyebrow {
+		font: 500 0.8rem/1 var(--font-code);
+		text-transform: uppercase;
+		letter-spacing: 0.18em;
+		color: var(--dew);
+		margin: 0 0 1rem;
+	}
+	.lead {
+		color: var(--silk-dim);
+		font-size: 1.15rem;
+		max-width: 38rem;
+	}
+	.btn {
+		display: inline-flex;
+		align-items: center;
+		gap: 0.5em;
+		padding: 0.75em 1.25em;
+		border-radius: 999px;
+		border: 1px solid var(--dew);
+		background: var(--dew);
+		color: var(--ink);
+		font: 600 0.95rem/1 var(--font-display);
+		text-decoration: none;
+		cursor: pointer;
+		transition:
+			transform 0.15s,
+			box-shadow 0.15s;
+	}
+	.btn:hover {
+		transform: translateY(-1px);
+		box-shadow: 0 0 0 6px var(--dew-glow);
+	}
+	.btn.ghost {
+		background: transparent;
+		color: var(--silk);
+		border-color: var(--thread);
+	}
+	.btn.ghost:hover {
+		border-color: var(--silk);
+	}
+	section {
+		padding-block: clamp(4rem, 10vw, 8rem);
+	}
+	.section-title {
+		font-size: clamp(2rem, 5vw, 3.25rem);
+	}
+</style>
+
+<style>
+	.skip {
+		position: absolute;
+		left: -999px;
+		top: 0.5rem;
+		z-index: 30;
+		background: var(--dew);
+		color: var(--ink);
+		padding: 0.5rem 1rem;
+	}
+	.skip:focus {
+		left: 0.5rem;
+	}
+
+	.top {
+		position: sticky;
+		top: 0;
+		z-index: 20;
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 1rem;
+		padding: 0.85rem clamp(1.25rem, 4vw, 2.5rem);
+		background: rgb(10 10 15 / 0.72);
+		backdrop-filter: blur(12px);
+		border-bottom: 1px solid rgb(236 232 220 / 0.07);
+	}
+	.brand {
+		display: flex;
+		align-items: center;
+		gap: 0.6rem;
+		color: var(--silk);
+		text-decoration: none;
+		font: 600 1rem/1 var(--font-code);
+		--spider: var(--dew);
+	}
+	.brand b {
+		color: var(--dew);
+		font-weight: inherit;
+	}
+	.top nav {
+		display: flex;
+		gap: clamp(0.9rem, 3vw, 2rem);
+	}
+	.top nav a {
+		color: var(--silk-dim);
+		text-decoration: none;
+		font: 500 0.95rem/1 var(--font-display);
+	}
+	.top nav a:hover {
+		color: var(--silk);
+	}
+	@media (max-width: 560px) {
+		.top nav .wide {
+			display: none;
+		}
+	}
+
+	/* The thread is the full viewport tall; the whole thing slides down with the scroll */
+	.dropline {
+		position: fixed;
+		top: 0;
+		right: clamp(1rem, 4vw, 3rem);
+		z-index: 10;
+		height: 100vh;
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		pointer-events: none;
+		translate: 0 -84vh;
+		--spider: var(--silk);
+		--spider-mark: var(--dew-deep);
+	}
+	.dropline i {
+		flex: 1;
+		width: 1px;
+		background: linear-gradient(transparent, rgb(236 232 220 / 0.45));
+	}
+	.dropline svg {
+		rotate: 180deg;
+		margin-top: -4px;
+		filter: drop-shadow(0 4px 10px rgb(0 0 0 / 0.6));
+	}
+	@supports (animation-timeline: scroll()) {
+		/* Longhands: the minifier would fold a shorthand plus timeline into an invalid shorthand */
+		.dropline {
+			animation-name: drop;
+			animation-timing-function: linear;
+			animation-fill-mode: both;
+			animation-timeline: scroll(root);
+		}
+		.dropline svg {
+			animation: sway 2.8s ease-in-out infinite alternate;
+		}
+	}
+	@keyframes drop {
+		to {
+			translate: 0 -22vh;
+		}
+	}
+	@keyframes sway {
+		from {
+			rotate: 172deg;
+		}
+		to {
+			rotate: 188deg;
+		}
+	}
+	@media (max-width: 720px) {
+		.dropline {
+			display: none;
+		}
+	}
+	@media (prefers-reduced-motion: reduce) {
+		.dropline,
+		.dropline svg {
+			animation: none;
+		}
+	}
+
+	.foot {
+		position: relative;
+		display: grid;
+		grid-template-columns: 1fr auto;
+		align-items: end;
+		gap: 2rem;
+		padding: 4rem clamp(1.25rem, 4vw, 2.5rem) 2.5rem;
+		border-top: 1px solid rgb(236 232 220 / 0.07);
+		overflow: hidden;
+	}
+	.foot-brand {
+		font: 600 1.4rem/1 var(--font-display);
+		margin: 0 0 1.25rem;
+	}
+	.foot-brand span {
+		font: 500 0.8rem/1 var(--font-code);
+		color: var(--dew);
+		vertical-align: middle;
+		margin-left: 0.4rem;
+	}
+	.foot nav {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.5rem 1.5rem;
+		margin-bottom: 1.5rem;
+	}
+	.foot nav a {
+		color: var(--silk);
+		text-decoration: none;
+	}
+	.foot nav a:hover {
+		color: var(--dew);
+	}
+	.fine {
+		color: var(--thread);
+		font-size: 0.85rem;
+		margin: 0.25rem 0;
+		max-width: 34rem;
+	}
+	.fine a {
+		color: inherit;
+	}
+	.ascii {
+		margin: 0;
+		color: var(--thread);
+		font-size: clamp(0.45rem, 1.1vw, 0.8rem);
+		line-height: 1.15;
+	}
+	@media (max-width: 720px) {
+		.foot {
+			grid-template-columns: 1fr;
+		}
+		.ascii {
+			order: -1;
+			justify-self: center;
+		}
+	}
+</style>

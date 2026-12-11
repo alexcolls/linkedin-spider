@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" role="img" aria-label="LinkedIn Spider">
+  <g style="stroke:var(--spider,#d39320)" fill="none" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M28 19 19 8l-4-7M27 22 14 15 5 12M27 26 14 31l-9 6M28 29l-10 13-5 14"/>
+    <path d="M36 19 45 8l4-7M37 22l13-7 9-3M37 26l13 5 9 6M36 29l10 13 5 14"/>
+  </g>
+  <g style="fill:var(--spider,#d39320)">
+    <ellipse cx="32" cy="24" rx="6" ry="7"/>
+    <ellipse cx="32" cy="42" rx="10" ry="13"/>
+    <path d="M29 17.5q3-4 6 0" style="stroke:var(--spider,#d39320)" stroke-width="2" fill="none" stroke-linecap="round"/>
+  </g>
+  <path d="M32 34l3.4 4.6L32 43l-3.4-4.4zM32 45l2.6 3.4L32 52l-2.6-3.6z" style="fill:var(--spider-mark,#0a0a0f)"/>
+</svg>
