@@ -2,6 +2,7 @@
 
 import importlib
 import json
+import zipfile
 from pathlib import Path
 from unittest.mock import MagicMock
 
@@ -122,6 +123,27 @@ class TestPdf:
     def test_unreadable_pdf_is_an_error(self):
         with pytest.raises(m.CVError):
             m.pdf_page_count(b"%PDF-1.7 compressed")
+
+    def test_dates_and_languages_are_printed_in_the_cv_language(self):
+        cv = make_cv(
+            language="es",
+            translations=[
+                m.Translation(profile="Jan", cv="ene."),
+                m.Translation(profile="present", cv="actualidad"),
+                m.Translation(profile="spanish", cv="Español"),
+            ],
+        )
+
+        html = m.render_html(cv, make_me())
+        m.write_docx(cv, make_me(), Path("cv.docx"))
+        with zipfile.ZipFile("cv.docx") as docx:
+            word = docx.read("word/document.xml").decode()
+
+        for text in (html, word):
+            assert "ene. 2020 – actualidad" in text
+            assert "Español (Nativo)" in text
+        # The checked facts are still the profile's own words
+        assert m.check_grounded(cv, make_me()) == []
 
     def test_html_escapes_everything(self):
         html = m.render_html(make_cv(), make_me())

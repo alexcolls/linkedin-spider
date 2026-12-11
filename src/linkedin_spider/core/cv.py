@@ -127,6 +127,11 @@ class Headings(BaseModel):
     languages: str
 
 
+class Translation(BaseModel):
+    profile: str
+    cv: str
+
+
 class TailoredCV(BaseModel):
     language: str
     headings: Headings
@@ -137,6 +142,9 @@ class TailoredCV(BaseModel):
     education: List[Education]
     languages: List[Language]
     extra_sections: List[Section]
+    # Month names, "Present" and language names as printed in the CV's language:
+    # the fields above keep the profile's words, so they can be checked
+    translations: List[Translation] = []
 
 
 ME_SYSTEM = """\
@@ -155,7 +163,11 @@ Rules:
 - Never invent anything. Every employer, job title, school, degree, date, \
 language, certification and number must come from the profile.
 - Copy employer names, job titles, schools, degrees, dates and language names \
-exactly as the profile writes them, without translating them.
+exactly as the profile writes them, without translating them. When the posting is \
+in another language than the profile, list in `translations` every month name, \
+"Present" and language name you used, as the profile writes it and in the \
+posting's language (e.g. "Aug" → "ago.", "Present" → "actualidad", "Spanish" → \
+"Español"). They're translated when the CV is printed.
 - Focus everything on the job: write the summary from the profile's About and \
 experience toward what the job asks for; pick and rephrase each role's bullets \
 from its description, most relevant first; order skills by the job's keywords so \
@@ -488,6 +500,31 @@ def _header(me: Me, headline: str, photo: Optional[str]) -> str:
     )
 
 
+def printable(cv: TailoredCV) -> TailoredCV:
+    """The CV with its dates and language names in the CV's language."""
+    words = {t.profile: t.cv for t in cv.translations}
+
+    def local(date: str) -> str:
+        return re.sub(r"[^\s\d]+", lambda m: words.get(m[0], m[0]), date)
+
+    return cv.model_copy(
+        update={
+            "experience": [
+                r.model_copy(update={"start": local(r.start), "end": local(r.end)})
+                for r in cv.experience
+            ],
+            "education": [
+                d.model_copy(update={"start": local(d.start), "end": local(d.end)})
+                for d in cv.education
+            ],
+            "languages": [
+                lang.model_copy(update={"name": words.get(lang.name, lang.name)})
+                for lang in cv.languages
+            ],
+        }
+    )
+
+
 def render_html(
     cv: TailoredCV,
     me: Me,
@@ -502,6 +539,7 @@ def render_html(
     The main column comes first in the document, so applicant tracking systems
     read it in the same order whichever layout is used.
     """
+    cv = printable(cv)
     e = escape
 
     def dates(start: str, end: str) -> str:
@@ -784,6 +822,7 @@ def write_docx(cv: TailoredCV, me: Me, path: Path) -> Path:
 
     Built with the standard library: a .docx is a zip of a few XML files.
     """
+    cv = printable(cv)
 
     def heading(text: str) -> str:
         return _para(_run(text.upper(), bold=True, size=22, color="0A4D8C"), before=200)
