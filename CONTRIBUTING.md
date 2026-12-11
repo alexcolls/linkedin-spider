@@ -8,7 +8,7 @@ Search the [issues](https://github.com/alexcolls/linkedin-spider/issues) first, 
 
 ## Development setup
 
-You need Python 3.11+, [Poetry](https://python-poetry.org) 2.x and Chrome or Chromium.
+You need Python 3.11.5+, [Poetry](https://python-poetry.org) 2.x and Chrome or Chromium.
 
 ```bash
 git clone https://github.com/<you>/linkedin-spider.git

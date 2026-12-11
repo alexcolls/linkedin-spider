@@ -29,7 +29,7 @@ classifiers = [
 packages = [{include = "linkedin_spider", from = "src"}]
 
 [tool.poetry.dependencies]
-python = ">=3.11,<4.0"
+python = ">=3.11.5,<4.0"
 selenium = "^4.26.1"
 beautifulsoup4 = "^4.12.3"
 lxml = ">=6.1,<7"
@@ -38,6 +38,8 @@ rich = ">=13.9.4,<15"
 python-dotenv = "^1.0.1"
 pyyaml = "^6.0.2"
 anthropic = ">=2.14,<3"
+# Pulled in by beautifulsoup4; older versions have DoS advisories (GHSA-mmhr-3c5m-f64f)
+soupsieve = ">=4.0"
 pydantic = "^2.7"
 prompt-toolkit = "^3.0"
 openpyxl = {version = "^3.1.5", optional = true}

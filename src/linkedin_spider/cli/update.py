@@ -77,7 +77,7 @@ def update() -> None:
     package = f"linkedin-spider-package[excel] @ {GITHUB}/archive/refs/tags/{tag}.zip"
     command = ["pipx", "install", "--force", package]
     if tool == "uv":
-        command = ["uv", "tool", "install", "--force", "--python", ">=3.11", package]
+        command = ["uv", "tool", "install", "--force", "--python", ">=3.11.5", package]
     if subprocess.run(command).returncode != 0:
         display.warning(f"The update failed. Carrying on with {__version__}")
         return
