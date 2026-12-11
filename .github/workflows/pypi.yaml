@@ -123,6 +123,8 @@ jobs:
   publish:
     name: 🚀 Publish
     needs: build
+    # The release job is skipped on a manual run, and that would skip this one too
+    if: ${{ !cancelled() && needs.build.result == 'success' }}
     runs-on: ubuntu-latest
     # Trusted publishing: PyPI (or TestPyPI) trusts this workflow file in this environment, no token needed
     environment: ${{ inputs.environment || 'pypi' }}
