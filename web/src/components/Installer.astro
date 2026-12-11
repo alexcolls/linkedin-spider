@@ -1,0 +1,304 @@
+---
+// One tab per OS, picked for the visitor by the script below. Tabs are plain
+// radio buttons, so they work and are keyboard-accessible without the script.
+import { repo, systems } from '../site';
+
+interface Props {
+	/** Only the command: for the hero */
+	compact?: boolean;
+	/** Radio group name, unique per page */
+	name?: string;
+}
+const { compact = false, name = 'os' } = Astro.props;
+---
+
+<div class:list={["installer", "not-content", { compact }]}>
+	<fieldset class="tabs">
+		<legend class="sr-only">Your system</legend>
+		{
+			systems.map((s, i) => (
+				<label>
+					<input type="radio" name={name} value={s.id} checked={i === 0} />
+					<span>{s.name}</span>
+				</label>
+			))
+		}
+	</fieldset>
+
+	{
+		systems.map((s) => (
+			<div class="panel" data-os={s.id}>
+				<p class="hint">Paste this into {s.shell}:</p>
+				<div class="cmd">
+					<code>
+						<span class="sigil" aria-hidden="true">
+							{s.id === 'windows' ? '>' : '$'}
+						</span>
+						{s.command}
+					</code>
+					<button type="button" class="copy" data-copy={s.command}>
+						Copy
+					</button>
+				</div>
+
+				{!compact && (
+					<div class="more">
+						<p class="actions">
+							<a class="btn" href={`/${s.script}`} download>
+								Download {s.script}
+							</a>
+							<a class="btn ghost" href={`${repo}/blob/main/${s.script}`}>
+								Read it first
+							</a>
+						</p>
+
+						<div class="cols">
+							<div>
+								<h3>What it does</h3>
+								<ol>
+									<li>
+										Installs <a href="https://docs.astral.sh/uv/">uv</a>{' '}
+										{s.id === 'windows'
+											? 'if it’s missing.'
+											: 'if you have neither uv nor pipx (it uses pipx if you have it).'}
+									</li>
+									<li>uv fetches Python 3.11 or newer if yours is missing or older.</li>
+									<li>
+										Installs the latest <a href={`${repo}/releases`}>release</a> of the{' '}
+										<code>linkedin-spider</code> command, with Excel export, in an isolated
+										environment of its own.
+									</li>
+									<li>Tells you if Chrome is missing.</li>
+								</ol>
+							</div>
+							<div>
+								<h3>Then, in a folder of its own</h3>
+								<pre><code>{`${s.folder}
+linkedin-spider init      # config.yaml and a private .env
+linkedin-spider doctor    # checks Chrome, LinkedIn and Claude
+linkedin-spider           # opens the chat`}</code></pre>
+								<p class="note">
+									No Chrome yet? <code>{s.chrome}</code>
+								</p>
+							</div>
+						</div>
+
+						<p class="note">
+							<strong>Upgrades are automatic:</strong>{' '}
+							{s.id === 'windows'
+								? 'when a new release is out, linkedin-spider tells you to run the same line again.'
+								: 'each time it starts, linkedin-spider installs the latest release and carries on with it.'}{' '}
+							<strong>Uninstall</strong> with <code>{s.uninstall}</code>
+							{s.id !== 'windows' && <> (or <code>pipx uninstall linkedin-spider-package</code>)</>}. Your
+							work folders are never touched.
+						</p>
+					</div>
+				)}
+			</div>
+		))
+	}
+</div>
+
+<script>
+	// Pick the visitor's system, and make the copy buttons copy
+	const nav = navigator as Navigator & { userAgentData?: { platform: string } };
+	const ua = `${nav.userAgentData?.platform ?? ''} ${navigator.userAgent}`.toLowerCase();
+	const os = ua.includes('win') ? 'windows' : /mac|iphone|ipad/.test(ua) ? 'macos' : /linux|android|cros|bsd/.test(ua) ? 'linux' : '';
+	if (os) {
+		for (const radio of document.querySelectorAll<HTMLInputElement>(`.installer input[value="${os}"]`)) {
+			radio.checked = true;
+		}
+	}
+
+	for (const button of document.querySelectorAll<HTMLButtonElement>('.installer .copy')) {
+		button.addEventListener('click', async () => {
+			try {
+				await navigator.clipboard.writeText(button.dataset.copy ?? '');
+				button.textContent = 'Copied';
+			} catch {
+				button.textContent = 'Select & copy';
+			}
+			setTimeout(() => (button.textContent = 'Copy'), 1600);
+		});
+	}
+</script>
+
+<style>
+	.installer {
+		--line: rgb(236 232 220 / 0.12);
+		color: var(--silk);
+		background: rgb(18 17 26 / 0.82);
+		border: 1px solid var(--line);
+		border-radius: 18px;
+		padding: 1.25rem;
+		backdrop-filter: blur(8px);
+		text-align: left;
+		font-size: 1rem;
+	}
+	.sr-only {
+		position: absolute;
+		width: 1px;
+		height: 1px;
+		overflow: hidden;
+		clip-path: inset(50%);
+		white-space: nowrap;
+	}
+	.tabs {
+		display: flex;
+		gap: 0.35rem;
+		margin: 0 0 1rem;
+		padding: 0.3rem;
+		border: 0;
+		border-radius: 999px;
+		background: rgb(0 0 0 / 0.35);
+		width: fit-content;
+	}
+	.tabs label {
+		cursor: pointer;
+	}
+	.tabs input {
+		position: absolute;
+		opacity: 0;
+		pointer-events: none;
+	}
+	.tabs span {
+		display: block;
+		padding: 0.45rem 1rem;
+		border-radius: 999px;
+		font: 500 0.9rem/1 var(--font-display);
+		color: var(--silk-dim);
+		transition: background 0.15s, color 0.15s;
+	}
+	.tabs input:checked + span {
+		background: var(--dew);
+		color: var(--ink);
+	}
+	.tabs input:focus-visible + span {
+		outline: 2px solid var(--dew);
+		outline-offset: 2px;
+	}
+
+	.panel {
+		display: none;
+	}
+	.installer:has([value='macos']:checked) [data-os='macos'],
+	.installer:has([value='linux']:checked) [data-os='linux'],
+	.installer:has([value='windows']:checked) [data-os='windows'] {
+		display: block;
+	}
+	@supports not selector(:has(*)) {
+		.panel {
+			display: block;
+		}
+	}
+
+	.hint {
+		margin: 0 0 0.5rem;
+		color: var(--silk-dim);
+		font-size: 0.9rem;
+	}
+	.cmd {
+		display: flex;
+		align-items: center;
+		gap: 0.75rem;
+		padding: 0.5rem 0.5rem 0.5rem 1rem;
+		border: 1px solid var(--line);
+		border-radius: 12px;
+		background: var(--ink);
+	}
+	.cmd code {
+		flex: 1;
+		min-width: 0;
+		overflow-wrap: anywhere;
+		font: 0.9rem/1.6 var(--font-code);
+		color: var(--silk);
+	}
+	.sigil {
+		color: var(--dew);
+		margin-right: 0.6em;
+		user-select: none;
+	}
+	.copy {
+		flex: none;
+		padding: 0.5rem 0.9rem;
+		border-radius: 8px;
+		border: 1px solid var(--line);
+		background: rgb(236 232 220 / 0.06);
+		color: var(--silk);
+		font: 500 0.85rem/1 var(--font-display);
+		cursor: pointer;
+	}
+	.copy:hover {
+		border-color: var(--dew);
+		color: var(--dew);
+	}
+
+	.more {
+		margin-top: 1.5rem;
+	}
+	.actions {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.75rem;
+		margin: 0 0 1.5rem;
+	}
+	.actions .btn {
+		display: inline-flex;
+		padding: 0.7em 1.2em;
+		border-radius: 999px;
+		border: 1px solid var(--dew);
+		background: var(--dew);
+		color: var(--ink);
+		font: 600 0.9rem/1 var(--font-display);
+		text-decoration: none;
+	}
+	.actions .ghost {
+		background: transparent;
+		color: var(--silk);
+		border-color: var(--thread);
+	}
+	.cols {
+		display: grid;
+		grid-template-columns: repeat(auto-fit, minmax(17rem, 1fr));
+		gap: 1.5rem 2rem;
+	}
+	h3 {
+		margin: 0 0 0.6rem;
+		font: 600 1rem/1.2 var(--font-display);
+		color: var(--silk);
+	}
+	ol {
+		margin: 0;
+		padding-left: 1.25rem;
+		color: var(--silk-dim);
+		line-height: 1.6;
+	}
+	li + li {
+		margin-top: 0.3rem;
+	}
+	a {
+		color: var(--dew);
+	}
+	pre {
+		margin: 0;
+		padding: 0.9rem 1rem;
+		border-radius: 12px;
+		border: 1px solid var(--line);
+		background: var(--ink);
+		overflow-x: auto;
+		font: 0.82rem/1.65 var(--font-code);
+		color: var(--silk);
+	}
+	.more code {
+		font-family: var(--font-code);
+		font-size: 0.85em;
+	}
+	.note {
+		color: var(--silk-dim);
+		font-size: 0.92rem;
+		margin: 1rem 0 0;
+	}
+	.note code {
+		color: var(--silk);
+	}
+</style>

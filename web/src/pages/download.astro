@@ -1,0 +1,131 @@
+---
+import Base from '../layouts/Base.astro';
+import Installer from '../components/Installer.astro';
+import { pypi, releases, repo, version } from '../site';
+---
+
+<Base
+	title="Download LinkedIn Spider for macOS, Linux and Windows"
+	description="Install the linkedin-spider command with one line on macOS, Linux or Windows."
+>
+	<section class="wrap dl">
+		<p class="eyebrow">Download · v{version}</p>
+		<h1>Pick your system.<br />One line does the rest.</h1>
+		<p class="lead">
+			There’s nothing to click through: the script puts the <code>linkedin-spider</code> command in
+			an isolated environment of its own, fetches Python if it needs to, and installs the latest
+			release. Your system is picked for you; switch if it got it wrong.
+		</p>
+		<Installer name="dl-os" />
+	</section>
+
+	<section class="wrap more">
+		<div>
+			<h2>Before you start</h2>
+			<ul class="needs">
+				<li><strong>Google Chrome or Chromium.</strong> The installer tells you if it’s missing.</li>
+				<li><strong>Python 3.11+.</strong> The installer sets it up if yours is missing or older.</li>
+				<li><strong>A LinkedIn account</strong>, to capture your own profile, scrape profiles and apply.</li>
+				<li>
+					<strong>Claude API access</strong> for the chat and the job hunter: an <a
+						href="https://console.anthropic.com">Anthropic API key</a
+					> or an <code>ant auth login</code> profile.
+				</li>
+			</ul>
+		</div>
+
+		<div>
+			<h2>Other ways</h2>
+			<div class="ways">
+				<article>
+					<h3>With uv or pipx</h3>
+					<pre><code>uv tool install "linkedin-spider-package[excel]"
+# or
+pipx install "linkedin-spider-package[excel]"</code></pre>
+					<p>
+						<code>[excel]</code> adds Excel export. The package is <a href={pypi}
+							>linkedin-spider-package</a
+						> on PyPI; the command is <code>linkedin-spider</code>.
+					</p>
+				</article>
+				<article>
+					<h3>From source</h3>
+					<pre><code>git clone {repo}.git
+cd linkedin-spider
+./install.sh      # Windows: .\install.ps1</code></pre>
+					<p>Installs that checkout. <code>./uninstall.sh</code> removes it again.</p>
+				</article>
+				<article>
+					<h3>Every release</h3>
+					<p>
+						Release notes and source archives for every version are on <a href={releases}
+							>GitHub</a
+						>. The one-line installers always install the latest one.
+					</p>
+				</article>
+			</div>
+		</div>
+	</section>
+</Base>
+
+<style>
+	.dl {
+		padding-bottom: 2rem;
+	}
+	h1 {
+		font-size: clamp(2.5rem, 6vw, 4.5rem);
+	}
+	.lead {
+		margin-bottom: 2.5rem;
+	}
+	.lead code {
+		color: var(--silk);
+	}
+	.more {
+		display: grid;
+		gap: 3rem;
+		padding-top: 3rem;
+	}
+	h2 {
+		font-size: 1.75rem;
+	}
+	.needs {
+		padding-left: 1.2rem;
+		color: var(--silk-dim);
+		line-height: 1.7;
+	}
+	.needs strong {
+		color: var(--silk);
+	}
+	.ways {
+		display: grid;
+		grid-template-columns: repeat(auto-fit, minmax(18rem, 1fr));
+		gap: 1rem;
+	}
+	article {
+		padding: 1.5rem;
+		border: 1px solid rgb(236 232 220 / 0.1);
+		border-radius: 16px;
+		background: var(--ink-2);
+	}
+	h3 {
+		font-size: 1.15rem;
+	}
+	article p {
+		color: var(--silk-dim);
+		margin-bottom: 0;
+	}
+	pre {
+		margin: 0 0 1rem;
+		padding: 0.9rem 1rem;
+		border-radius: 10px;
+		background: var(--ink);
+		border: 1px solid rgb(236 232 220 / 0.1);
+		overflow-x: auto;
+		font-size: 0.8rem;
+		line-height: 1.6;
+	}
+	code {
+		font-size: 0.9em;
+	}
+</style>

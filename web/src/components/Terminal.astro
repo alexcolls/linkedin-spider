@@ -1,0 +1,236 @@
+---
+// A chat session, replayed when it scrolls into view. The prompts, panel and
+// questions are the CLI's own; Claude's replies vary from run to run. Without
+// the script (or with reduced motion) the whole transcript just shows.
+---
+
+<figure class="term">
+	<div class="bar">
+		<span class="dots" aria-hidden="true"><i></i><i></i><i></i></span>
+		<span class="name">~/job-hunt — linkedin-spider</span>
+		<button type="button" class="replay" hidden>Replay</button>
+	</div>
+	<div class="screen">
+		<p class="l"><span class="pr dim">~/job-hunt $</span> <span class="t">linkedin-spider</span></p>
+		<p class="l"><span class="pr red">›</span> <span class="t">Find remote Python backend jobs in Spain posted this week</span></p>
+		<p class="l claude">
+			I'll search LinkedIn's public job pages for remote Python backend roles in Spain from the past
+			week, then rank them against your profile.
+		</p>
+		<div class="l panel">
+			<span class="ptitle">Task: Remote Python backend jobs in Spain</span>
+			<p><span class="cy">1.</span> <b>find_jobs</b> <span class="dim">request:</span> "remote Python backend roles in Spain, posted this week"</p>
+			<span class="psub">runs in the background · asks you here when it needs you</span>
+		</div>
+		<p class="l">Run this task? [y]es / [n]o / or say what to change <span class="cy">(n)</span>: <span class="t">y</span></p>
+		<p class="l claude">Started. I'll pass on anything it asks you.</p>
+		<p class="l"><b class="cy">?</b> Which seniority are you after?</p>
+		<p class="l"><span class="cy">&nbsp;&nbsp;1.</span> Mid-senior</p>
+		<p class="l"><span class="cy">&nbsp;&nbsp;2.</span> Senior and above</p>
+		<p class="l"><span class="cy">&nbsp;&nbsp;3.</span> Any</p>
+		<p class="l"><b class="yl">?</b> <b>Task #1:</b> Pick a number, or type your own answer</p>
+		<p class="l"><span class="pr yl">task ›</span> <span class="t">2</span></p>
+		<p class="l"><span class="gr">✓</span> <b>Task #1 done:</b> Saved 18 jobs to data/jobs_20261210_093214.csv <span class="dim">(/task for its log)</span></p>
+		<p class="l"><span class="pr red">›</span> <span class="t">Build CVs and cover letters for the best 5 jobs, then apply</span><span class="caret" aria-hidden="true"></span></p>
+	</div>
+	<figcaption>An example chat. Nothing runs until you confirm it, and every application waits for your yes.</figcaption>
+</figure>
+
+<script>
+	const term = document.querySelector<HTMLElement>('.term');
+	if (term && !matchMedia('(prefers-reduced-motion: reduce)').matches) replay(term);
+
+	function replay(term: HTMLElement) {
+		const lines = [...term.querySelectorAll<HTMLElement>('.l')];
+		const typed = new Map([...term.querySelectorAll<HTMLElement>('.t')].map((t) => [t, t.textContent ?? '']));
+		const button = term.querySelector<HTMLButtonElement>('.replay')!;
+		const sleep = (ms: number) => new Promise((done) => setTimeout(done, ms));
+		let run = 0;
+
+		async function play() {
+			const me = ++run;
+			button.hidden = true;
+			lines.forEach((l) => l.classList.add('off'));
+			for (const line of lines) {
+				if (me !== run) return;
+				line.classList.remove('off');
+				const t = line.querySelector<HTMLElement>('.t');
+				if (t) {
+					const text = typed.get(t)!;
+					t.textContent = '';
+					await sleep(500);
+					for (const ch of text) {
+						if (me !== run) return;
+						t.textContent += ch;
+						await sleep(18 + Math.random() * 40);
+					}
+					await sleep(350);
+				} else {
+					await sleep(line.classList.contains('claude') || line.classList.contains('panel') ? 700 : 220);
+				}
+			}
+			button.hidden = false;
+		}
+
+		button.addEventListener('click', play);
+		new IntersectionObserver(
+			([entry], observer) => {
+				if (!entry.isIntersecting) return;
+				observer.disconnect();
+				play();
+			},
+			{ threshold: 0.4 },
+		).observe(term);
+	}
+</script>
+
+<style>
+	.term {
+		margin: 0;
+		border-radius: 16px;
+		border: 1px solid rgb(236 232 220 / 0.12);
+		background: linear-gradient(180deg, #14131c, #0c0b11);
+		box-shadow:
+			0 30px 80px -30px rgb(0 0 0 / 0.8),
+			0 0 0 1px rgb(0 0 0 / 0.4);
+		overflow: hidden;
+	}
+	.bar {
+		display: flex;
+		align-items: center;
+		gap: 1rem;
+		padding: 0.7rem 1rem;
+		border-bottom: 1px solid rgb(236 232 220 / 0.08);
+		font: 0.78rem/1 var(--font-code);
+		color: var(--thread);
+	}
+	/* Three drops of dew for window buttons */
+	.dots {
+		display: flex;
+		gap: 0.45rem;
+	}
+	.dots i {
+		width: 0.7rem;
+		height: 0.7rem;
+		border-radius: 50%;
+		background: radial-gradient(circle at 35% 30%, #fff8 0 18%, rgb(236 232 220 / 0.25) 45%, rgb(236 232 220 / 0.08));
+		box-shadow: inset 0 -1px 2px rgb(0 0 0 / 0.4);
+	}
+	.dots i:first-child {
+		background: radial-gradient(circle at 35% 30%, #fff9 0 18%, var(--dew) 50%, var(--dew-deep));
+	}
+	.name {
+		flex: 1;
+		text-align: center;
+	}
+	.replay {
+		font: 500 0.75rem/1 var(--font-display);
+		color: var(--dew);
+		background: none;
+		border: 1px solid rgb(245 185 66 / 0.4);
+		border-radius: 999px;
+		padding: 0.35rem 0.7rem;
+		cursor: pointer;
+	}
+	.screen {
+		padding: 1.1rem 1.25rem 1.4rem;
+		min-height: 31rem;
+		font: 0.84rem/1.65 var(--font-code);
+		color: var(--silk);
+		overflow-x: auto;
+	}
+	.l {
+		margin: 0;
+		white-space: pre-wrap;
+	}
+	.l.off {
+		display: none;
+	}
+	.claude {
+		color: var(--silk-dim);
+		margin: 0.4rem 0;
+		white-space: normal;
+		font-family: ui-sans-serif, system-ui, sans-serif;
+		font-size: 0.92rem;
+	}
+	.panel {
+		position: relative;
+		margin: 1rem 0 0.8rem;
+		padding: 0.8rem 1rem;
+		border: 1px solid #c79a2c;
+		border-radius: 4px;
+	}
+	.panel {
+		white-space: normal;
+	}
+	.panel p {
+		margin: 0;
+		white-space: pre-wrap;
+	}
+	.ptitle,
+	.psub {
+		position: absolute;
+		left: 50%;
+		translate: -50% -50%;
+		padding: 0 0.5rem;
+		background: #111018;
+		white-space: nowrap;
+	}
+	.ptitle {
+		top: 0;
+		font-weight: 700;
+	}
+	.psub {
+		top: 100%;
+		color: var(--thread);
+	}
+	.pr {
+		font-weight: 700;
+	}
+	.dim {
+		color: var(--thread);
+	}
+	.red {
+		color: #ff6f61;
+	}
+	.yl {
+		color: var(--dew);
+	}
+	.cy {
+		color: #7fd6d0;
+	}
+	.gr {
+		color: #8fdc7a;
+	}
+	.caret {
+		display: inline-block;
+		width: 0.55em;
+		height: 1.1em;
+		vertical-align: text-bottom;
+		margin-left: 2px;
+		background: var(--silk);
+		animation: blink 1s steps(1) infinite;
+	}
+	@keyframes blink {
+		50% {
+			opacity: 0;
+		}
+	}
+	figcaption {
+		padding: 0.75rem 1.25rem;
+		border-top: 1px solid rgb(236 232 220 / 0.08);
+		font-size: 0.85rem;
+		color: var(--thread);
+	}
+	@media (max-width: 640px) {
+		.ptitle,
+		.psub {
+			position: static;
+			translate: none;
+			display: block;
+			padding: 0;
+			background: none;
+			white-space: normal;
+		}
+	}
+</style>

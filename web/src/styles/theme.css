@@ -1,0 +1,55 @@
+/* Midnight orb-weaver: night ink, moonlit silk, dew amber. Shared by the
+   bespoke pages and, through Starlight's variables, the docs. */
+:root {
+	--ink: #0a0a0f;
+	--ink-2: #12111a;
+	--ink-3: #1b1925;
+	--silk: #ece8dc;
+	--silk-dim: #aaa6b5;
+	--thread: #6f6b7e;
+	--dew: #f5b942;
+	--dew-deep: #d39320;
+	--dew-glow: rgb(245 185 66 / 0.18);
+
+	--font-display: 'Space Grotesk Variable', ui-sans-serif, system-ui, sans-serif;
+	--font-code: 'JetBrains Mono Variable', ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace;
+
+	/* Starlight, dark (its default) */
+	--sl-font-mono: var(--font-code);
+	--sl-color-accent-low: #3b2a0b;
+	--sl-color-accent: var(--dew);
+	--sl-color-accent-high: #ffd98c;
+	--sl-color-white: #faf8f2;
+	--sl-color-gray-1: var(--silk);
+	--sl-color-gray-2: #c9c5d1;
+	--sl-color-gray-3: #9a96a8;
+	--sl-color-gray-4: #5f5b6c;
+	--sl-color-gray-5: #34313d;
+	--sl-color-gray-6: #1d1b24;
+	--sl-color-black: var(--ink);
+}
+
+:root[data-theme='light'] {
+	--sl-color-accent-low: #f5e1b5;
+	--sl-color-accent: #8a5800;
+	--sl-color-accent-high: #4d3100;
+	--sl-color-white: #15131b;
+	--sl-color-gray-1: #24212b;
+	--sl-color-gray-2: #3a3644;
+	--sl-color-gray-3: #5f5b6c;
+	--sl-color-gray-4: #8a8798;
+	--sl-color-gray-5: #cfcabe;
+	--sl-color-gray-6: #ebe6d9;
+	--sl-color-gray-7: #f1ede2;
+	--sl-color-black: #f6f3ea;
+}
+
+/* Docs: display type for titles, a strand of silk under the header */
+:is(.sl-markdown-content h1, .sl-markdown-content h2, h1#_top, .site-title) {
+	font-family: var(--font-display);
+	letter-spacing: -0.01em;
+}
+header.header {
+	border-bottom: 1px solid transparent;
+	border-image: linear-gradient(90deg, transparent, var(--sl-color-gray-4) 20%, var(--sl-color-accent) 50%, var(--sl-color-gray-4) 80%, transparent) 1;
+}
