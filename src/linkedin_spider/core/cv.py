@@ -226,6 +226,10 @@ def capture_me(profile_url: Optional[str] = None) -> Me:
         CVError: If logging in fails or your profile can't be found
         SessionBlocked: If LinkedIn shows a login wall
     """
+    # Claude reads the pages at the end: fail now, not after minutes of reading
+    with ai.errors():
+        ai.client()
+
     browser.start()
     if not browser.login_linkedin():
         raise CVError(

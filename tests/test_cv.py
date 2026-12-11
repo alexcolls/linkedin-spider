@@ -293,6 +293,7 @@ class TestCaptureMe:
         page.driver.execute_script.return_value = "page text"
         monkeypatch.setattr(cv_module, "browser", page)
         monkeypatch.setattr(cv_module.time, "sleep", lambda _: None)
+        monkeypatch.setattr(cv_module.ai, "client", lambda: None)
         monkeypatch.setattr(cv_module.ai, "ask", lambda *a, **k: make_me())
 
         me = m.capture_me()
@@ -300,6 +301,21 @@ class TestCaptureMe:
         assert visited[1] == "https://www.linkedin.com/in/ana-garcia/"
         assert all("/in/ana-garcia/" in url for url in visited[1:])
         assert me.contact.links == ["https://www.linkedin.com/in/ana-garcia"]
+
+    def test_no_claude_access_stops_before_the_browser(self, monkeypatch):
+        import anthropic
+
+        page = MagicMock()
+        monkeypatch.setattr(cv_module, "browser", page)
+
+        def no_credentials():
+            raise anthropic.AnthropicError("Credentials file not found")
+
+        monkeypatch.setattr(cv_module.ai, "client", no_credentials)
+
+        with pytest.raises(cv_module.ai.AIError, match="ANTHROPIC_API_KEY"):
+            m.capture_me()
+        page.start.assert_not_called()
 
 
 agents = importlib.import_module("linkedin_spider.core.agents")
