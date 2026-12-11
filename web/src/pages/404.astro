@@ -1,0 +1,76 @@
+---
+import Base from '../layouts/Base.astro';
+import Spider from '../assets/spider.svg';
+---
+
+<Base title="Slipped off the web · LinkedIn Spider">
+	<section class="lost wrap">
+		<div class="hang" aria-hidden="true">
+			<i></i>
+			<Spider width="72" height="72" />
+		</div>
+		<p class="eyebrow">404</p>
+		<h1>Slipped off the web.</h1>
+		<p class="lead">There’s no page here. It may have moved, or the thread never reached it.</p>
+		<p class="links">
+			<a class="btn" href="/">Back to the hub</a>
+			<a class="btn ghost" href="/docs/">Read the docs</a>
+		</p>
+	</section>
+</Base>
+
+<style>
+	.lost {
+		min-height: 75svh;
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		justify-content: center;
+		text-align: center;
+		padding-top: 0;
+	}
+	.lost .lead {
+		margin-inline: auto;
+	}
+	h1 {
+		font-size: clamp(2.5rem, 7vw, 4.5rem);
+	}
+	.hang {
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		margin-bottom: 1.5rem;
+		transform-origin: 50% 0;
+		animation: swing 3.2s ease-in-out infinite alternate;
+		--spider: var(--silk);
+		--spider-mark: var(--dew-deep);
+	}
+	.hang i {
+		width: 1px;
+		height: 22svh;
+		background: linear-gradient(transparent, var(--silk-dim));
+	}
+	.hang svg {
+		rotate: 180deg;
+		margin-top: -6px;
+	}
+	@keyframes swing {
+		from {
+			rotate: -5deg;
+		}
+		to {
+			rotate: 5deg;
+		}
+	}
+	@media (prefers-reduced-motion: reduce) {
+		.hang {
+			animation: none;
+		}
+	}
+	.links {
+		display: flex;
+		flex-wrap: wrap;
+		justify-content: center;
+		gap: 0.75rem;
+	}
+</style>

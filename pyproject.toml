@@ -5,9 +5,9 @@ description = "LinkedIn CLI: find profiles and jobs, build tailored CVs with Cla
 authors = ["quantium <alexcollsoutumuro@gmail.com>"]
 readme = "README.md"
 license = "MIT"
-homepage = "https://github.com/alexcolls/linkedin-spider"
+homepage = "https://linkedin-spider.com"
 repository = "https://github.com/alexcolls/linkedin-spider"
-documentation = "https://github.com/alexcolls/linkedin-spider#readme"
+documentation = "https://linkedin-spider.com/docs/"
 keywords = ["linkedin", "scraper", "cli", "automation", "jobs", "cv", "resume", "claude"]
 classifiers = [
     "Development Status :: 3 - Alpha",
@@ -29,7 +29,7 @@ classifiers = [
 packages = [{include = "linkedin_spider", from = "src"}]
 
 [tool.poetry.dependencies]
-python = ">=3.11,<4.0"
+python = ">=3.11.5,<4.0"
 selenium = "^4.26.1"
 beautifulsoup4 = "^4.12.3"
 lxml = ">=6.1,<7"
@@ -38,6 +38,8 @@ rich = ">=13.9.4,<15"
 python-dotenv = "^1.0.1"
 pyyaml = "^6.0.2"
 anthropic = ">=2.14,<3"
+# Pulled in by beautifulsoup4; older versions have DoS advisories (GHSA-mmhr-3c5m-f64f)
+soupsieve = ">=4.0"
 pydantic = "^2.7"
 prompt-toolkit = "^3.0"
 openpyxl = {version = "^3.1.5", optional = true}
@@ -102,3 +104,17 @@ testpaths = ["tests"]
 python_files = ["test_*.py"]
 python_classes = ["Test*"]
 python_functions = ["test_*"]
+
+# Releases: every push to main gets the next version from its Conventional
+# Commits, a CHANGELOG.md entry, a v<version> tag and a GitHub release
+# (.github/workflows/pypi.yaml)
+[tool.semantic_release]
+version_toml = ["pyproject.toml:tool.poetry.version"]
+commit_message = "chore(release): {version}"
+# Stay on 0.x: a breaking change bumps the minor version until 1.0.0 is chosen
+allow_zero_version = true
+major_on_zero = false
+
+[tool.semantic_release.changelog]
+# Left out of the changelog unless they're breaking (type!: ...)
+exclude_commit_patterns = ['''^(build|chore|ci|style|test)(\(.+\))?: ''']

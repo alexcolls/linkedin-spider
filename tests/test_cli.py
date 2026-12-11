@@ -354,6 +354,16 @@ class TestBuildingCvs:
 
         setup.assert_called_once()
 
+    def test_no_cv_built_exits_with_an_error(self, setup):
+        from linkedin_spider.core.cv import CVError
+
+        setup.side_effect = CVError("Gave up")
+
+        result = runner.invoke(app, ["cv", "--jobs", "jobs.txt", "--rebuild"])
+
+        assert result.exit_code == 1
+        assert "No CV could be built" in result.output
+
     def test_docx_for_an_existing_cv_needs_no_claude(self, setup):
         commands.run_build_cvs(Path("jobs.txt"), docx=True)
 

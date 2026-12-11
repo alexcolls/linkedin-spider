@@ -8,7 +8,7 @@ from typing import Optional
 import typer
 
 from linkedin_spider import __version__
-from linkedin_spider.cli import commands, display
+from linkedin_spider.cli import commands, display, update
 from linkedin_spider.core import scraper
 from linkedin_spider.utils import config, exporter, logger
 from linkedin_spider.utils.export import load_urls, save_urls
@@ -71,6 +71,8 @@ def callback(
     By default, opens a chat: say what you want and confirm the task it sets up.
     Use subcommands for specific operations.
     """
+    update.update()
+
     # These write nothing but what they're asked to, not even a log
     if ctx.invoked_subcommand not in ("version", "init", "doctor"):
         add_file_handler()

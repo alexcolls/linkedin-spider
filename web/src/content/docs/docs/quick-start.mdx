@@ -1,0 +1,57 @@
+---
+title: Quick start
+description: Set up a work folder, check everything with doctor, and open the chat.
+---
+
+import { Steps, Tabs, TabItem } from '@astrojs/starlight/components';
+
+Work in a folder of its own: your settings, credentials and results live there.
+
+<Steps>
+
+1. Make the folder and go into it.
+
+	<Tabs syncKey="os">
+	<TabItem label="macOS / Linux">
+	```bash
+	mkdir -p ~/job-hunt && cd ~/job-hunt
+	```
+	</TabItem>
+	<TabItem label="Windows">
+	```powershell
+	mkdir ~\job-hunt; cd ~\job-hunt
+	```
+	</TabItem>
+	</Tabs>
+
+2. Write `config.yaml` and a private `.env` with your credentials.
+
+	```bash
+	linkedin-spider init
+	```
+
+3. Check Chrome, your LinkedIn login and Claude access.
+
+	```bash
+	linkedin-spider doctor
+	```
+
+	`doctor` makes no calls to LinkedIn or Claude, and tells you how to fix anything it finds.
+
+4. Open the chat.
+
+	```bash
+	linkedin-spider
+	```
+
+	Say what you want, for example:
+
+	```
+	› Read my LinkedIn profile
+	› Find remote Python backend jobs in Spain posted this week
+	› Build CVs and cover letters for the best 5 jobs, then apply
+	```
+
+</Steps>
+
+Next, read how [the chat](/docs/chat/) runs tasks, or go step by step through the [job hunter](/docs/jobs/).
