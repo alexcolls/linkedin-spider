@@ -5,9 +5,9 @@ description = "LinkedIn CLI: find profiles and jobs, build tailored CVs with Cla
 authors = ["quantium <alexcollsoutumuro@gmail.com>"]
 readme = "README.md"
 license = "MIT"
-homepage = "https://github.com/alexcolls/linkedin-spider"
+homepage = "https://linkedin-spider.com"
 repository = "https://github.com/alexcolls/linkedin-spider"
-documentation = "https://github.com/alexcolls/linkedin-spider#readme"
+documentation = "https://linkedin-spider.com/docs/"
 keywords = ["linkedin", "scraper", "cli", "automation", "jobs", "cv", "resume", "claude"]
 classifiers = [
     "Development Status :: 3 - Alpha",
