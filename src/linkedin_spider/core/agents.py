@@ -23,6 +23,16 @@ MAX_DESIGN_ROUNDS = 2
 
 DEFAULT_ACCENT = "#0a4d8c"
 
+# The candidate reads what's sent in their name and is interviewed in it
+LANGUAGE_RULE = (
+    "Write in the job posting's language only when the profile lists it at "
+    "professional working proficiency or better (B2 or above, or native). "
+    "Otherwise write in English when the profile lists it that well, else in the "
+    "candidate's strongest language; with no languages on the profile, in the "
+    "language the profile is written in. Never write in a language the candidate "
+    "doesn't speak well, even when the posting is in it."
+)
+
 
 class Review(BaseModel):
     approved: bool
@@ -30,7 +40,7 @@ class Review(BaseModel):
     issues: List[str]
 
 
-CV_REVIEW_SYSTEM = """\
+CV_REVIEW_SYSTEM = f"""\
 You review a CV that was just written for one job application, before it's sent. \
 You get the candidate's LinkedIn profile (the only source of facts), the job \
 posting and the CV as JSON.
@@ -43,21 +53,22 @@ details are cut.
 - Nothing is inappropriate to send to this employer: no confidential client \
 details, nothing that could read as unethical or legally risky for the role, no \
 politics, religion or health.
-- It's written in the posting's language, consistently, without clichés.
+- It's written consistently in one language, without clichés, and that language \
+follows this rule: {LANGUAGE_RULE}
 - Every fact is in the profile. Flag anything that isn't.
 
 Otherwise set approved to false and list at most 6 concrete changes the writer \
 should make, most important first. Never ask for facts the profile doesn't have."""
 
-LETTER_REVIEW_SYSTEM = """\
+LETTER_REVIEW_SYSTEM = f"""\
 You review a cover letter that was just written for one job application, before \
 it's sent. You get the candidate's LinkedIn profile (the only source of facts), \
 the job posting and the letter.
 
 Approve it only if it's specific to this job and company, backs every claim with \
 something from the profile, says nothing about the company beyond the posting, \
-stays under about 300 words, reads naturally in the posting's language, and has \
-no clichés, flattery or anything inappropriate to send.
+stays under about 300 words, reads naturally, and has no clichés, flattery or \
+anything inappropriate to send. Its language must follow this rule: {LANGUAGE_RULE}
 
 Otherwise set approved to false and list at most 5 concrete changes, most \
 important first."""
