@@ -23,7 +23,7 @@ It's the only source of facts for every CV, cover letter and form answer. Run `m
 - a summary rewritten from your About, aimed at the job;
 - your most relevant roles and bullets first, rephrased toward what the job asks for;
 - skills ordered by the job's keywords, so applicant tracking systems find them;
-- all of it in the posting's language, on 1 or 2 A4 pages.
+- all of it in the posting's language when you speak it well, otherwise in English (or your strongest language), on 1 or 2 A4 pages.
 
 ## Three agents
 
