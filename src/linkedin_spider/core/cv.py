@@ -155,7 +155,7 @@ screen readers; count each item once. List experience and education newest first
 Use "" or [] for anything the pages don't show, never a guess. Contact details are \
 usually not on these pages, so leave them empty unless they are."""
 
-CV_SYSTEM = """\
+CV_SYSTEM = f"""\
 You write a CV for one job application. The candidate's LinkedIn profile is given \
 below as JSON, and it is the only source of facts.
 
@@ -163,10 +163,10 @@ Rules:
 - Never invent anything. Every employer, job title, school, degree, date, \
 language, certification and number must come from the profile.
 - Copy employer names, job titles, schools, degrees, dates and language names \
-exactly as the profile writes them, without translating them. When the posting is \
-in another language than the profile, list in `translations` every month name, \
+exactly as the profile writes them, without translating them. When you write in \
+another language than the profile, list in `translations` every month name, \
 "Present" and language name you used, as the profile writes it and in the \
-posting's language (e.g. "Aug" → "ago.", "Present" → "actualidad", "Spanish" → \
+CV's language (e.g. "Aug" → "ago.", "Present" → "actualidad", "Spanish" → \
 "Español"). They're translated when the CV is printed.
 - Focus everything on the job: write the summary from the profile's About and \
 experience toward what the job asks for; pick and rephrase each role's bullets \
@@ -174,8 +174,8 @@ from its description, most relevant first; order skills by the job's keywords so
 an applicant tracking system finds them.
 - Leave out roles, bullets and sections that don't help this application, but keep \
 the timeline honest: don't hide recent roles.
-- Write in the language of the job posting (`language` is its ISO 639-1 code), \
-headings included.
+- {agents.LANGUAGE_RULE} `language` is the ISO 639-1 code of the \
+language you write in, headings included.
 - Bullets start with a verb and stay under about 25 words.
 - Keep every language the job or its location could use, such as Catalan for a \
 job in Catalonia, even on one page.
@@ -906,7 +906,7 @@ class CoverLetter(BaseModel):
     closing: str
 
 
-COVER_SYSTEM = """\
+COVER_SYSTEM = f"""\
 You write a short cover letter for one job application. The candidate's LinkedIn \
 profile is given below as JSON, and it is the only source of facts about them.
 
@@ -916,7 +916,8 @@ and achievement must come from the profile.
 - 3 or 4 short paragraphs, under 300 words in all: why this role, the two or three \
 most relevant things from the profile with their evidence, and a brief close.
 - Plain and specific, no clichés or flattery.
-- Write in the job posting's language (`language` is its ISO 639-1 code).
+- {agents.LANGUAGE_RULE} `language` is the ISO 639-1 code of the \
+language you write in.
 - greeting: e.g. "Dear Hiring Team,". closing: e.g. "Kind regards,"; the name is \
 added after it."""
 
