@@ -9,6 +9,7 @@ Submit to confirm) it asks in the chat.
 
 import io
 import json
+import math
 import queue
 import sys
 import threading
@@ -25,11 +26,11 @@ from rich.live import Live
 from rich.markdown import Markdown
 from rich.markup import escape
 from rich.panel import Panel
-from rich.spinner import Spinner
+from rich.table import Table
 from rich.text import Text
 
 from linkedin_spider import ai
-from linkedin_spider.cli import commands, display
+from linkedin_spider.cli import commands, display, spider3d
 from linkedin_spider.core import browser, scraper
 from linkedin_spider.core.apply import MAX_APPLICATIONS_PER_RUN, applied_job_ids
 from linkedin_spider.core.cv import _slug, cv_dir, load_me, photo_path
@@ -508,10 +509,8 @@ def _with_spinner(call: Callable[[], Any]) -> Any:
     """
     pool = ThreadPoolExecutor(1)
     future = pool.submit(call)
-    spinner = Spinner("dots", "[dim]thinking…[/dim]")
     try:
         with Live(
-            spinner,
             console=display.console,
             transient=True,
             auto_refresh=False,
@@ -519,7 +518,23 @@ def _with_spinner(call: Callable[[], Any]) -> Any:
             redirect_stderr=False,
         ) as live:
             while not future.done():
-                live.refresh()
+                # The spider climbs up and down its thread while it waits
+                t = time.monotonic()
+                spinner = Table.grid(padding=(0, 1))
+                spinner.add_column(no_wrap=True, overflow="crop")
+                spinner.add_column(vertical="middle")
+                spinner.add_row(
+                    spider3d.frame(
+                        14,
+                        4,
+                        yaw=1.5 * t,
+                        step=8 * t,
+                        drop=0.12 * math.sin(2 * t),
+                        thread=True,
+                    ),
+                    Text("thinking…", style="dim"),
+                )
+                live.update(spinner, refresh=True)
                 time.sleep(0.08)
         return future.result()
     finally:
@@ -676,7 +691,7 @@ class Chat:
             self.session = PromptSession(
                 completer=WordCompleter(list(display.SLASH_COMMANDS), WORD=True),
                 bottom_toolbar=self._toolbar,
-                refresh_interval=0.5,
+                refresh_interval=0.2,  # fast enough for the toolbar's spider to walk
             )
             self.proxy = StdoutProxy(raw=True)
 
@@ -721,7 +736,11 @@ class Chat:
             return f"{name} is waiting for your answer"
         if task.state == "running":
             action = task.steps[task.step - 1].action if task.step else ""
-            return f"{name} · step {task.step}/{len(task.steps)} {action} · {task.last_line[:80]}"
+            spider = spider3d.crawl(time.monotonic(), 16)
+            return (
+                f" {spider}  Task #{task.number} · step {task.step}/{len(task.steps)} "
+                f"{action} · {task.last_line[:80]}"
+            )
         return f"{name} {task.state} · /task for details"
 
     def _handle(self, line: str) -> bool:
