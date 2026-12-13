@@ -42,7 +42,7 @@ LinkedIn Spider is a command-line tool that runs on your machine (macOS, Linux o
 |---|---|
 | 💬 **Chat** | Ask in plain words. Claude proposes a task built from the commands below, and runs it in the background once you confirm. |
 | 💼 **Job search from a prompt** | Describe the job you want. Claude asks about anything unclear, searches LinkedIn, ranks the results by fit and saves them as CSV. |
-| 📄 **Tailored CVs** | A 1–2 page PDF per job, written only from your LinkedIn profile and focused on that job, in the posting's language. A review agent checks it against the job, a design agent styles it, and your profile photo goes on it. Optional Word version and cover letter. |
+| 📄 **Tailored CVs** | A 1–2 page PDF per job, written only from your LinkedIn profile and focused on that job, in the posting's language when you speak it well (English otherwise). A review agent checks it against the job, a design agent styles it, and your profile photo goes on it. Optional Word version and cover letter. |
 | 🛡️ **Nothing made up** | Every CV is checked against your profile. Employers, titles, schools, degrees, dates and languages that aren't in it are sent back to be fixed. |
 | 🚀 **Guided applications** | Fills LinkedIn Easy Apply forms, and Greenhouse or Lever forms on company sites, with the job's CV and your answers. Nothing is sent until you say yes, unless you turn on automatic mode. |
 | 🔍 **Profile search & scraping** | Finds profiles through Google Search and collects their public details, with resume, dry run and progress tracking. |
@@ -178,7 +178,7 @@ linkedin-spider cv --pages 1 --cover-letters
 - a summary rewritten from your About, aimed at the job;
 - your most relevant roles and bullets first, rephrased toward what the job asks for;
 - skills ordered by the job's keywords, so applicant tracking systems find them;
-- all of it in the posting's language, on 1 or 2 A4 pages.
+- all of it in the posting's language when you speak it well, otherwise in English (or your strongest language), on 1 or 2 A4 pages.
 
 Three agents work on each one. The **writer** drafts it from your profile. The **reviewer** checks it against the job: aimed at what the posting asks, strongest evidence first, nothing inappropriate to send, no facts missing from your profile. It sends concrete changes back to the writer. The **designer** looks at the rendered PDF and picks a layout, accent colour and styling for the employer, without changing the text. The main column stays first in the file, so applicant tracking systems read it the same way. Cover letters get the same review and the design of their CV.
 
