@@ -61,7 +61,8 @@ apply:
   auto: false
 
 export:
-  # Where everything is saved, relative to this folder
+  # Where everything is saved. A relative path is inside
+  # ~/.local/share/linkedin-spider, so it's the same from any folder.
   data_dir: "data"
 
   # Default export format for profiles: csv, json or excel

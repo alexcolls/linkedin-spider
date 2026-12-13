@@ -145,8 +145,13 @@ class Config:
             return ""
         if value:
             return str(Path(value).expanduser())
+        return str(self.app_home / "chrome-profile")
+
+    @property
+    def app_home(self) -> Path:
+        """linkedin-spider's own folder, the same whichever folder it runs from."""
         data_home = os.getenv("XDG_DATA_HOME") or str(Path.home() / ".local" / "share")
-        return str(Path(data_home) / "linkedin-spider" / "chrome-profile")
+        return Path(data_home) / "linkedin-spider"
 
     @property
     def vpn_enabled(self) -> bool:
@@ -233,14 +238,12 @@ class Config:
 
     @property
     def data_dir(self) -> Path:
-        """Get data directory path (relative to user's working directory)."""
-        dir_str = self.get("data_dir", "data", "export")
-        # Use the user's working directory (preserved from wrapper script)
-        # or fall back to current directory for development mode
-        user_cwd = os.getenv("LINKEDIN_SPIDER_CWD")
-        if user_cwd:
-            return Path(user_cwd) / dir_str
-        return Path.cwd() / dir_str
+        """
+        Where everything is saved. A relative path is inside app_home, so your
+        profile, CVs and applications are the same from any folder.
+        """
+        path = Path(str(self.get("data_dir", "data", "export"))).expanduser()
+        return path if path.is_absolute() else self.app_home / path
 
     @property
     def default_export_format(self) -> str:

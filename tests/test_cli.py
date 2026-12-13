@@ -118,7 +118,7 @@ class TestScrape:
         assert len(list(Path("data").glob("profiles_*.json"))) == 1
 
     def test_default_url_file_is_in_the_data_dir(self, scrape_profiles, monkeypatch):
-        monkeypatch.setenv("DATA_DIR", "custom")
+        monkeypatch.setenv("DATA_DIR", str(Path("custom").resolve()))
         Path("custom").mkdir()
         write_urls("custom/profile_urls.txt")
 
@@ -427,3 +427,36 @@ class TestConfirmingApplications:
         monkeypatch.setattr(display, "prompt", lambda *a, **k: "")
 
         assert commands._confirm_application(Job(job_id="1"), {}, []) is False
+
+
+class TestOneDataFolder:
+    def test_old_data_here_is_copied_once(self, monkeypatch, tmp_path):
+        from linkedin_spider.cli.main import adopt_local_data
+        from linkedin_spider.utils import config
+
+        monkeypatch.setenv("DATA_DIR", str(tmp_path / "home" / "data"))
+        Path("data/cvs").mkdir(parents=True)
+        Path("data/me.json").write_text("{}")
+        warn = MagicMock()
+        monkeypatch.setattr(display, "warning", warn)
+
+        adopt_local_data()
+
+        assert (config.data_dir / "me.json").read_text() == "{}"
+        assert Path("data/me.json").exists()
+        warn.assert_not_called()
+
+        adopt_local_data()
+
+        warn.assert_called_once()
+
+    def test_nothing_to_do_without_old_data(self, monkeypatch, tmp_path):
+        from linkedin_spider.cli.main import adopt_local_data
+        from linkedin_spider.utils import config
+
+        monkeypatch.setenv("DATA_DIR", str(tmp_path / "home" / "data"))
+        Path("data").mkdir()
+
+        adopt_local_data()
+
+        assert not config.data_dir.exists()
