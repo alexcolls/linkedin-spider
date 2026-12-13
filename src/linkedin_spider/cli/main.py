@@ -424,6 +424,16 @@ def apply(
 
 
 @app.command()
+def applications(
+    check: bool = typer.Option(
+        False, "--check", help="Ask LinkedIn first where each application stands"
+    ),
+):
+    """List your applications and their status; --check updates them from LinkedIn."""
+    _run(lambda: commands.run_applications(check))
+
+
+@app.command()
 def worker():
     """Run in distributed worker mode (unsupported and not working, see docs/distributed/README-K8S.md)."""
     from linkedin_spider.core.worker import start_worker

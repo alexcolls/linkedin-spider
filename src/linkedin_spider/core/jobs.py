@@ -1,8 +1,9 @@
 """Find open LinkedIn jobs from a plain-language request and save them as CSV."""
 
 import csv
+import json
 import re
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, fields
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Literal, Optional
 from urllib.parse import parse_qs, urlencode, urlparse
@@ -14,7 +15,7 @@ from linkedin_spider import ai
 from linkedin_spider.core.browser import browser
 from linkedin_spider.core.profile_parser import SessionBlocked, raise_if_blocked
 from linkedin_spider.models import is_linkedin_url
-from linkedin_spider.utils import exporter, logger
+from linkedin_spider.utils import config, exporter, logger
 from linkedin_spider.utils.export import create_private_file, neutralize_formula
 
 # LinkedIn's logged-out job pages. Their markup is plain HTML with stable class names,
@@ -341,14 +342,53 @@ def search_jobs(plan: SearchPlan) -> List[Job]:
     return list(found.values())[: plan.max_results]
 
 
+# --- Everything about one job, kept in data/jobs/<job_id>.json --------------------
+
+
+def job_path(job_id: str) -> Path:
+    if not job_id.isdigit():
+        raise ValueError(f"Not a LinkedIn job id: {job_id!r}")
+    return config.data_dir / "jobs" / f"{job_id}.json"
+
+
+def load_saved_job(job_id: str) -> Dict[str, Any]:
+    """What's kept about a job: its posting, and what you sent if you applied."""
+    path = job_path(job_id)
+    return json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
+
+
+def save_job(job: Job, **extra: Any) -> Path:
+    """Keep a job's posting, plus anything in extra, next to what's kept already."""
+    data = {**load_saved_job(job.job_id), **asdict(job), **extra}
+    path = create_private_file(job_path(job.job_id))
+    path.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
+    return path
+
+
+def posting_saved(job_id: str) -> bool:
+    """Whether the job's posting was read before, so reading it needs no page load."""
+    return bool(load_saved_job(job_id).get("description"))
+
+
 def fetch_job(job: Job) -> Job:
     """
     Fill in a job's description from its logged-out posting page.
+
+    A posting read once is kept in data/jobs and taken from there afterwards, so
+    it's still there after the job closes.
 
     Raises:
         ValueError: If the posting has no description (it may be closed)
         SessionBlocked: If LinkedIn showed a login wall instead
     """
+    saved = load_saved_job(job.job_id)
+    if saved.get("description"):
+        for f in fields(job):
+            value = saved.get(f.name)
+            if not getattr(job, f.name) and isinstance(value, str):
+                setattr(job, f.name, value)
+        return job
+
     browser.get(GUEST_POSTING_URL.format(job.job_id))
     raise_if_blocked(browser.current_url)
     soup = BeautifulSoup(browser.page_source, "lxml")
@@ -371,6 +411,7 @@ def fetch_job(job: Job) -> Job:
 
     criteria = _text(soup, ".description__job-criteria-list", "\n")
     job.description = "\n\n".join(part for part in (description, criteria) if part)
+    save_job(job)
     return job
 
 

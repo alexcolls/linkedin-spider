@@ -11,6 +11,11 @@ from rich.table import Table
 from linkedin_spider import ai
 from linkedin_spider.cli import display
 from linkedin_spider.core import browser, google_scraper, scraper
+from linkedin_spider.core.applications import (
+    applications,
+    applied_job_ids,
+    check_statuses,
+)
 from linkedin_spider.core.apply import MAX_APPLICATIONS_PER_RUN, apply_to_jobs
 from linkedin_spider.core.cv import (
     CVError,
@@ -384,6 +389,12 @@ def run_find_jobs(
         return None
 
     jobs = search_jobs(plan)
+    done = applied_job_ids()
+    if any(job.job_id in done for job in jobs):
+        display.info(
+            f"Left out {sum(job.job_id in done for job in jobs)} jobs you applied to"
+        )
+        jobs = [job for job in jobs if job.job_id not in done]
     if not jobs:
         display.warning("No jobs found")
         return None
@@ -719,3 +730,59 @@ def apply_command():
         )
     )
     display.prompt("\nPress Enter to continue")
+
+
+# --- Applications, messages and notes -------------------------------------------
+
+STATUS_STYLES = {
+    "viewed": "cyan",
+    "downloaded": "green",
+    "rejected": "red",
+    "closed": "dim",
+}
+
+
+def run_applications(check: bool = False) -> List[Dict[str, str]]:
+    """Show your applications and where each stands, after asking LinkedIn if check."""
+    if check:
+        counts = check_statuses()
+        display.success(
+            f"From LinkedIn: {counts['changed']} changed, {counts['new']} you applied "
+            f"to elsewhere, {counts['unchanged']} unchanged"
+        )
+        display.info(
+            "Applications on company sites (Greenhouse, Lever) aren't on LinkedIn's "
+            "list: their news comes by email."
+        )
+
+    rows = applications()
+    if not rows:
+        display.info("No applications yet")
+        return rows
+
+    table = Table(title=f"Applications ({len(rows)})")
+    table.add_column("Applied", style="dim")
+    table.add_column("Title", style="cyan")
+    table.add_column("Company", style="green")
+    table.add_column("Status")
+    table.add_column("Sent", style="dim")
+    for row in rows:
+        sent = ["CV"] if row["cv"] else []
+        if find_cover_letter(row["job_id"]):
+            sent.append("letter")
+        style = STATUS_STYLES.get(row["status"], "")
+        table.add_row(
+            escape(row["applied"][:10]),
+            escape(row["title"]),
+            escape(row["company"]),
+            f"[{style}]{escape(row['status'])}[/{style}]"
+            if style
+            else escape(row["status"]),
+            " + ".join(sent),
+        )
+    display.console.print(table)
+    display.info(
+        f"Each job's posting and what its application sent are kept in "
+        f"{config.data_dir / 'jobs'}"
+    )
+    return rows

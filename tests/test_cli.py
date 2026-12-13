@@ -406,6 +406,36 @@ class TestFindingJobs:
 
         assert [j.job_id for j in write.call_args.args[0]] == ["2"]
 
+    def test_jobs_you_applied_to_are_left_out(self, monkeypatch):
+        from linkedin_spider.core.applications import log_outcome
+        from linkedin_spider.core.jobs import Job, Search, SearchPlan
+
+        monkeypatch.setattr(
+            commands,
+            "plan_search",
+            lambda *a: SearchPlan(
+                questions=[],
+                summary="python",
+                searches=[Search(keywords="python", location="")],
+                workplace=[],
+                experience=[],
+                job_types=[],
+                posted_within_days=0,
+                easy_apply_only=False,
+                max_results=10,
+            ),
+        )
+        monkeypatch.setattr(
+            commands, "search_jobs", lambda p: [Job(job_id="1"), Job(job_id="2")]
+        )
+        log_outcome(Job(job_id="1"), "applied")
+        write = MagicMock(return_value=Path("jobs.csv"))
+        monkeypatch.setattr(commands, "write_jobs_csv", write)
+
+        commands.run_find_jobs("python", rank=False, confirm=False)
+
+        assert [j.job_id for j in write.call_args.args[0]] == ["2"]
+
 
 class TestConfirmingApplications:
     def test_view_opens_the_documents_then_asks_again(self, monkeypatch, tmp_path):
