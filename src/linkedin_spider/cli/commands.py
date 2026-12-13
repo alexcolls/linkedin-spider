@@ -45,12 +45,14 @@ from linkedin_spider.core.jobs import (
     fetch_job,
     load_jobs,
     plan_search,
+    posting_saved,
     rank_jobs,
     search_jobs,
     write_jobs_csv,
 )
 from linkedin_spider.core.profile_parser import SessionBlocked
 from linkedin_spider.core.scraper import MAX_CONNECTS_PER_RUN
+from linkedin_spider.core.workers import Workers
 from linkedin_spider.utils import config, exporter, logger
 from linkedin_spider.utils.export import create_private_file, load_urls, save_urls
 
@@ -525,33 +527,25 @@ def run_build_cvs(
     review: Optional[bool] = None,
     auto: Optional[bool] = None,
 ) -> List[Path]:
-    """Build a tailored CV (and cover letter) for each job that doesn't have one."""
+    """
+    Build a tailored CV (and cover letter) for each job that doesn't have one.
+
+    The browser reads the postings one by one while several CVs are written at
+    once. New documents still come to you one at a time to approve.
+    """
     me = _require_me()
     jobs = _jobs_from(jobs_file)
     approve = _approver(auto)
-    paths = []
+    paths: List[Path] = []
+    futures: Dict[str, Any] = {}
 
-    for i, job in enumerate(jobs, 1):
-        step = f"[{i}/{len(jobs)}]"
-        cv_path = None if rebuild else find_cv(job.job_id)
-        cover = None if rebuild else find_cover_letter(job.job_id)
-        need_cover = cover_letters and cover is None
+    with Workers() as workers:
+        shown = (
+            (lambda path, kind: workers.ask(approve, path, kind)) if approve else None
+        )
 
-        try:
-            if cv_path and docx and not cv_path.with_suffix(".docx").exists():
-                saved = TailoredCV.model_validate_json(
-                    cv_path.with_suffix(".json").read_text(encoding="utf-8")
-                )
-                write_docx(saved, me, cv_path.with_suffix(".docx"))
-
-            if cv_path and not need_cover:
-                display.info(f"{step} Already built: {cv_path}")
-                paths.append(cv_path)
-                continue
-
-            fetch_job(job)
+        def build(job: Job, cv_path: Optional[Path], need_cover: bool) -> Path:
             if cv_path is None:
-                display.info(f"{step} Writing the CV for {job.label}")
                 cv_path = build_cv(
                     me,
                     job,
@@ -560,22 +554,58 @@ def run_build_cvs(
                     design=design,
                     photo=photo,
                     review=review,
-                    approve=approve,
+                    approve=shown,
                 )
                 display.success(str(cv_path))
             if need_cover:
-                display.info(f"{step} Writing the cover letter for {job.label}")
                 letter = build_cover_letter(
-                    me, job, review=review, photo=photo, approve=approve
+                    me, job, review=review, photo=photo, approve=shown
                 )
                 display.success(str(letter))
-            paths.append(cv_path)
+            return cv_path
+
+        for i, job in enumerate(jobs, 1):
+            step = f"[{i}/{len(jobs)}]"
+            cv_path = None if rebuild else find_cv(job.job_id)
+            cover = None if rebuild else find_cover_letter(job.job_id)
+            need_cover = cover_letters and cover is None
+            saved = True
+
+            try:
+                if cv_path and docx and not cv_path.with_suffix(".docx").exists():
+                    done = TailoredCV.model_validate_json(
+                        cv_path.with_suffix(".json").read_text(encoding="utf-8")
+                    )
+                    write_docx(done, me, cv_path.with_suffix(".docx"))
+
+                if cv_path and not need_cover:
+                    display.info(f"{step} Already built: {cv_path}")
+                    paths.append(cv_path)
+                    continue
+
+                saved = posting_saved(job.job_id)
+                fetch_job(job)
+                what = "the CV" if cv_path is None else "the cover letter"
+                display.info(f"{step} Writing {what} for {job.label}")
+                futures[job.job_id] = (
+                    job,
+                    workers.submit(build, job, cv_path, need_cover),
+                )
+            except (CVError, ValueError) as e:
+                display.error(f"{job.label or job.url}: {e}")
+
+            workers.serve()
+            # Only after reading the posting from LinkedIn
+            if not saved and i < len(jobs):
+                browser.random_delay()
+
+        workers.wait(future for _, future in futures.values())
+
+    for job, future in futures.values():
+        try:
+            paths.append(future.result())
         except (CVError, ValueError) as e:
             display.error(f"{job.label or job.url}: {e}")
-
-        # Only reached after reading the posting from LinkedIn
-        if i < len(jobs):
-            browser.random_delay()
 
     if not paths:
         # Fail the command (exit 1) and a chat task, so nothing goes on without CVs
