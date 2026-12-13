@@ -8,6 +8,22 @@ From 0.5.0, entries are written by python-semantic-release from Conventional Com
 
 <!-- version list -->
 
+## v0.6.0 (2026-12-13)
+
+### Features
+
+- **cli**: Animate the spider in the intro, while thinking, in the toolbar and the menu
+  ([`251c9bc`](https://github.com/alexcolls/linkedin-spider/commit/251c9bce0b6dadee19c1d7fa1eed29fdb74e1311))
+
+- **cli**: Draw a 3D spider in braille dots
+  ([`c096c8a`](https://github.com/alexcolls/linkedin-spider/commit/c096c8a815a55a9bb9acd52d5b763f8120600c56))
+
+### Refactoring
+
+- **cli**: Check for Windows before the menu reads keys
+  ([`e7e2f8f`](https://github.com/alexcolls/linkedin-spider/commit/e7e2f8ff66c8ddcffcaa97325e0752be44946abf))
+
+
 ## v0.5.1 (2026-12-11)
 
 ### Bug Fixes
