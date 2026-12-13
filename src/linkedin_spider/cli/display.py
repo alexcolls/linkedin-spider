@@ -91,6 +91,7 @@ EXAMPLES = [
     "Read my LinkedIn profile",
     "Find remote Python backend jobs in Spain posted this week",
     "Build CVs and cover letters for the best 5 jobs, then apply",
+    "Check my applications and answer my LinkedIn messages",
 ]
 SLASH_COMMANDS = {
     "/status": "what's saved: profile, jobs, CVs, applications",
@@ -98,7 +99,7 @@ SLASH_COMMANDS = {
     "/stop": "stop the running task",
     "/menu": "the classic menu",
     "/login": "sign in to Claude, or save an API key",
-    "/clear": "start a new conversation",
+    "/clear": "start a new conversation (the last one is kept and continued)",
     "/help": "this list",
     "/exit": "leave",
 }
