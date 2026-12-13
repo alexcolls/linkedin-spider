@@ -1,12 +1,14 @@
 """Display utilities for CLI interface."""
 
-import itertools
+import math
+import os
 import sys
 import threading
 import time
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional
 
+from rich.align import Align
 from rich.color import Color, blend_rgb
 from rich.console import Console, Group
 from rich.live import Live
@@ -16,6 +18,7 @@ from rich.style import Style
 from rich.table import Table
 from rich.text import Text
 
+from linkedin_spider.cli import spider3d
 from linkedin_spider.models import Profile
 
 console = Console()
@@ -44,52 +47,37 @@ def load_ascii_art(filename: str) -> str:
         return ""
 
 
-def show_welcome():
-    """Display welcome screen with ASCII art."""
-    spider_art = load_ascii_art("spider.txt")
-    banner = load_ascii_art("banner.txt")
-
-    console.clear()
-    console.print()
-
-    # Display spider art first
-    if spider_art:
-        console.print(spider_art, style="bold red")
-
-    # Display banner
-    if banner:
-        console.print(banner, style="bold blue", justify="center")
-    else:
-        # Fallback if banner file not found
-        console.print(
-            Panel(
-                "[bold white]LinkedIn Spider[/bold white]\n"
-                "[dim]A professional CLI tool for scraping LinkedIn profiles via Google Search[/dim]",
-                border_style="green",
-            )
-        )
-
-
 CYAN = Color.parse("#00d7ff").get_truecolor()
 BLUE = Color.parse("#1e50dc").get_truecolor()
+FPS = 20
 
 
 def play_intro():
-    """The spider drops down its thread, then the banner appears. Ctrl+C skips it."""
+    """
+    The spider drops down its thread, spinning, and settles facing you with its
+    legs paddling. Then the banner appears. Ctrl+C skips it.
+    """
     if not console.is_terminal:
         return
-    art = load_ascii_art("spider.txt").rstrip("\n").split("\n")
     banner = load_ascii_art("banner.txt").rstrip("\n").split("\n")
-    thread = list(itertools.takewhile(lambda line: line.strip() == "|", art))
-    body = art[len(thread) :]
 
     console.clear()
     try:
         with Live(console=console, auto_refresh=False) as live:
-            for drop in range(len(thread) + 1):
-                frame = Text("\n".join(thread[:drop] + body), style="bold red")
-                live.update(frame, refresh=True)
-                time.sleep(0.12)
+            # Timed by the clock: a slow terminal drops frames, not speed
+            start = time.monotonic()
+            while (t := time.monotonic() - start) < 2.4:
+                ease = 1 - (1 - min(t / 1.6, 1)) ** 3
+                spider = spider3d.frame(
+                    40,
+                    14,
+                    yaw=-math.pi / 2 + 0.5 + (1 - ease) * 3 * math.pi,
+                    step=t * 7,
+                    drop=(ease - 1) * 1.2,
+                    thread=True,
+                )
+                live.update(Align.center(spider), refresh=True)
+                time.sleep(1 / FPS)
         for i, line in enumerate(banner):
             colour = blend_rgb(CYAN, BLUE, i / max(len(banner) - 1, 1))
             style = Style(color=Color.from_triplet(colour), bold=True)
@@ -166,30 +154,12 @@ def show_chat_welcome(status: Dict[str, Any]):
     )
 
 
-def get_key():
-    """Get a single keypress from the user."""
-    # Unix only. On other platforms this raises, and the menu falls back to typed input.
-    import termios
-    import tty
-
-    fd = sys.stdin.fileno()
-    old_settings = termios.tcgetattr(fd)
-    try:
-        tty.setraw(sys.stdin.fileno())
-        ch = sys.stdin.read(1)
-        # Handle arrow keys (ESC sequences)
-        if ch == "\x1b":
-            ch = sys.stdin.read(2)
-        return ch
-    finally:
-        termios.tcsetattr(fd, termios.TCSADRAIN, old_settings)
-
-
-def show_menu(selected_index: int = 0):
-    """Display interactive menu options with selection highlight.
+def menu_panel(selected_index: int, t: float) -> Panel:
+    """The menu with the selection highlighted, and the spider walking beside it.
 
     Args:
         selected_index: Currently selected menu item index
+        t: Seconds into the animation
     """
     menu_items = [
         ("1", "🔍  Search & Collect Profile URLs"),
@@ -220,12 +190,14 @@ def show_menu(selected_index: int = 0):
         else:
             menu_table.add_row(" ", option, description)
 
-    console.print(
-        Panel(
-            menu_table,
-            title="[bold yellow]Main Menu[/bold yellow] [dim](Use ↑↓ arrows and Enter, or type number)[/dim]",
-            border_style="yellow",
-        )
+    layout = Table.grid(padding=(0, 2))
+    layout.add_column()
+    layout.add_column(no_wrap=True, overflow="crop", vertical="middle")
+    layout.add_row(menu_table, spider3d.frame(22, 10, yaw=0.8 * t, step=5 * t))
+    return Panel(
+        layout,
+        title="[bold yellow]Main Menu[/bold yellow] [dim](Use ↑↓ arrows and Enter, or type number)[/dim]",
+        border_style="yellow",
     )
 
 
@@ -374,30 +346,38 @@ def interactive_menu_select() -> str:
     selected_index = 0
 
     try:
-        while True:
-            # Clear and redraw menu
-            console.clear()
-            show_welcome()
-            show_menu(selected_index)
+        # Unix only. Elsewhere, or without a terminal, fall back to typed input
+        import select
+        import termios
+        import tty
 
-            # Get user input
-            console.print("\n[dim]Select option: [/dim]", end="")
-            key = get_key()
-
-            # Handle arrow keys
-            if key == "[A":  # Up arrow
-                selected_index = (selected_index - 1) % len(menu_items)
-            elif key == "[B":  # Down arrow
-                selected_index = (selected_index + 1) % len(menu_items)
-            elif key == "\r" or key == "\n":  # Enter
-                return menu_items[selected_index]
-            elif key in menu_items:  # Direct number input
-                return key
-            elif key == "\x03":  # Ctrl+C
-                raise KeyboardInterrupt
+        fd = sys.stdin.fileno()
+        old_settings = termios.tcgetattr(fd)
     except Exception:
-        # Fallback to text input if arrow keys don't work
         return prompt("Select an option")
+
+    console.clear()
+    console.print(load_ascii_art("banner.txt"), style="bold blue", justify="center")
+    # cbreak, not raw: output newlines still work, and Ctrl+C still interrupts
+    tty.setcbreak(fd)
+    try:
+        with Live(console=console, auto_refresh=False) as live:
+            while True:
+                live.update(menu_panel(selected_index, time.monotonic()), refresh=True)
+                if not select.select([fd], [], [], 1 / FPS)[0]:
+                    continue
+                # os.read, not sys.stdin: a buffered read would hide keys from select
+                key = os.read(fd, 3).decode(errors="ignore")
+                if key == "\x1b[A":  # Up arrow
+                    selected_index = (selected_index - 1) % len(menu_items)
+                elif key == "\x1b[B":  # Down arrow
+                    selected_index = (selected_index + 1) % len(menu_items)
+                elif key in ("\r", "\n"):
+                    return menu_items[selected_index]
+                elif key in menu_items:
+                    return key
+    finally:
+        termios.tcsetattr(fd, termios.TCSADRAIN, old_settings)
 
 
 def prompt(message: str, default: Optional[str] = None) -> str:
