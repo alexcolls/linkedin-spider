@@ -434,6 +434,12 @@ def applications(
 
 
 @app.command()
+def notes():
+    """Edit your notes: facts beyond your LinkedIn profile for CVs, forms and replies."""
+    _run(commands.run_notes)
+
+
+@app.command()
 def worker():
     """Run in distributed worker mode (unsupported and not working, see docs/distributed/README-K8S.md)."""
     from linkedin_spider.core.worker import start_worker

@@ -541,3 +541,95 @@ class TestPhoto:
         assert 'class="photo"' in m.render_html(
             make_cv(), make_me(), photo=m.load_photo()
         )
+
+
+class TestSmarterCVs:
+    def test_notes_and_preferences_reach_the_writer_and_reviewer(
+        self, monkeypatch, printer
+    ):
+        m.notes_path().parent.mkdir(parents=True, exist_ok=True)
+        m.notes_path().write_text(m.NOTES_TEMPLATE + "Cut API latency by 40%\n")
+        m.remember_feedback("CV", "Keep it to  one page")
+        told = []
+        replies = {
+            "TailoredCV": [make_cv()],
+            "Review": [agents.Review(approved=True, issues=[])],
+        }
+
+        def ask(schema, system, messages, effort="medium"):
+            told.append((schema.__name__, system))
+            messages.append({"role": "assistant", "content": "{}"})
+            return replies[schema.__name__].pop(0)
+
+        monkeypatch.setattr(cv_module.ai, "ask", ask)
+
+        m.build_cv(make_me(), JOB, design=False, review=True, photo=False)
+
+        assert [name for name, _ in told] == ["TailoredCV", "Review"]
+        for _, system in told:
+            assert "Cut API latency by 40%" in system
+            assert "- CV: Keep it to one page" in system
+            assert "Facts about you" not in system
+
+    def test_your_changes_are_kept_for_later_cvs(self, monkeypatch, printer):
+        Claude(monkeypatch, TailoredCV=[make_cv(), make_cv()])
+        answers = iter(["No photo, and shorter", "y"])
+
+        m.build_cv(
+            make_me(),
+            JOB,
+            design=False,
+            review=False,
+            photo=False,
+            approve=lambda *_: next(answers),
+        )
+
+        assert m.load_preferences() == "- CV: No photo, and shorter"
+        assert private(m.preferences_path())
+
+    def test_key_terms_are_found_as_whole_words_anywhere(self):
+        cv = make_cv(
+            keywords=["python 3", "Built  APIs", "BSc", "Go", "Senior Engineer"]
+        )
+
+        assert m.missing_keywords(cv) == ["Go"]
+
+    def test_missing_key_terms_get_one_round(self, monkeypatch, printer):
+        cv = make_cv(keywords=["Python 3", "Kubernetes"])
+        claude = Claude(monkeypatch, TailoredCV=[cv, cv])
+
+        assert m.build_cv(make_me(), JOB, design=False, review=False, photo=False)
+
+        turns = [content for name, content in claude.seen if name == "TailoredCV"]
+        assert len(turns) == 2
+        assert "doesn't use them: Kubernetes." in turns[1]
+
+    def test_a_similar_jobs_cv_and_design_are_reused(self, monkeypatch, printer):
+        Claude(
+            monkeypatch,
+            TailoredCV=[make_cv()],
+            Design=[design(), design(approved=True)],
+        )
+        jobs_module.save_job(JOB)
+        m.build_cv(make_me(), JOB, design=True, review=False, photo=False)
+        alike = jobs_module.Job(
+            job_id="43", title="Senior Backend Engineer", company="Beta"
+        )
+        # No Design replies: the designer must not be asked
+        claude = Claude(monkeypatch, TailoredCV=[make_cv()])
+
+        m.build_cv(make_me(), alike, design=True, review=False, photo=False)
+
+        assert [name for name, _ in claude.seen] == ["TailoredCV"]
+        assert "<similar_cv>" in claude.seen[0][1]
+        assert m.load_style("43") == m.load_style("42")
+
+    def test_other_jobs_start_from_scratch(self, monkeypatch, printer):
+        Claude(monkeypatch, TailoredCV=[make_cv()])
+        jobs_module.save_job(JOB)
+        m.build_cv(make_me(), JOB, design=False, review=False, photo=False)
+
+        assert (
+            m.similar_cv(jobs_module.Job(job_id="44", title="Data Scientist")) is None
+        )
+        assert m.similar_cv(JOB) is None

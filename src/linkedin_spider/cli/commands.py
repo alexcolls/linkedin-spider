@@ -1,9 +1,14 @@
 """CLI commands for LinkedIn Spider."""
 
+import os
+import shlex
+import subprocess
+import sys
 import webbrowser
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional
 
+import typer
 from rich.markup import escape
 from rich.panel import Panel
 from rich.table import Table
@@ -18,6 +23,7 @@ from linkedin_spider.core.applications import (
 )
 from linkedin_spider.core.apply import MAX_APPLICATIONS_PER_RUN, apply_to_jobs
 from linkedin_spider.core.cv import (
+    NOTES_TEMPLATE,
     CVError,
     Me,
     TailoredCV,
@@ -28,6 +34,8 @@ from linkedin_spider.core.cv import (
     find_cover_letter,
     find_cv,
     load_me,
+    notes_path,
+    preferences_path,
     save_me,
     write_docx,
 )
@@ -44,7 +52,7 @@ from linkedin_spider.core.jobs import (
 from linkedin_spider.core.profile_parser import SessionBlocked
 from linkedin_spider.core.scraper import MAX_CONNECTS_PER_RUN
 from linkedin_spider.utils import config, exporter, logger
-from linkedin_spider.utils.export import load_urls, save_urls
+from linkedin_spider.utils.export import create_private_file, load_urls, save_urls
 
 
 def search_profiles_command():
@@ -451,6 +459,10 @@ def run_capture_me(profile_url: Optional[str] = None, refresh: bool = False) -> 
         f"{len(me.education)} education entries, {len(me.skills)} skills"
     )
     display.warning("Review and edit it: every CV and form answer is built from it.")
+    display.info(
+        "Add what LinkedIn doesn't show (achievements, numbers, notice period, "
+        "salary expectations) with `linkedin-spider notes`."
+    )
     return me
 
 
@@ -786,3 +798,25 @@ def run_applications(check: bool = False) -> List[Dict[str, str]]:
         f"{config.data_dir / 'jobs'}"
     )
     return rows
+
+
+def run_notes() -> Path:
+    """Open your notes, the facts about you beyond your LinkedIn profile."""
+    path = notes_path()
+    if not path.exists():
+        create_private_file(path).write_text(NOTES_TEMPLATE, encoding="utf-8")
+    editor = os.environ.get("VISUAL") or os.environ.get("EDITOR")
+    if editor:
+        command = shlex.split(editor, posix=sys.platform != "win32")
+        subprocess.run([*command, str(path)], check=False)
+    else:
+        # The system's app for text files
+        typer.launch(str(path))
+    display.success(
+        f"Your notes are in {path}. CVs, cover letters, forms and message replies use them."
+    )
+    display.info(
+        f"Changes you ask for on CVs and letters are kept in {preferences_path()}. "
+        "Edit it to drop any."
+    )
+    return path
