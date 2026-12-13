@@ -1,6 +1,7 @@
 """Configuration management for LinkedIn Spider."""
 
 import os
+import sys
 from pathlib import Path
 from typing import Any, Dict, Optional
 
@@ -165,6 +166,31 @@ class Config:
     def vpn_switch_frequency(self) -> int:
         """Get VPN switch frequency."""
         return self.get("switch_frequency", 50, "vpn")
+
+    @property
+    def api_key_file(self) -> Path:
+        """Where `linkedin-spider login` keeps your Anthropic API key."""
+        base = (
+            os.getenv("APPDATA")
+            if sys.platform == "win32"
+            else os.getenv("XDG_CONFIG_HOME")
+        )
+        return (
+            Path(base or Path.home() / ".config")
+            / "linkedin-spider"
+            / "anthropic_api_key"
+        )
+
+    @property
+    def anthropic_api_key(self) -> str:
+        """ANTHROPIC_API_KEY from the environment or .env, else the key `login` saved."""
+        key = os.getenv("ANTHROPIC_API_KEY")
+        if key:
+            return key
+        try:
+            return self.api_key_file.read_text(encoding="utf-8").strip()
+        except OSError:
+            return ""
 
     @property
     def ai_model(self) -> str:

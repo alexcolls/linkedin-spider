@@ -55,7 +55,7 @@ LinkedIn Spider is a command-line tool that runs on your machine (macOS, Linux o
 - **Google Chrome or Chromium**
 - **Python 3.11.5+**: the installer sets it up if yours is missing or older
 - **A LinkedIn account**, to scrape profiles, capture your own profile and apply
-- **Claude API access** for the chat and the job hunter: an [Anthropic API key](https://console.anthropic.com) or an `ant auth login` profile
+- **Claude API access** for the chat and the job hunter: `linkedin-spider login` signs you in with your browser (needs the [`ant` CLI](https://platform.claude.com/docs/en/cli-sdks-libraries/cli/quickstart)) or saves an [Anthropic API key](https://platform.claude.com/keys/api-keys) for you
 
 ## Installation
 
@@ -108,7 +108,7 @@ Work in a folder of its own: your settings, credentials and results live there.
 
 ```bash
 mkdir -p ~/job-hunt && cd ~/job-hunt     # Windows: mkdir ~\job-hunt; cd ~\job-hunt
-linkedin-spider init      # writes config.yaml and a private .env with your credentials
+linkedin-spider init      # writes config.yaml and a private .env, and saves your Claude key
 linkedin-spider doctor    # checks Chrome, your LinkedIn login and Claude access
 linkedin-spider           # opens the chat
 ```
@@ -232,6 +232,7 @@ Run `linkedin-spider` with no command for the chat (`/menu` there opens the clas
 | Command | What it does |
 |---|---|
 | `init` | Write `config.yaml` and a private `.env` to the current folder |
+| `login` | Sign in to Claude, or save an API key for every folder |
 | `doctor` | Check Chrome, credentials and settings |
 | `jobs "<request>"` | Find, rank and save open jobs |
 | `me [profile-url]` | Capture your profile into `data/me.json`, and your photo |
@@ -251,7 +252,7 @@ Both files are read from the folder you run the command in, and `linkedin-spider
 | Variable | Used for |
 |---|---|
 | `LINKEDIN_EMAIL`, `LINKEDIN_PASSWORD` | Logging in to LinkedIn. A visible browser waits up to 5 minutes for 2FA or a check. |
-| `ANTHROPIC_API_KEY` | Claude, for the job hunter. Leave it out if you use `ant auth login`. |
+| `ANTHROPIC_API_KEY` | Optional. Overrides the key or sign-in from `linkedin-spider login`, which work in every folder. |
 
 **`config.yaml`** holds everything else ([full template](https://github.com/alexcolls/linkedin-spider/blob/main/config.yaml)). An environment variable with a setting's name in capitals overrides it, e.g. `HEADLESS=true`.
 
@@ -306,9 +307,9 @@ The `chromedriver` on your PATH belongs to a different Chrome version. Point `br
 </details>
 
 <details>
-<summary><b>Claude: "Set ANTHROPIC_API_KEY in .env or run `ant auth login`"</b></summary>
+<summary><b>Claude: "Run `linkedin-spider login`"</b></summary>
 
-Add your key to `.env` in the folder you run from (`linkedin-spider init --force` rewrites it), or log in with `ant auth login`. `linkedin-spider doctor` tells you which one it found.
+Run `linkedin-spider login` (or `/login` in the chat). It signs you in with your browser when the `ant` CLI is installed, and otherwise checks the API key you paste and saves it in your user's config folder, readable only by you, so it works from any folder. An `ANTHROPIC_API_KEY` in your environment or `.env` wins over both. `linkedin-spider doctor` tells you which one it found.
 </details>
 
 <details>

@@ -15,9 +15,9 @@ Another run, or a Chrome window it left open, still uses the saved browser profi
 
 The `chromedriver` on your PATH belongs to a different Chrome version. Point `browser.binary` in `config.yaml` at a matching browser (e.g. `/usr/bin/chromium`), or update or remove that chromedriver so Selenium fetches the right one. `linkedin-spider doctor` shows which versions it found.
 
-## Claude: "Set ANTHROPIC_API_KEY in .env or run `ant auth login`"
+## Claude: "Run `linkedin-spider login`"
 
-Add your key to `.env` in the folder you run from (`linkedin-spider init --force` rewrites it), or log in with `ant auth login`. `linkedin-spider doctor` tells you which one it found.
+Run `linkedin-spider login` (or `/login` in the chat). It signs you in with your browser when the `ant` CLI is installed, and otherwise checks the API key you paste and saves it in your user's config folder, readable only by you, so it works from any folder. An `ANTHROPIC_API_KEY` in your environment or `.env` wins over both. `linkedin-spider doctor` tells you which one it found.
 
 ## LinkedIn login fails or a run stops at a login wall
 

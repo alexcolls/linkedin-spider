@@ -12,7 +12,7 @@ Holds secrets, readable only by you:
 | Variable | Used for |
 |---|---|
 | `LINKEDIN_EMAIL`, `LINKEDIN_PASSWORD` | Logging in to LinkedIn. A visible browser waits up to 5 minutes for 2FA or a check. |
-| `ANTHROPIC_API_KEY` | Claude, for the job hunter. Leave it out if you use `ant auth login`. |
+| `ANTHROPIC_API_KEY` | Optional. Overrides the key or sign-in from `linkedin-spider login`, which work in every folder. |
 
 ## `config.yaml`
 

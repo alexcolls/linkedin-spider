@@ -97,6 +97,7 @@ SLASH_COMMANDS = {
     "/task": "the running or last task, with its log",
     "/stop": "stop the running task",
     "/menu": "the classic menu",
+    "/login": "sign in to Claude, or save an API key",
     "/clear": "start a new conversation",
     "/help": "this list",
     "/exit": "leave",
@@ -312,7 +313,7 @@ def show_help():
 
 [cyan]6. Build Tailored CVs[/cyan]
    A 1-2 page PDF per job, written only from your LinkedIn profile
-   (data/me.json) and focused on that job. Needs ANTHROPIC_API_KEY.
+   (data/me.json) and focused on that job. Needs `linkedin-spider login`.
 
 [cyan]7. Guided Easy Apply[/cyan]
    Fills each Easy Apply form with the job's CV and your answers, asks you

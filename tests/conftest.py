@@ -38,6 +38,7 @@ CONFIG_ENV_VARS = [
     "CV_REVIEW",
     "COVER_LETTERS",
     "AUTO_APPLY",
+    "ANTHROPIC_API_KEY",
 ]
 
 
@@ -48,6 +49,9 @@ def isolated_environment(tmp_path, monkeypatch):
     monkeypatch.setattr(config_module, "load_dotenv", lambda *_, **__: None)
     for name in CONFIG_ENV_VARS:
         monkeypatch.delenv(name, raising=False)
+    # Keys `login` saves go here, not to the developer's own config folder
+    for name in ("XDG_CONFIG_HOME", "APPDATA"):
+        monkeypatch.setenv(name, str(tmp_path / "user-config"))
 
     yield
 
