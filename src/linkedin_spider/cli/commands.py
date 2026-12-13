@@ -15,7 +15,7 @@ from rich.table import Table
 
 from linkedin_spider import ai
 from linkedin_spider.cli import display
-from linkedin_spider.core import browser, google_scraper, scraper
+from linkedin_spider.core import browser, google_scraper, messages, scraper
 from linkedin_spider.core.applications import (
     applications,
     applied_job_ids,
@@ -828,6 +828,54 @@ def run_applications(check: bool = False) -> List[Dict[str, str]]:
         f"{config.data_dir / 'jobs'}"
     )
     return rows
+
+
+def _review_reply(thread: messages.Thread, draft: messages.Draft) -> str:
+    """Show a drafted reply and ask whether to send it."""
+    lines = [f"[dim]{escape(draft.summary)}[/dim]", ""]
+    if draft.needs_you:
+        lines.append(f"[yellow]⚠ {escape(draft.reason or 'Check this one')}[/yellow]")
+    lines.append(escape(draft.reply) if draft.reply else "[dim](no reply needed)[/dim]")
+    display.console.print(
+        Panel(
+            "\n".join(lines),
+            title=f"[bold]{escape(thread.name)}[/bold]",
+            subtitle=escape(thread.url),
+            border_style="yellow",
+        )
+    )
+    return display.prompt(
+        "Send this reply? [y]es / [n]o / or type what to change", default="n"
+    )
+
+
+def run_inbox(auto: Optional[bool] = None) -> Dict[str, List[str]]:
+    """Draft replies to the LinkedIn messages waiting on you, and send them."""
+    me = _require_me()
+    auto = config.auto_reply if auto is None else auto
+    limit = messages.MAX_REPLIES_PER_RUN
+    if auto:
+        display.warning(
+            "⚠️  Automatic mode: replies that commit you to nothing are sent from "
+            f"your LinkedIn account without asking, up to {limit} per run.\n"
+            "   Anything about dates, money, offers or your contact details is left "
+            "for you."
+        )
+    else:
+        display.warning(
+            "⚠️  This sends real messages from your LinkedIn account. You see each "
+            f"draft first, up to {limit} replies per run."
+        )
+
+    done = messages.reply_to_messages(me, None if auto else _review_reply, auto)
+    display.success(
+        f"{len(done['sent'])} sent, {len(done['skipped'])} skipped, "
+        f"{len(done['left'])} left for you"
+    )
+    for line in done["left"]:
+        display.warning(f"Left for you: {line}")
+    display.info(f"Every conversation handled is logged in {messages.log_path()}")
+    return done
 
 
 def run_notes() -> Path:

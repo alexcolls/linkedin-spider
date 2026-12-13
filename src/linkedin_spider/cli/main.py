@@ -434,6 +434,19 @@ def applications(
 
 
 @app.command()
+def inbox(
+    auto: Optional[bool] = typer.Option(
+        None,
+        "--auto/--no-auto",
+        help="Send the replies that commit you to nothing without asking; leave "
+        "the rest for you (default: messages.auto)",
+    ),
+):
+    """Answer the LinkedIn messages waiting on you: Claude drafts, you send."""
+    _run(lambda: commands.run_inbox(auto))
+
+
+@app.command()
 def notes():
     """Edit your notes: facts beyond your LinkedIn profile for CVs, forms and replies."""
     _run(commands.run_notes)

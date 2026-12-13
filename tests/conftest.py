@@ -37,6 +37,7 @@ CONFIG_ENV_VARS = [
     "CV_REVIEW",
     "COVER_LETTERS",
     "AUTO_APPLY",
+    "AUTO_REPLY",
     "ANTHROPIC_API_KEY",
 ]
 

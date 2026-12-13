@@ -237,6 +237,11 @@ class Config:
         return self._switch("auto_apply", "auto", "apply", False)
 
     @property
+    def auto_reply(self) -> bool:
+        """Send safe replies to LinkedIn messages without asking you first."""
+        return self._switch("auto_reply", "auto", "messages", False)
+
+    @property
     def data_dir(self) -> Path:
         """
         Where everything is saved. A relative path is inside app_home, so your

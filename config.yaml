@@ -60,6 +60,12 @@ apply:
   # your profile and saved answers can't answer are skipped.
   auto: false
 
+messages:
+  # Reply to LinkedIn messages with no human in the loop: drafts that commit you
+  # to nothing (no dates, money, offers or contact details) are sent by
+  # themselves, at most 10 per run. The rest are left for you.
+  auto: false
+
 export:
   # Where everything is saved. A relative path is inside
   # ~/.local/share/linkedin-spider, so it's the same from any folder.
