@@ -8,6 +8,7 @@ Run `linkedin-spider` with no command for [the chat](/docs/chat/) (`/menu` there
 | Command | What it does |
 |---|---|
 | `init` | Write `config.yaml` and a private `.env` to the current folder |
+| `login` | Sign in to Claude, or save an API key for every folder |
 | `doctor` | Check Chrome, credentials and settings |
 | `jobs "<request>"` | [Find, rank and save open jobs](/docs/jobs/) |
 | `me [profile-url]` | [Capture your profile](/docs/cv/#your-profile) into `data/me.json`, and your photo |
