@@ -8,6 +8,22 @@ From 0.5.0, entries are written by python-semantic-release from Conventional Com
 
 <!-- version list -->
 
+## v0.7.0 (2026-12-13)
+
+### Documentation
+
+- Explain signing in to Claude with `linkedin-spider login`
+  ([`7ef9ec9`](https://github.com/alexcolls/linkedin-spider/commit/7ef9ec92a5f442e5c02e3e367af9ac0b264e27ec))
+
+- **web**: Explain signing in to Claude with `linkedin-spider login`
+  ([`ddb105e`](https://github.com/alexcolls/linkedin-spider/commit/ddb105eaac7b92ab1a05135f546a8e2d161b1e4e))
+
+### Features
+
+- **auth**: Sign in to Claude with `login` and keep the API key per user
+  ([`0fb323a`](https://github.com/alexcolls/linkedin-spider/commit/0fb323ad3ef6d415aa1581b4bd77a482d09ba963))
+
+
 ## v0.6.0 (2026-12-13)
 
 ### Features
