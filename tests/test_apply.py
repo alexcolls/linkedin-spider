@@ -558,3 +558,69 @@ class TestAutomaticMode:
         assert seen["confirm"] is True and seen["asked"] == [""]
         assert seen["approve"] is None
         prompt.assert_not_called()
+
+
+class TestFaster:
+    def test_jobs_without_easy_apply_get_no_cv(self, monkeypatch, claude):
+        monkeypatch.setattr(apply_module, "find_cv", lambda job_id: None)
+        monkeypatch.setattr(
+            apply_module, "fetch_job", lambda job: setattr(job, "easy_apply", "no")
+        )
+        build = MagicMock(return_value=CV)
+        monkeypatch.setattr(apply_module, "build_cv", build)
+        page = FakePage()
+
+        counts = run(page, jobs(1))
+
+        assert counts["external"] == 1
+        build.assert_not_called()
+        assert page.opened == []
+
+    def test_new_cvs_come_here_to_be_approved(self, monkeypatch, claude):
+        import threading
+
+        monkeypatch.setattr(apply_module, "find_cv", lambda job_id: None)
+        monkeypatch.setattr(apply_module, "fetch_job", MagicMock())
+        here = threading.current_thread()
+        shown_on = []
+
+        def build(me, job, pages, **options):
+            assert threading.current_thread() is not here
+            options["approve"](CV, "CV")
+            return CV
+
+        def approve(path, kind):
+            shown_on.append(threading.current_thread())
+            return "y"
+
+        monkeypatch.setattr(apply_module, "build_cv", build)
+
+        assert run(FakePage(), jobs(3), approve=approve)["applied"] == 3
+        assert shown_on == [here] * 3
+
+    def test_what_was_sent_is_kept(self, claude):
+        known, _ = claude
+        known["Years of Python?"] = "5"
+        page = FakePage([Field(label="Years of Python?", kind="text", required=True)])
+
+        run(page, jobs(1))
+
+        sent = jobs_module.load_saved_job("0")["application"]
+        assert sent["answers"] == {"Years of Python?": "5"}
+        assert sent["documents"] == [str(CV)]
+
+
+def test_a_turned_down_cv_costs_no_wait(monkeypatch, browser, claude):
+    monkeypatch.setattr(apply_module, "find_cv", lambda job_id: None)
+    monkeypatch.setattr(apply_module, "fetch_job", MagicMock())
+
+    def build(me, job, pages, **options):
+        raise apply_module.CVError("You turned down the CV")
+
+    monkeypatch.setattr(apply_module, "build_cv", build)
+    page = FakePage()
+
+    assert run(page, jobs(2))["skipped"] == 2
+    assert page.opened == []
+    # One per posting read, none after the CVs were turned down
+    assert browser.random_delay.call_count == 2

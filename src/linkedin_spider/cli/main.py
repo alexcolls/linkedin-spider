@@ -1,5 +1,6 @@
 """Main CLI application for LinkedIn Spider."""
 
+import shutil
 import sys
 from enum import Enum
 from pathlib import Path
@@ -61,6 +62,29 @@ def interactive_menu():
             display.prompt("\nPress Enter to continue")
 
 
+def adopt_local_data():
+    """
+    Bring data from before it had one folder: it used to be ./data, wherever you ran
+    linkedin-spider. The first time, that's copied over; the original stays.
+    """
+    local = Path.cwd() / "data"
+    if local.resolve() == config.data_dir.resolve() or not any(
+        (local / name).exists() for name in ("me.json", "applications.csv", "cvs")
+    ):
+        return
+    if config.data_dir.exists():
+        display.warning(
+            f"{local} isn't used any more: your data is in {config.data_dir}. "
+            "Copy over anything you still need, then delete it."
+        )
+        return
+    shutil.copytree(local, config.data_dir)
+    display.success(
+        f"Copied your data from {local} to {config.data_dir}. It's kept there now, "
+        "whichever folder you run linkedin-spider from."
+    )
+
+
 @app.callback(invoke_without_command=True)
 def callback(
     ctx: typer.Context,
@@ -76,6 +100,7 @@ def callback(
     # These write nothing but what they're asked to, not even a log
     if ctx.invoked_subcommand not in ("version", "init", "doctor"):
         add_file_handler()
+        adopt_local_data()
 
     # If a subcommand is provided, don't run the interactive menu
     if ctx.invoked_subcommand is not None:
@@ -396,6 +421,35 @@ def apply(
             jobs_file, pages, cover_letters, external, auto, design, photo, review
         )
     )
+
+
+@app.command()
+def applications(
+    check: bool = typer.Option(
+        False, "--check", help="Ask LinkedIn first where each application stands"
+    ),
+):
+    """List your applications and their status; --check updates them from LinkedIn."""
+    _run(lambda: commands.run_applications(check))
+
+
+@app.command()
+def inbox(
+    auto: Optional[bool] = typer.Option(
+        None,
+        "--auto/--no-auto",
+        help="Send the replies that commit you to nothing without asking; leave "
+        "the rest for you (default: messages.auto)",
+    ),
+):
+    """Answer the LinkedIn messages waiting on you: Claude drafts, you send."""
+    _run(lambda: commands.run_inbox(auto))
+
+
+@app.command()
+def notes():
+    """Edit your notes: facts beyond your LinkedIn profile for CVs, forms and replies."""
+    _run(commands.run_notes)
 
 
 @app.command()

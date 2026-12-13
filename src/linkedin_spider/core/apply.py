@@ -3,13 +3,12 @@
 A person confirms every application before it's submitted.
 """
 
-import csv
 import re
 import time
+from concurrent.futures import Future
 from dataclasses import dataclass, field, replace
-from datetime import datetime
 from pathlib import Path
-from typing import Any, Callable, Dict, List, Optional, Protocol, Set
+from typing import Any, Callable, Dict, List, Optional, Protocol
 from urllib.parse import urlparse
 
 import yaml
@@ -24,6 +23,7 @@ from selenium.webdriver.common.keys import Keys
 from selenium.webdriver.support.ui import Select, WebDriverWait
 
 from linkedin_spider import ai
+from linkedin_spider.core.applications import applied_job_ids, log_outcome, record
 from linkedin_spider.core.browser import browser
 from linkedin_spider.core.cv import (
     Approve,
@@ -33,20 +33,20 @@ from linkedin_spider.core.cv import (
     build_cv,
     find_cover_letter,
     find_cv,
+    load_notes,
 )
-from linkedin_spider.core.jobs import Job, Question, fetch_job
+from linkedin_spider.core.jobs import Job, Question, fetch_job, posting_saved
 from linkedin_spider.core.profile_parser import SessionBlocked, raise_if_blocked
+from linkedin_spider.core.workers import Workers
 from linkedin_spider.models import is_linkedin_url
 from linkedin_spider.utils import config, logger
-from linkedin_spider.utils.export import create_private_file, neutralize_formula
+from linkedin_spider.utils.export import create_private_file
 
 # Applications are submitted one at a time, with a person confirming each.
 MAX_APPLICATIONS_PER_RUN = 10
 
 # Easy Apply forms have a handful of steps. More than this means a loop.
 MAX_STEPS = 12
-
-LOG_COLUMNS = ["time", "job_id", "url", "title", "company", "status", "cv", "apply_url"]
 
 # Company application systems whose single-page forms can be filled. Others, and
 # anything needing an account (Workday, Taleo...), are left to you.
@@ -183,16 +183,16 @@ class FormAnswers(BaseModel):
 
 FORM_SYSTEM = """\
 You answer job application form questions for a candidate, using only their \
-LinkedIn profile and the answers they've saved, both below.
+LinkedIn profile, their own notes and the answers they've saved, all below.
 
 - For a question with options, answer with one option copied exactly. For \
 checkboxes, join the chosen options with " | ".
 - Numbers, such as years of experience, are plain digits.
 - Years of experience with something: add up the profile's roles where it clearly \
 played a part. If the profile doesn't show it, answer null.
-- Anything the profile and saved answers don't settle is null: salary, notice \
-period, start date, visa, work permit, relocation, demographic or personal \
-questions. Never guess; the candidate will be asked instead."""
+- Anything the profile, notes and saved answers don't settle is null: salary, \
+notice period, start date, visa, work permit, relocation, demographic or \
+personal questions. Never guess; the candidate will be asked instead."""
 
 
 class Answerer:
@@ -241,7 +241,8 @@ class Answerer:
     def _ask_claude(self, fields: List[Field], saved: Dict[str, str]) -> Dict[str, str]:
         system = (
             f"{FORM_SYSTEM}\n\n<profile>\n{self.me.model_dump_json(indent=1)}\n"
-            f"</profile>\n\n<saved_answers>\n{yaml.safe_dump(saved, allow_unicode=True)}"
+            f"</profile>\n\n<notes>\n{load_notes()}\n</notes>\n\n"
+            f"<saved_answers>\n{yaml.safe_dump(saved, allow_unicode=True)}"
             "</saved_answers>"
         )
         questions = "\n".join(
@@ -374,42 +375,6 @@ def supported_ats(url: str) -> bool:
     )
 
 
-def log_path() -> Path:
-    return config.data_dir / "applications.csv"
-
-
-def applied_job_ids() -> Set[str]:
-    path = log_path()
-    if not path.exists():
-        return set()
-    with open(path, encoding="utf-8", newline="") as f:
-        return {
-            row["job_id"] for row in csv.DictReader(f) if row["status"] == "applied"
-        }
-
-
-def log_outcome(job: Job, status: str, cv_path: Optional[Path]):
-    """Append one outcome to data/applications.csv."""
-    path = log_path()
-    is_new = not path.exists()
-    create_private_file(path)
-    with open(path, "a", encoding="utf-8", newline="") as f:
-        writer = csv.DictWriter(f, fieldnames=LOG_COLUMNS)
-        if is_new:
-            writer.writeheader()
-        row = {
-            "time": datetime.now().isoformat(timespec="seconds"),
-            "job_id": job.job_id,
-            "url": job.url,
-            "title": job.title,
-            "company": job.company,
-            "status": status,
-            "cv": str(cv_path or ""),
-            "apply_url": job.apply_url,
-        }
-        writer.writerow({k: neutralize_formula(v) for k, v in row.items()})
-
-
 def apply_to_jobs(
     jobs: List[Job],
     me: Me,
@@ -427,6 +392,10 @@ def apply_to_jobs(
 ) -> Dict[str, int]:
     """
     Apply to jobs, building any missing CVs first.
+
+    Jobs are taken in batches of as many as can still be applied to. Each batch's
+    CVs are written several at a time (see core/workers.py) while the browser
+    reads the postings, then the batch is applied to one job at a time.
 
     Stops after MAX_APPLICATIONS_PER_RUN submitted applications. Declined and
     skipped jobs don't count towards that.
@@ -461,76 +430,73 @@ def apply_to_jobs(
     page = page or LinkedInApplyPage()
     external_page = external_page or ExternalApplyPage()
     done = applied_job_ids()
+    todo = [job for job in jobs if job.job_id not in done]
+    counts["already_applied"] = len(jobs) - len(todo)
 
     browser.start()
     if not browser.login_linkedin():
         logger.error("LinkedIn login required to apply")
         return counts
 
+    def write_letter(job: Job) -> Path:
+        logger.info(f"The form takes a cover letter: writing one for {job.label}")
+        return build_cover_letter(me, job, review=review, photo=photo, approve=approve)
+
     try:
-        for job in jobs:
-            if counts["applied"] >= MAX_APPLICATIONS_PER_RUN:
+        while todo:
+            room = MAX_APPLICATIONS_PER_RUN - counts["applied"]
+            if room <= 0:
                 logger.warning(
                     f"Stopped at the limit of {MAX_APPLICATIONS_PER_RUN} applications per run"
                 )
                 break
-            if job.job_id in done:
-                counts["already_applied"] += 1
-                continue
+            batch, todo = todo[:room], todo[room:]
 
-            cv_path = None
-            try:
-                cv_path = find_cv(job.job_id)
-                letter = find_cover_letter(job.job_id)
-                wants_letter = letter is None and cover_letters
-                # Read the posting now: once the form is open, leaving it loses it
-                if (cv_path is None or wants_letter) and not job.description:
-                    fetch_job(job)
-                if cv_path is None:
-                    cv_path = build_cv(
+            with Workers() as workers:
+                # Approvals come back here to be shown, one at a time
+                shown = (
+                    (lambda path, kind: workers.ask(approve, path, kind))
+                    if approve
+                    else None
+                )
+
+                def build(job: Job, shown: Optional[Approve] = shown) -> Path:
+                    return build_cv(
                         me,
                         job,
                         max_pages,
                         design=design,
                         photo=photo,
                         review=review,
-                        approve=approve,
+                        approve=shown,
                     )
 
-                def write_letter(job: Job = job) -> Path:
-                    logger.info(
-                        f"The form takes a cover letter: writing one for {job.label}"
+                cvs = {}
+                for job in batch:
+                    cvs[job.job_id] = _prepare(
+                        job, workers, build, cover_letters, external
                     )
-                    return build_cover_letter(
-                        me, job, review=review, photo=photo, approve=approve
-                    )
+                    workers.serve()
+                workers.wait(f for f in cvs.values() if f is not None)
 
-                documents = Documents(
-                    cv_path, letter, write_letter if wants_letter else None
+            for job in batch:
+                cv_future = cvs[job.job_id]
+                status, cv_path = _apply_one(
+                    job,
+                    cv_future,
+                    me,
+                    confirm,
+                    ask_user,
+                    page,
+                    external_page,
+                    external,
+                    write_letter if cover_letters else None,
                 )
-                answerer = Answerer(me, job, ask_user, documents)
-
-                status = apply_to_job(page, job, documents, answerer, confirm)
-                if status == "external":
-                    job.apply_url = page.external_url()
-                    if external and supported_ats(job.apply_url):
-                        status = apply_to_job(
-                            external_page, job, documents, answerer, confirm
-                        )
-            except (SessionBlocked, ai.AIError, KeyboardInterrupt):
-                raise
-            except (CVError, ValueError) as e:
-                logger.error(f"Skipped {job.label or job.url}: {e}")
-                _try_discard(page)
-                status = "skipped"
-            except Exception as e:
-                logger.error(f"Failed on {job.label or job.url}: {e}")
-                _try_discard(page)
-                status = "skipped"
-
-            counts[status] += 1
-            log_outcome(job, status, cv_path)
-            browser.random_delay()
+                counts[status] += 1
+                log_outcome(job, status, cv_path)
+                # Only after a form was opened: a turned-down CV loads no page
+                if cv_path is not None:
+                    browser.random_delay()
 
     except (SessionBlocked, ai.AIError) as e:
         logger.error(f"Stopped: {e}")
@@ -540,6 +506,105 @@ def apply_to_jobs(
         logger.warning("Interrupted")
 
     return counts
+
+
+def _failed(error: Exception) -> "Future[Path]":
+    future: "Future[Path]" = Future()
+    future.set_exception(error)
+    return future
+
+
+def _prepare(
+    job: Job,
+    workers: Workers,
+    build: Callable[[Job], Path],
+    cover_letters: bool,
+    external: bool,
+) -> "Optional[Future[Path]]":
+    """
+    Read the job's posting and start writing its CV on a worker.
+
+    Returns:
+        The CV to come, or None for a job without Easy Apply that won't be
+        applied to (so no CV is written for it)
+    """
+    cv_path = find_cv(job.job_id)
+    wants_letter = cover_letters and find_cover_letter(job.job_id) is None
+    saved = posting_saved(job.job_id)
+    try:
+        # Read the posting now: once the form is open, leaving it loses it
+        if not job.description and (cv_path is None or wants_letter or saved):
+            fetch_job(job)
+            if not saved:
+                browser.random_delay()
+    except ValueError as e:
+        return _failed(e)
+
+    if job.easy_apply == "no" and not external:
+        return None
+    if cv_path is not None:
+        done: "Future[Path]" = Future()
+        done.set_result(cv_path)
+        return done
+    return workers.submit(build, job)
+
+
+def _apply_one(
+    job: Job,
+    cv_future: "Optional[Future[Path]]",
+    me: Me,
+    confirm: Confirm,
+    ask_user: AskUser,
+    page: ApplyPage,
+    external_page: ApplyPage,
+    external: bool,
+    write_letter: Optional[Callable[[Job], Path]],
+) -> "tuple[str, Optional[Path]]":
+    """Apply to one job with its CV. Returns the outcome and the CV used."""
+    if cv_future is None:
+        logger.info(f"No Easy Apply for {job.label or job.url}: left to you")
+        return "external", None
+
+    cv_path = None
+    sent: Dict[str, Any] = {}
+
+    def confirm_and_keep(job: Job, answers: Dict[str, str], documents: List[Path]):
+        if not confirm(job, answers, documents):
+            return False
+        sent.update(answers=dict(answers), documents=list(documents))
+        return True
+
+    try:
+        cv_path = cv_future.result()  # Raises what stopped the CV being written
+        letter = find_cover_letter(job.job_id)
+        documents = Documents(
+            cv_path,
+            letter,
+            (lambda: write_letter(job)) if write_letter and letter is None else None,
+        )
+        answerer = Answerer(me, job, ask_user, documents)
+
+        status = apply_to_job(page, job, documents, answerer, confirm_and_keep)
+        if status == "external":
+            job.apply_url = page.external_url()
+            if external and supported_ats(job.apply_url):
+                status = apply_to_job(
+                    external_page, job, documents, answerer, confirm_and_keep
+                )
+    except (SessionBlocked, ai.AIError, KeyboardInterrupt):
+        raise
+    except (CVError, ValueError) as e:
+        logger.error(f"Skipped {job.label or job.url}: {e}")
+        _try_discard(page)
+        return "skipped", cv_path
+    except Exception as e:
+        logger.error(f"Failed on {job.label or job.url}: {e}")
+        _try_discard(page)
+        return "skipped", cv_path
+
+    if status == "applied":
+        record(job, sent.get("answers", {}), sent.get("documents", []))
+    return status, cv_path
 
 
 def _try_discard(page: ApplyPage):

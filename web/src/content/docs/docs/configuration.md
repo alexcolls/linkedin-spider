@@ -27,5 +27,6 @@ Holds everything else ([full template](https://github.com/alexcolls/linkedin-spi
 | `cv.review` / `cv.design` / `cv.photo` | `true` | The review agent, the design agent, your photo on CVs and letters |
 | `apply.cover_letters` | `true` | Write a cover letter when a form has a place for one |
 | `apply.auto` | `false` | Automatic mode: no previews, questions or confirmations |
-| `export.data_dir` | `data` | Where results are saved |
+| `messages.auto` | `false` | Send replies that commit you to nothing without asking |
+| `export.data_dir` | `data` | Where everything is saved; a relative path is inside `~/.local/share/linkedin-spider` |
 | `export.default_format` | `csv` | `csv`, `json` or `excel` |

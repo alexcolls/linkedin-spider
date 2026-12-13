@@ -16,6 +16,10 @@ linkedin-spider cv --pages 1 --cover-letters
 It's the only source of facts for every CV, cover letter and form answer. Run `me --refresh` after you update LinkedIn, or `me --photo-only` to save just the photo.
 :::
 
+## Your notes
+
+`linkedin-spider notes` opens `data/notes.md` for what LinkedIn doesn't show: achievements with numbers, projects, an old CV pasted in, your notice period, salary expectations or work permit. CVs, cover letters, form answers and message replies use them as facts. Roles, schools and their dates still come only from your profile.
+
 ## The CVs
 
 `cv` takes the newest jobs file (or `--jobs <file>`, which can also be a text file of job URLs) and writes, for each job:
@@ -23,7 +27,10 @@ It's the only source of facts for every CV, cover letter and form answer. Run `m
 - a summary rewritten from your About, aimed at the job;
 - your most relevant roles and bullets first, rephrased toward what the job asks for;
 - skills ordered by the job's keywords, so applicant tracking systems find them;
+- the posting's key terms an applicant tracking system searches for, checked word by word: missing ones your profile or notes support go back to the writer once;
 - all of it in the posting's language when you speak it well, otherwise in English (or your strongest language), on 1 or 2 A4 pages.
+
+When you already have a CV for a similar job (by title), the writer starts from it, and its design is reused when it fits. That's faster, and cheaper.
 
 ## Three agents
 
@@ -37,7 +44,9 @@ Cover letters get the same review and the design of their CV.
 
 **Nothing made up:** every CV is checked against your profile. Employers, titles, schools, degrees, dates and languages that aren't in it are sent back to be fixed.
 
-Each new CV and letter then **opens for you**: say yes, no, or type what to change and it's revised (up to 3 times).
+Each new CV and letter then **opens for you**: say yes, no, or type what to change and it's revised (up to 3 times). What you ask for is kept in `data/preferences.md`, and every later CV and letter follows it. Edit that file to drop anything that was about one job only.
+
+Three CVs are written at once while the browser reads the postings one by one, at its usual pace. New documents still come to you one at a time.
 
 ## Options
 

@@ -23,7 +23,8 @@ def config_file(tmp_path):
     return path
 
 
-def test_yaml_settings_are_honoured(config_file):
+def test_yaml_settings_are_honoured(config_file, monkeypatch):
+    monkeypatch.delenv("DATA_DIR")
     config = Config(config_file)
 
     assert config.log_level == "WARNING"
@@ -33,7 +34,8 @@ def test_yaml_settings_are_honoured(config_file):
     assert config.default_export_format == "json"
 
 
-def test_defaults_without_yaml(tmp_path):
+def test_defaults_without_yaml(tmp_path, monkeypatch):
+    monkeypatch.delenv("DATA_DIR")
     config = Config(tmp_path / "missing.yaml")
 
     assert config.log_level == "INFO"
@@ -146,3 +148,18 @@ def test_chrome_profile_defaults_and_none(tmp_path, monkeypatch):
     monkeypatch.setenv("CHROME_PROFILE", "~/spider-profile")
     assert config.chrome_profile == str(Path("~/spider-profile").expanduser())
     assert "~" not in config.chrome_profile
+
+
+def test_data_folder_is_the_same_from_any_folder(tmp_path, monkeypatch):
+    monkeypatch.delenv("DATA_DIR")
+    home = tmp_path / "user-data" / "linkedin-spider"
+    config = Config(tmp_path / "missing.yaml")
+
+    assert config.data_dir == home / "data"
+    monkeypatch.chdir(tmp_path / "..")
+    assert config.data_dir == home / "data"
+
+    monkeypatch.setenv("DATA_DIR", "elsewhere")
+    assert config.data_dir == home / "elsewhere"
+    monkeypatch.setenv("DATA_DIR", str(tmp_path / "mine"))
+    assert config.data_dir == tmp_path / "mine"

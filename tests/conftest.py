@@ -28,7 +28,6 @@ CONFIG_ENV_VARS = [
     "CHROME_NO_SANDBOX",
     "ENABLE_VPN",
     "VPN_COMMAND",
-    "LINKEDIN_SPIDER_CWD",
     "AI_MODEL",
     "CHROME_BINARY",
     "CHROME_PROFILE",
@@ -38,6 +37,7 @@ CONFIG_ENV_VARS = [
     "CV_REVIEW",
     "COVER_LETTERS",
     "AUTO_APPLY",
+    "AUTO_REPLY",
     "ANTHROPIC_API_KEY",
 ]
 
@@ -52,6 +52,10 @@ def isolated_environment(tmp_path, monkeypatch):
     # Keys `login` saves go here, not to the developer's own config folder
     for name in ("XDG_CONFIG_HOME", "APPDATA"):
         monkeypatch.setenv(name, str(tmp_path / "user-config"))
+    # And the app's own folder, so nothing reaches ~/.local/share. The data folder
+    # is ./data, where the tests look for what they save.
+    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "user-data"))
+    monkeypatch.setenv("DATA_DIR", str(tmp_path / "data"))
 
     yield
 
