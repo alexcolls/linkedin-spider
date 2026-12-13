@@ -14,6 +14,9 @@ Run `linkedin-spider` with no command for [the chat](/docs/chat/) (`/menu` there
 | `me [profile-url]` | [Capture your profile](/docs/cv/#your-profile) into `data/me.json`, and your photo |
 | `cv` | [Write a tailored, reviewed and designed CV](/docs/cv/) (and cover letter) per job |
 | `apply` | [Fill and submit applications](/docs/apply/), with your confirmation or automatically |
+| `applications [--check]` | [List your applications](/docs/apply/#follow-up) and where each stands |
+| `inbox` | [Draft replies](/docs/apply/#follow-up) to the LinkedIn messages waiting on you, and send them |
+| `notes` | [Edit your notes](/docs/cv/#your-notes): facts beyond your LinkedIn profile |
 | `search <keywords>…` | [Find profile URLs](/docs/profiles/) through Google Search |
 | `scrape` | Collect profile details from a URL file |
 | `sessions` | List or clean up scraping sessions |
