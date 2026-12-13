@@ -1,6 +1,6 @@
 """Claude calls for the job search, CV and Easy Apply features."""
 
-import os
+import threading
 from contextlib import contextmanager
 from typing import Any, Iterator, List, Optional, Type, TypeVar
 
@@ -11,6 +11,13 @@ from linkedin_spider.utils import config
 T = TypeVar("T", bound=BaseModel)
 
 _client: Any = None
+
+# A worker thread's stop signal (see core/workers.py)
+_thread = threading.local()
+
+LOGIN_HINT = (
+    "Run `linkedin-spider login` (/login in the chat) to sign in or save an API key."
+)
 
 
 class AIError(Exception):
@@ -25,7 +32,7 @@ def client() -> Any:
     if _client is None:
         # Passing the key itself skips the SDK's profile discovery and its
         # "key takes precedence" notice when an `ant` profile also exists
-        key = os.getenv("ANTHROPIC_API_KEY")
+        key = config.anthropic_api_key
         _client = anthropic.Anthropic(api_key=key) if key else anthropic.Anthropic()
     return _client
 
@@ -38,10 +45,7 @@ def errors() -> Iterator[None]:
     try:
         yield
     except anthropic.AuthenticationError as e:
-        raise AIError(
-            "Claude rejected the credentials. Set ANTHROPIC_API_KEY in .env "
-            "or run `ant auth login`."
-        ) from e
+        raise AIError(f"Claude rejected the credentials. {LOGIN_HINT}") from e
     except anthropic.RateLimitError as e:
         raise AIError("Claude's rate limit was reached. Try again in a minute.") from e
     except anthropic.APIStatusError as e:
@@ -50,9 +54,12 @@ def errors() -> Iterator[None]:
         raise AIError("Couldn't reach the Claude API. Check your connection.") from e
     except anthropic.AnthropicError as e:
         # Raised before any request, e.g. when no credentials are set at all
-        raise AIError(
-            f"{e}\nSet ANTHROPIC_API_KEY in .env or run `ant auth login`."
-        ) from e
+        raise AIError(f"{e}\n{LOGIN_HINT}") from e
+
+
+def stop_with(event: threading.Event) -> None:
+    """Make this thread's next Claude call stop it, like Ctrl+C, once event is set."""
+    _thread.stop = event
 
 
 # Sent with every request: if the model declines, the API retries on its default
@@ -78,7 +85,11 @@ def ask(schema: Type[T], system: str, messages: List[Any], effort: str = "medium
 
     Raises:
         AIError: With a message a person can act on
+        KeyboardInterrupt: If this thread's work was stopped (see stop_with)
     """
+    stop = getattr(_thread, "stop", None)
+    if stop is not None and stop.is_set():
+        raise KeyboardInterrupt
     with errors():
         response = client().beta.messages.parse(
             model=config.ai_model,

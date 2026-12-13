@@ -1,6 +1,7 @@
 """Configuration management for LinkedIn Spider."""
 
 import os
+import sys
 from pathlib import Path
 from typing import Any, Dict, Optional
 
@@ -144,8 +145,13 @@ class Config:
             return ""
         if value:
             return str(Path(value).expanduser())
+        return str(self.app_home / "chrome-profile")
+
+    @property
+    def app_home(self) -> Path:
+        """linkedin-spider's own folder, the same whichever folder it runs from."""
         data_home = os.getenv("XDG_DATA_HOME") or str(Path.home() / ".local" / "share")
-        return str(Path(data_home) / "linkedin-spider" / "chrome-profile")
+        return Path(data_home) / "linkedin-spider"
 
     @property
     def vpn_enabled(self) -> bool:
@@ -165,6 +171,31 @@ class Config:
     def vpn_switch_frequency(self) -> int:
         """Get VPN switch frequency."""
         return self.get("switch_frequency", 50, "vpn")
+
+    @property
+    def api_key_file(self) -> Path:
+        """Where `linkedin-spider login` keeps your Anthropic API key."""
+        base = (
+            os.getenv("APPDATA")
+            if sys.platform == "win32"
+            else os.getenv("XDG_CONFIG_HOME")
+        )
+        return (
+            Path(base or Path.home() / ".config")
+            / "linkedin-spider"
+            / "anthropic_api_key"
+        )
+
+    @property
+    def anthropic_api_key(self) -> str:
+        """ANTHROPIC_API_KEY from the environment or .env, else the key `login` saved."""
+        key = os.getenv("ANTHROPIC_API_KEY")
+        if key:
+            return key
+        try:
+            return self.api_key_file.read_text(encoding="utf-8").strip()
+        except OSError:
+            return ""
 
     @property
     def ai_model(self) -> str:
@@ -206,15 +237,18 @@ class Config:
         return self._switch("auto_apply", "auto", "apply", False)
 
     @property
+    def auto_reply(self) -> bool:
+        """Send safe replies to LinkedIn messages without asking you first."""
+        return self._switch("auto_reply", "auto", "messages", False)
+
+    @property
     def data_dir(self) -> Path:
-        """Get data directory path (relative to user's working directory)."""
-        dir_str = self.get("data_dir", "data", "export")
-        # Use the user's working directory (preserved from wrapper script)
-        # or fall back to current directory for development mode
-        user_cwd = os.getenv("LINKEDIN_SPIDER_CWD")
-        if user_cwd:
-            return Path(user_cwd) / dir_str
-        return Path.cwd() / dir_str
+        """
+        Where everything is saved. A relative path is inside app_home, so your
+        profile, CVs and applications are the same from any folder.
+        """
+        path = Path(str(self.get("data_dir", "data", "export"))).expanduser()
+        return path if path.is_absolute() else self.app_home / path
 
     @property
     def default_export_format(self) -> str:

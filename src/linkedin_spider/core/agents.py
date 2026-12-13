@@ -23,6 +23,16 @@ MAX_DESIGN_ROUNDS = 2
 
 DEFAULT_ACCENT = "#0a4d8c"
 
+# The candidate reads what's sent in their name and is interviewed in it
+LANGUAGE_RULE = (
+    "Write in the job posting's language only when the profile lists it at "
+    "professional working proficiency or better (B2 or above, or native). "
+    "Otherwise write in English when the profile lists it that well, else in the "
+    "candidate's strongest language; with no languages on the profile, in the "
+    "language the profile is written in. Never write in a language the candidate "
+    "doesn't speak well, even when the posting is in it."
+)
+
 
 class Review(BaseModel):
     approved: bool
@@ -30,9 +40,10 @@ class Review(BaseModel):
     issues: List[str]
 
 
-CV_REVIEW_SYSTEM = """\
+CV_REVIEW_SYSTEM = f"""\
 You review a CV that was just written for one job application, before it's sent. \
-You get the candidate's LinkedIn profile (the only source of facts), the job \
+You get the candidate's LinkedIn profile and their own notes (the only sources of \
+facts), the changes they asked for on earlier documents (preferences), the job \
 posting and the CV as JSON.
 
 Approve it only if all of this holds:
@@ -43,21 +54,25 @@ details are cut.
 - Nothing is inappropriate to send to this employer: no confidential client \
 details, nothing that could read as unethical or legally risky for the role, no \
 politics, religion or health.
-- It's written in the posting's language, consistently, without clichés.
-- Every fact is in the profile. Flag anything that isn't.
+- It's written consistently in one language, without clichés, and that language \
+follows this rule: {LANGUAGE_RULE}
+- Every fact is in the profile or the notes. Flag anything that isn't.
+- It follows the candidate's preferences, where they apply to this job.
 
 Otherwise set approved to false and list at most 6 concrete changes the writer \
-should make, most important first. Never ask for facts the profile doesn't have."""
+should make, most important first. Never ask for facts the profile and notes \
+don't have."""
 
-LETTER_REVIEW_SYSTEM = """\
+LETTER_REVIEW_SYSTEM = f"""\
 You review a cover letter that was just written for one job application, before \
-it's sent. You get the candidate's LinkedIn profile (the only source of facts), \
+it's sent. You get the candidate's LinkedIn profile and their own notes (the only \
+sources of facts), the changes they asked for on earlier documents (preferences), \
 the job posting and the letter.
 
 Approve it only if it's specific to this job and company, backs every claim with \
-something from the profile, says nothing about the company beyond the posting, \
-stays under about 300 words, reads naturally in the posting's language, and has \
-no clichés, flattery or anything inappropriate to send.
+something from the profile or notes, follows the preferences that apply, says nothing about the company beyond the posting, \
+stays under about 300 words, reads naturally, and has no clichés, flattery or \
+anything inappropriate to send. Its language must follow this rule: {LANGUAGE_RULE}
 
 Otherwise set approved to false and list at most 5 concrete changes, most \
 important first."""
@@ -70,10 +85,10 @@ def _job_block(job: Job) -> str:
     )
 
 
-def _review(system: str, profile_json: str, job: Job, draft: str, kind: str) -> Review:
+def _review(system: str, candidate: str, job: Job, draft: str, kind: str) -> Review:
     return ai.ask(
         Review,
-        f"{system}\n\n<profile>\n{profile_json}\n</profile>",
+        f"{system}\n\n{candidate}",
         [
             {
                 "role": "user",
@@ -83,14 +98,18 @@ def _review(system: str, profile_json: str, job: Job, draft: str, kind: str) -> 
     )
 
 
-def review_cv(cv_json: str, profile_json: str, job: Job) -> Review:
-    """Have a second agent check a CV's content against the job."""
-    return _review(CV_REVIEW_SYSTEM, profile_json, job, cv_json, "cv")
+def review_cv(cv_json: str, candidate: str, job: Job) -> Review:
+    """
+    Have a second agent check a CV's content against the job.
+
+    candidate is the profile, notes and preferences, as cv.candidate() gives them.
+    """
+    return _review(CV_REVIEW_SYSTEM, candidate, job, cv_json, "cv")
 
 
-def review_letter(letter_text: str, profile_json: str, job: Job) -> Review:
+def review_letter(letter_text: str, candidate: str, job: Job) -> Review:
     """Have a second agent check a cover letter against the job."""
-    return _review(LETTER_REVIEW_SYSTEM, profile_json, job, letter_text, "letter")
+    return _review(LETTER_REVIEW_SYSTEM, candidate, job, letter_text, "letter")
 
 
 class Design(BaseModel):

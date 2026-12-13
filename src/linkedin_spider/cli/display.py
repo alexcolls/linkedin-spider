@@ -91,13 +91,15 @@ EXAMPLES = [
     "Read my LinkedIn profile",
     "Find remote Python backend jobs in Spain posted this week",
     "Build CVs and cover letters for the best 5 jobs, then apply",
+    "Check my applications and answer my LinkedIn messages",
 ]
 SLASH_COMMANDS = {
     "/status": "what's saved: profile, jobs, CVs, applications",
     "/task": "the running or last task, with its log",
     "/stop": "stop the running task",
     "/menu": "the classic menu",
-    "/clear": "start a new conversation",
+    "/login": "sign in to Claude, or save an API key",
+    "/clear": "start a new conversation (the last one is kept and continued)",
     "/help": "this list",
     "/exit": "leave",
 }
@@ -312,7 +314,7 @@ def show_help():
 
 [cyan]6. Build Tailored CVs[/cyan]
    A 1-2 page PDF per job, written only from your LinkedIn profile
-   (data/me.json) and focused on that job. Needs ANTHROPIC_API_KEY.
+   (data/me.json) and focused on that job. Needs `linkedin-spider login`.
 
 [cyan]7. Guided Easy Apply[/cyan]
    Fills each Easy Apply form with the job's CV and your answers, asks you

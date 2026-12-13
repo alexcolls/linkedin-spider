@@ -223,3 +223,92 @@ def test_no_arguments_opens_the_chat_and_exit_leaves(monkeypatch):
     assert result.exit_code == 0, result.output
     assert "Welcome to LinkedIn Spider" in result.output
     assert "/menu" in result.output
+
+
+class TestRemembering:
+    @pytest.fixture
+    def claude(self, monkeypatch):
+        from anthropic.types.beta import BetaTextBlock
+
+        create = MagicMock(
+            return_value=reply(BetaTextBlock(type="text", text="Hello Ana"))
+        )
+        client = SimpleNamespace(
+            beta=SimpleNamespace(messages=SimpleNamespace(create=create))
+        )
+        monkeypatch.setattr(ai, "client", lambda: client)
+        return create
+
+    def test_the_next_chat_continues_the_conversation(self, claude):
+        first = chat.Chat(menu=lambda: None, tty=False)
+        first._handle("hi")
+
+        later = chat.Chat(menu=lambda: None, tty=False)
+        later.resume()
+
+        assert later.path == first.path
+        assert later.history == [
+            {"role": "user", "content": [{"type": "text", "text": "hi"}]},
+            {"role": "assistant", "content": [{"type": "text", "text": "Hello Ana"}]},
+        ]
+        later._handle("and now?")
+        news = claude.call_args.kwargs["messages"][2]["content"]
+        assert "restarted" in news[0]["text"] and news[-1]["text"] == "and now?"
+
+    def test_clear_starts_a_new_conversation(self, claude):
+        talk = chat.Chat(menu=lambda: None, tty=False)
+        talk._handle("hi")
+        old = talk.path
+
+        talk._command("/clear")
+        talk._handle("hello again")
+
+        assert talk.path != old
+        assert len(list(old.parent.glob("*.json"))) == 2
+
+    def test_nothing_to_continue(self):
+        talk = chat.Chat(menu=lambda: None, tty=False)
+        talk.resume()
+
+        assert talk.history == [] and chat._updates == []
+
+
+def test_a_tasks_workers_write_to_its_log(monkeypatch):
+    import io
+
+    task = SimpleNamespace(
+        thread=SimpleNamespace(name="task-1", join=lambda timeout=None: None),
+        write=MagicMock(),
+        state="running",
+    )
+    monkeypatch.setattr(chat, "_task", task)
+    screen = io.StringIO()
+    out = chat._Output(screen)
+
+    for name in ("task-1", "task-1_worker", "task-12_worker", "other"):
+        writer = threading.Thread(target=out.write, args=(name,), name=name)
+        writer.start()
+        writer.join()
+
+    assert [c.args[0] for c in task.write.call_args_list] == ["task-1", "task-1_worker"]
+    assert screen.getvalue() == "task-12_workerother"
+
+
+def test_new_steps_check_applications_and_answer_messages(monkeypatch):
+    monkeypatch.setattr(
+        chat.commands,
+        "run_applications",
+        MagicMock(return_value=[{"status": "viewed"}, {"status": "applied"}]),
+    )
+    inbox = MagicMock(
+        return_value={"sent": ["A: hi"], "skipped": [], "left": ["B: call"]}
+    )
+    monkeypatch.setattr(chat.commands, "run_inbox", inbox)
+
+    checked = chat.RUNNERS["check_applications"](chat.Step(action="check_applications"))
+    replied = chat.RUNNERS["messages"](chat.Step(action="messages", auto=True))
+
+    assert checked == "2 applications: 1 viewed, 1 applied"
+    assert replied == "1 sent, 1 left; left for the user: B: call"
+    inbox.assert_called_once_with(True)
+    assert "sends real messages" in chat.describe(chat.Step(action="messages"))

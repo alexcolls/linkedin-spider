@@ -8,6 +8,54 @@ From 0.5.0, entries are written by python-semantic-release from Conventional Com
 
 <!-- version list -->
 
+## v0.7.1 (2026-12-13)
+
+### Bug Fixes
+
+- **cv**: Write CVs and cover letters only in languages you speak well
+  ([`b3546e0`](https://github.com/alexcolls/linkedin-spider/commit/b3546e04696ccee6b7ab44a94002d4b79b212336))
+
+### Documentation
+
+- Explain which language CVs are written in
+  ([`2db2277`](https://github.com/alexcolls/linkedin-spider/commit/2db2277281132de95158f6bc3abe5c42b1056bd1))
+
+- **web**: Explain which language CVs are written in
+  ([`631a0c5`](https://github.com/alexcolls/linkedin-spider/commit/631a0c59bcc2f526bc876c3a7c0773282b83a998))
+
+
+## v0.7.0 (2026-12-13)
+
+### Documentation
+
+- Explain signing in to Claude with `linkedin-spider login`
+  ([`7ef9ec9`](https://github.com/alexcolls/linkedin-spider/commit/7ef9ec92a5f442e5c02e3e367af9ac0b264e27ec))
+
+- **web**: Explain signing in to Claude with `linkedin-spider login`
+  ([`ddb105e`](https://github.com/alexcolls/linkedin-spider/commit/ddb105eaac7b92ab1a05135f546a8e2d161b1e4e))
+
+### Features
+
+- **auth**: Sign in to Claude with `login` and keep the API key per user
+  ([`0fb323a`](https://github.com/alexcolls/linkedin-spider/commit/0fb323ad3ef6d415aa1581b4bd77a482d09ba963))
+
+
+## v0.6.0 (2026-12-13)
+
+### Features
+
+- **cli**: Animate the spider in the intro, while thinking, in the toolbar and the menu
+  ([`251c9bc`](https://github.com/alexcolls/linkedin-spider/commit/251c9bce0b6dadee19c1d7fa1eed29fdb74e1311))
+
+- **cli**: Draw a 3D spider in braille dots
+  ([`c096c8a`](https://github.com/alexcolls/linkedin-spider/commit/c096c8a815a55a9bb9acd52d5b763f8120600c56))
+
+### Refactoring
+
+- **cli**: Check for Windows before the menu reads keys
+  ([`e7e2f8f`](https://github.com/alexcolls/linkedin-spider/commit/e7e2f8ff66c8ddcffcaa97325e0752be44946abf))
+
+
 ## v0.5.1 (2026-12-11)
 
 ### Bug Fixes

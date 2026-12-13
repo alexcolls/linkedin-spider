@@ -1,18 +1,29 @@
 """CLI commands for LinkedIn Spider."""
 
+import os
+import shlex
+import subprocess
+import sys
 import webbrowser
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional
 
+import typer
 from rich.markup import escape
 from rich.panel import Panel
 from rich.table import Table
 
 from linkedin_spider import ai
 from linkedin_spider.cli import display
-from linkedin_spider.core import browser, google_scraper, scraper
+from linkedin_spider.core import browser, google_scraper, messages, scraper
+from linkedin_spider.core.applications import (
+    applications,
+    applied_job_ids,
+    check_statuses,
+)
 from linkedin_spider.core.apply import MAX_APPLICATIONS_PER_RUN, apply_to_jobs
 from linkedin_spider.core.cv import (
+    NOTES_TEMPLATE,
     CVError,
     Me,
     TailoredCV,
@@ -23,6 +34,8 @@ from linkedin_spider.core.cv import (
     find_cover_letter,
     find_cv,
     load_me,
+    notes_path,
+    preferences_path,
     save_me,
     write_docx,
 )
@@ -32,14 +45,16 @@ from linkedin_spider.core.jobs import (
     fetch_job,
     load_jobs,
     plan_search,
+    posting_saved,
     rank_jobs,
     search_jobs,
     write_jobs_csv,
 )
 from linkedin_spider.core.profile_parser import SessionBlocked
 from linkedin_spider.core.scraper import MAX_CONNECTS_PER_RUN
+from linkedin_spider.core.workers import Workers
 from linkedin_spider.utils import config, exporter, logger
-from linkedin_spider.utils.export import load_urls, save_urls
+from linkedin_spider.utils.export import create_private_file, load_urls, save_urls
 
 
 def search_profiles_command():
@@ -384,6 +399,12 @@ def run_find_jobs(
         return None
 
     jobs = search_jobs(plan)
+    done = applied_job_ids()
+    if any(job.job_id in done for job in jobs):
+        display.info(
+            f"Left out {sum(job.job_id in done for job in jobs)} jobs you applied to"
+        )
+        jobs = [job for job in jobs if job.job_id not in done]
     if not jobs:
         display.warning("No jobs found")
         return None
@@ -440,6 +461,10 @@ def run_capture_me(profile_url: Optional[str] = None, refresh: bool = False) -> 
         f"{len(me.education)} education entries, {len(me.skills)} skills"
     )
     display.warning("Review and edit it: every CV and form answer is built from it.")
+    display.info(
+        "Add what LinkedIn doesn't show (achievements, numbers, notice period, "
+        "salary expectations) with `linkedin-spider notes`."
+    )
     return me
 
 
@@ -502,33 +527,25 @@ def run_build_cvs(
     review: Optional[bool] = None,
     auto: Optional[bool] = None,
 ) -> List[Path]:
-    """Build a tailored CV (and cover letter) for each job that doesn't have one."""
+    """
+    Build a tailored CV (and cover letter) for each job that doesn't have one.
+
+    The browser reads the postings one by one while several CVs are written at
+    once. New documents still come to you one at a time to approve.
+    """
     me = _require_me()
     jobs = _jobs_from(jobs_file)
     approve = _approver(auto)
-    paths = []
+    paths: List[Path] = []
+    futures: Dict[str, Any] = {}
 
-    for i, job in enumerate(jobs, 1):
-        step = f"[{i}/{len(jobs)}]"
-        cv_path = None if rebuild else find_cv(job.job_id)
-        cover = None if rebuild else find_cover_letter(job.job_id)
-        need_cover = cover_letters and cover is None
+    with Workers() as workers:
+        shown = (
+            (lambda path, kind: workers.ask(approve, path, kind)) if approve else None
+        )
 
-        try:
-            if cv_path and docx and not cv_path.with_suffix(".docx").exists():
-                saved = TailoredCV.model_validate_json(
-                    cv_path.with_suffix(".json").read_text(encoding="utf-8")
-                )
-                write_docx(saved, me, cv_path.with_suffix(".docx"))
-
-            if cv_path and not need_cover:
-                display.info(f"{step} Already built: {cv_path}")
-                paths.append(cv_path)
-                continue
-
-            fetch_job(job)
+        def build(job: Job, cv_path: Optional[Path], need_cover: bool) -> Path:
             if cv_path is None:
-                display.info(f"{step} Writing the CV for {job.label}")
                 cv_path = build_cv(
                     me,
                     job,
@@ -537,22 +554,58 @@ def run_build_cvs(
                     design=design,
                     photo=photo,
                     review=review,
-                    approve=approve,
+                    approve=shown,
                 )
                 display.success(str(cv_path))
             if need_cover:
-                display.info(f"{step} Writing the cover letter for {job.label}")
                 letter = build_cover_letter(
-                    me, job, review=review, photo=photo, approve=approve
+                    me, job, review=review, photo=photo, approve=shown
                 )
                 display.success(str(letter))
-            paths.append(cv_path)
+            return cv_path
+
+        for i, job in enumerate(jobs, 1):
+            step = f"[{i}/{len(jobs)}]"
+            cv_path = None if rebuild else find_cv(job.job_id)
+            cover = None if rebuild else find_cover_letter(job.job_id)
+            need_cover = cover_letters and cover is None
+            saved = True
+
+            try:
+                if cv_path and docx and not cv_path.with_suffix(".docx").exists():
+                    done = TailoredCV.model_validate_json(
+                        cv_path.with_suffix(".json").read_text(encoding="utf-8")
+                    )
+                    write_docx(done, me, cv_path.with_suffix(".docx"))
+
+                if cv_path and not need_cover:
+                    display.info(f"{step} Already built: {cv_path}")
+                    paths.append(cv_path)
+                    continue
+
+                saved = posting_saved(job.job_id)
+                fetch_job(job)
+                what = "the CV" if cv_path is None else "the cover letter"
+                display.info(f"{step} Writing {what} for {job.label}")
+                futures[job.job_id] = (
+                    job,
+                    workers.submit(build, job, cv_path, need_cover),
+                )
+            except (CVError, ValueError) as e:
+                display.error(f"{job.label or job.url}: {e}")
+
+            workers.serve()
+            # Only after reading the posting from LinkedIn
+            if not saved and i < len(jobs):
+                browser.random_delay()
+
+        workers.wait(future for _, future in futures.values())
+
+    for job, future in futures.values():
+        try:
+            paths.append(future.result())
         except (CVError, ValueError) as e:
             display.error(f"{job.label or job.url}: {e}")
-
-        # Only reached after reading the posting from LinkedIn
-        if i < len(jobs):
-            browser.random_delay()
 
     if not paths:
         # Fail the command (exit 1) and a chat task, so nothing goes on without CVs
@@ -719,3 +772,129 @@ def apply_command():
         )
     )
     display.prompt("\nPress Enter to continue")
+
+
+# --- Applications, messages and notes -------------------------------------------
+
+STATUS_STYLES = {
+    "viewed": "cyan",
+    "downloaded": "green",
+    "rejected": "red",
+    "closed": "dim",
+}
+
+
+def run_applications(check: bool = False) -> List[Dict[str, str]]:
+    """Show your applications and where each stands, after asking LinkedIn if check."""
+    if check:
+        counts = check_statuses()
+        display.success(
+            f"From LinkedIn: {counts['changed']} changed, {counts['new']} you applied "
+            f"to elsewhere, {counts['unchanged']} unchanged"
+        )
+        display.info(
+            "Applications on company sites (Greenhouse, Lever) aren't on LinkedIn's "
+            "list: their news comes by email."
+        )
+
+    rows = applications()
+    if not rows:
+        display.info("No applications yet")
+        return rows
+
+    table = Table(title=f"Applications ({len(rows)})")
+    table.add_column("Applied", style="dim")
+    table.add_column("Title", style="cyan")
+    table.add_column("Company", style="green")
+    table.add_column("Status")
+    table.add_column("Sent", style="dim")
+    for row in rows:
+        sent = ["CV"] if row["cv"] else []
+        if find_cover_letter(row["job_id"]):
+            sent.append("letter")
+        style = STATUS_STYLES.get(row["status"], "")
+        table.add_row(
+            escape(row["applied"][:10]),
+            escape(row["title"]),
+            escape(row["company"]),
+            f"[{style}]{escape(row['status'])}[/{style}]"
+            if style
+            else escape(row["status"]),
+            " + ".join(sent),
+        )
+    display.console.print(table)
+    display.info(
+        f"Each job's posting and what its application sent are kept in "
+        f"{config.data_dir / 'jobs'}"
+    )
+    return rows
+
+
+def _review_reply(thread: messages.Thread, draft: messages.Draft) -> str:
+    """Show a drafted reply and ask whether to send it."""
+    lines = [f"[dim]{escape(draft.summary)}[/dim]", ""]
+    if draft.needs_you:
+        lines.append(f"[yellow]⚠ {escape(draft.reason or 'Check this one')}[/yellow]")
+    lines.append(escape(draft.reply) if draft.reply else "[dim](no reply needed)[/dim]")
+    display.console.print(
+        Panel(
+            "\n".join(lines),
+            title=f"[bold]{escape(thread.name)}[/bold]",
+            subtitle=escape(thread.url),
+            border_style="yellow",
+        )
+    )
+    return display.prompt(
+        "Send this reply? [y]es / [n]o / or type what to change", default="n"
+    )
+
+
+def run_inbox(auto: Optional[bool] = None) -> Dict[str, List[str]]:
+    """Draft replies to the LinkedIn messages waiting on you, and send them."""
+    me = _require_me()
+    auto = config.auto_reply if auto is None else auto
+    limit = messages.MAX_REPLIES_PER_RUN
+    if auto:
+        display.warning(
+            "⚠️  Automatic mode: replies that commit you to nothing are sent from "
+            f"your LinkedIn account without asking, up to {limit} per run.\n"
+            "   Anything about dates, money, offers or your contact details is left "
+            "for you."
+        )
+    else:
+        display.warning(
+            "⚠️  This sends real messages from your LinkedIn account. You see each "
+            f"draft first, up to {limit} replies per run."
+        )
+
+    done = messages.reply_to_messages(me, None if auto else _review_reply, auto)
+    display.success(
+        f"{len(done['sent'])} sent, {len(done['skipped'])} skipped, "
+        f"{len(done['left'])} left for you"
+    )
+    for line in done["left"]:
+        display.warning(f"Left for you: {line}")
+    display.info(f"Every conversation handled is logged in {messages.log_path()}")
+    return done
+
+
+def run_notes() -> Path:
+    """Open your notes, the facts about you beyond your LinkedIn profile."""
+    path = notes_path()
+    if not path.exists():
+        create_private_file(path).write_text(NOTES_TEMPLATE, encoding="utf-8")
+    editor = os.environ.get("VISUAL") or os.environ.get("EDITOR")
+    if editor:
+        command = shlex.split(editor, posix=sys.platform != "win32")
+        subprocess.run([*command, str(path)], check=False)
+    else:
+        # The system's app for text files
+        typer.launch(str(path))
+    display.success(
+        f"Your notes are in {path}. CVs, cover letters, forms and message replies use them."
+    )
+    display.info(
+        f"Changes you ask for on CVs and letters are kept in {preferences_path()}. "
+        "Edit it to drop any."
+    )
+    return path
