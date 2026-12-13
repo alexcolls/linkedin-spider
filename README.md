@@ -44,7 +44,9 @@ LinkedIn Spider is a command-line tool that runs on your machine (macOS, Linux o
 | 💼 **Job search from a prompt** | Describe the job you want. Claude asks about anything unclear, searches LinkedIn, ranks the results by fit and saves them as CSV. |
 | 📄 **Tailored CVs** | A 1–2 page PDF per job, written only from your LinkedIn profile and focused on that job, in the posting's language when you speak it well (English otherwise). A review agent checks it against the job, a design agent styles it, and your profile photo goes on it. Optional Word version and cover letter. |
 | 🛡️ **Nothing made up** | Every CV is checked against your profile. Employers, titles, schools, degrees, dates and languages that aren't in it are sent back to be fixed. |
-| 🚀 **Guided applications** | Fills LinkedIn Easy Apply forms, and Greenhouse or Lever forms on company sites, with the job's CV and your answers. Nothing is sent until you say yes, unless you turn on automatic mode. |
+| 🧠 **CVs that learn** | Add facts LinkedIn doesn't show in your notes. The changes you ask for are remembered for every later CV, a CV for a similar job is the starting point for the next, and key terms from the posting are checked the way applicant tracking systems search. |
+| 🚀 **Guided applications** | Fills LinkedIn Easy Apply forms, and Greenhouse or Lever forms on company sites, with the job's CV and your answers. CVs are written several at a time while the browser keeps its usual pace. Nothing is sent until you say yes, unless you turn on automatic mode. |
+| 📬 **Follow-up** | Every application is kept with what it sent. Check where each one stands on LinkedIn, and answer the messages waiting on you: Claude drafts, you send. |
 | 🔍 **Profile search & scraping** | Finds profiles through Google Search and collects their public details, with resume, dry run and progress tracking. |
 | 🤝 **Guided connect** | Sends connection requests one person at a time, with your confirmation and a per-run limit. |
 | 🔐 **Private by default** | Credentials stay in a local `.env`; every file with personal data is readable only by you. |
@@ -123,9 +125,12 @@ With no command, `linkedin-spider` opens a chat. Say what you want, for example:
 › Read my LinkedIn profile
 › Find remote Python backend jobs in Spain posted this week
 › Build CVs and cover letters for the best 5 jobs, then apply
+› Check my applications and answer my LinkedIn messages
 ```
 
 Claude reads what's saved and proposes a task: the steps, built from the commands below. Nothing runs until you confirm it. A task then runs in the background while you keep chatting. Its log goes to `data/tasks/`, and when a step needs you (a question, a CV to approve, a Submit to confirm) it asks in the chat.
+
+The conversation is saved in `data/chats/`, and the next chat carries on from it.
 
 | Command | |
 |---|---|
@@ -133,7 +138,7 @@ Claude reads what's saved and proposes a task: the steps, built from the command
 | `/task` | The running or last task, with its log |
 | `/stop` | Stop the running task |
 | `/menu` | The classic menu |
-| `/clear` | Start a new conversation |
+| `/clear` | Start a new conversation (the next chat continues the newest one) |
 | `/help`, `/exit` | |
 
 ## Job hunter
@@ -173,16 +178,23 @@ linkedin-spider cv --pages 1 --cover-letters
 
 `me` finds your profile from the logged-in session (or pass its URL) and reads it (About, experience, education, skills, languages, certifications, projects, volunteering, honors and courses) into `data/me.json`. It also saves your profile photo to `data/photo.jpg` and asks for the contact details to print. **Review and edit `me.json`**: it's the only source of facts for every CV, cover letter and form answer. Run `me --refresh` after you update LinkedIn, or `me --photo-only` to save just the photo.
 
+`linkedin-spider notes` opens `data/notes.md` for what LinkedIn doesn't show: achievements with numbers, projects, an old CV pasted in, your notice period, salary expectations or work permit. CVs, cover letters, form answers and message replies use them as facts. Roles, schools and their dates still come only from your profile.
+
 `cv` takes the newest jobs file (or `--jobs <file>`, which can also be a text file of job URLs) and writes, for each job:
 
 - a summary rewritten from your About, aimed at the job;
 - your most relevant roles and bullets first, rephrased toward what the job asks for;
 - skills ordered by the job's keywords, so applicant tracking systems find them;
+- the posting's key terms an applicant tracking system searches for, checked word by word: missing ones your profile or notes support go back to the writer once;
 - all of it in the posting's language when you speak it well, otherwise in English (or your strongest language), on 1 or 2 A4 pages.
+
+When you already have a CV for a similar job (by title), the writer starts from it, and its design is reused when it fits. That's faster, and cheaper.
 
 Three agents work on each one. The **writer** drafts it from your profile. The **reviewer** checks it against the job: aimed at what the posting asks, strongest evidence first, nothing inappropriate to send, no facts missing from your profile. It sends concrete changes back to the writer. The **designer** looks at the rendered PDF and picks a layout, accent colour and styling for the employer, without changing the text. The main column stays first in the file, so applicant tracking systems read it the same way. Cover letters get the same review and the design of their CV.
 
-Each new CV and letter then **opens for you**: say yes, no, or type what to change and it's revised (up to 3 times).
+Each new CV and letter then **opens for you**: say yes, no, or type what to change and it's revised (up to 3 times). What you ask for is kept in `data/preferences.md`, and every later CV and letter follows it. Edit that file to drop anything that was about one job only.
+
+Three CVs are written at once while the browser reads the postings one by one, at its usual pace. New documents still come to you one at a time.
 
 | Option | |
 |---|---|
@@ -207,9 +219,24 @@ For each job, the CV is attached and every question answered. A cover letter is 
 
 Before every Submit you see the answers and documents; press **v** to open the CV and cover letter that will be sent. Nothing is sent until you say yes. A run stops after 10 submitted applications.
 
-With `--external`, jobs without Easy Apply follow their Apply link. **Greenhouse** and **Lever** forms are filled the same way, still waiting for your yes. If a CAPTCHA appears, solve it in the browser window. Other sites (Workday, Taleo, company portals) are logged with their link for you to apply by hand. Every outcome is recorded in `data/applications.csv`, and jobs you've applied to are skipped next time.
+**Faster runs:** jobs are taken in batches. The batch's CVs are written three at a time while the browser reads the postings, so you approve them first and then confirm each Submit. LinkedIn's pages load at the same pace as before (`scraper.min_delay`/`max_delay`). Jobs whose posting has no Easy Apply get no CV unless you pass `--external`. Postings are kept in `data/jobs/`, so none is read twice.
+
+With `--external`, jobs without Easy Apply follow their Apply link. **Greenhouse** and **Lever** forms are filled the same way, still waiting for your yes. If a CAPTCHA appears, solve it in the browser window. Other sites (Workday, Taleo, company portals) are logged with their link for you to apply by hand. Every outcome is recorded in `data/applications.csv`, and jobs you've applied to are skipped next time and left out of new searches. Each application's answers and documents are kept with its posting in `data/jobs/<job id>.json`.
 
 **Automatic mode:** with `--auto` (or `apply.auto: true`), applications are sent with no previews, questions or confirmations, still at most 10 per run. Jobs with questions that your profile and saved answers can't answer are skipped. Only use it once you trust the CVs and answers it produces.
+
+### 4. Follow up
+
+```bash
+linkedin-spider applications --check
+linkedin-spider inbox
+```
+
+`applications` lists every application with the date, the documents sent and where it stands. With `--check` it first reads your applied jobs on LinkedIn: viewed, resume downloaded, rejected, or closed. Changes are added to `data/applications.csv`, and jobs you applied to outside linkedin-spider are remembered too. Applications on Greenhouse or Lever sites aren't on LinkedIn's list: their news comes by email.
+
+`inbox` goes through the conversations at the top of your LinkedIn inbox that wait on your reply. For each one Claude drafts a reply from your profile, notes and applications, and shows who wrote and what they want. Say yes to send it, no to skip it, or type what to change. A run sends at most 10 replies, and every conversation handled is logged in `data/messages.csv`.
+
+**Automatic replies:** with `--auto` (or `messages.auto: true`), replies that commit you to nothing are sent without asking. Anything about dates or interviews, money, offers, documents or your contact details is left for you and listed at the end, and so is a reply that contains your email or phone number.
 
 **Cost:** with the default model, a CV or a cover letter costs a few cents. The reviewer and designer add a few calls per document; `--no-review` and `--no-design` spend less. Planning and ranking a search, or answering a form, cost less.
 
@@ -238,6 +265,9 @@ Run `linkedin-spider` with no command for the chat (`/menu` there opens the clas
 | `me [profile-url]` | Capture your profile into `data/me.json`, and your photo |
 | `cv` | Write a tailored, reviewed and designed CV (and cover letter) per job |
 | `apply` | Fill and submit applications, with your confirmation or automatically |
+| `applications [--check]` | List your applications and where each stands |
+| `inbox` | Draft replies to the LinkedIn messages waiting on you, and send them |
+| `notes` | Edit your notes: facts beyond your LinkedIn profile |
 | `search <keywords>…` | Find profile URLs through Google Search |
 | `scrape` | Collect profile details from a URL file |
 | `sessions` | List or clean up scraping sessions |
@@ -265,22 +295,27 @@ Both files are read from the folder you run the command in, and `linkedin-spider
 | `cv.review` / `cv.design` / `cv.photo` | `true` | The review agent, the design agent, your photo on CVs and letters |
 | `apply.cover_letters` | `true` | Write a cover letter when a form has a place for one |
 | `apply.auto` | `false` | Automatic mode: no previews, questions or confirmations |
-| `export.data_dir` | `data` | Where results are saved |
+| `messages.auto` | `false` | Send replies that commit you to nothing without asking |
+| `export.data_dir` | `data` | Where everything is saved; a relative path is inside `~/.local/share/linkedin-spider` |
 | `export.default_format` | `csv` | `csv`, `json` or `excel` |
 
 ## Your files
 
-Everything is saved under `data/` in your working folder, readable only by you.
+Everything is saved in `~/.local/share/linkedin-spider/data/` (under `$XDG_DATA_HOME` when it's set), whichever folder you run linkedin-spider from, and only you can read it. The first time, a `data/` folder from an older version is copied there.
 
 | File | |
 |---|---|
 | `jobs_<timestamp>.csv` | Jobs found, with fit scores |
 | `me.json` | Your profile: the source of every CV and answer. Edit freely. |
+| `notes.md` | Facts about you beyond your profile (`linkedin-spider notes`) |
+| `preferences.md` | Changes you asked for on CVs and letters, followed from then on. Edit freely. |
 | `photo.jpg` | Your profile photo for CVs and letters. Replace it with any JPEG or PNG. |
 | `cvs/`, `cover-letters/` | PDFs (and `.docx`, `.txt`, `.json`, `.style.json`) per job |
-| `tasks/` | A log per chat task |
+| `jobs/` | Each job's posting, and what its application sent |
+| `chats/`, `tasks/` | Chat conversations, and a log per chat task |
 | `answers.yaml` | Answers you've given to application questions. Edit freely. |
-| `applications.csv` | Every application outcome |
+| `applications.csv` | Every application outcome and status change |
+| `messages.csv` | Every LinkedIn conversation answered, skipped or left for you |
 | `profile_urls.txt`, `profiles_<timestamp>.*` | Profile search and scrape results |
 | `.progress_<session>.json` | Scraping sessions you can resume |
 

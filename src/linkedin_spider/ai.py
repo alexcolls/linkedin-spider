@@ -1,5 +1,6 @@
 """Claude calls for the job search, CV and Easy Apply features."""
 
+import threading
 from contextlib import contextmanager
 from typing import Any, Iterator, List, Optional, Type, TypeVar
 
@@ -10,6 +11,9 @@ from linkedin_spider.utils import config
 T = TypeVar("T", bound=BaseModel)
 
 _client: Any = None
+
+# A worker thread's stop signal (see core/workers.py)
+_thread = threading.local()
 
 LOGIN_HINT = (
     "Run `linkedin-spider login` (/login in the chat) to sign in or save an API key."
@@ -53,6 +57,11 @@ def errors() -> Iterator[None]:
         raise AIError(f"{e}\n{LOGIN_HINT}") from e
 
 
+def stop_with(event: threading.Event) -> None:
+    """Make this thread's next Claude call stop it, like Ctrl+C, once event is set."""
+    _thread.stop = event
+
+
 # Sent with every request: if the model declines, the API retries on its default
 # fallback model
 FALLBACK = {"betas": ["server-side-fallback-2026-07-01"], "fallbacks": "default"}
@@ -76,7 +85,11 @@ def ask(schema: Type[T], system: str, messages: List[Any], effort: str = "medium
 
     Raises:
         AIError: With a message a person can act on
+        KeyboardInterrupt: If this thread's work was stopped (see stop_with)
     """
+    stop = getattr(_thread, "stop", None)
+    if stop is not None and stop.is_set():
+        raise KeyboardInterrupt
     with errors():
         response = client().beta.messages.parse(
             model=config.ai_model,

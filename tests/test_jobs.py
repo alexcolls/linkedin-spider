@@ -148,6 +148,26 @@ class TestReadingPages:
         assert "Django" in job.description
         assert "Seniority level" in job.description
 
+    def test_a_posting_read_once_is_kept_and_reused(self, monkeypatch):
+        page = MagicMock(
+            page_source=POSTING_HTML, current_url="https://www.linkedin.com/x"
+        )
+        monkeypatch.setattr(jobs_module, "browser", page)
+        jobs_module.fetch_job(Job(job_id="4493814435"))
+        page.reset_mock()
+        assert jobs_module.posting_saved("4493814435")
+        assert private(jobs_module.job_path("4493814435"))
+
+        job = jobs_module.fetch_job(Job(job_id="4493814435", title="Mine"))
+
+        page.get.assert_not_called()
+        assert job.title == "Mine" and "Buscamos Python." in job.description
+        assert job.company == "Indra Group"
+
+    def test_only_job_ids_name_files(self):
+        with pytest.raises(ValueError):
+            jobs_module.job_path("../me")
+
     def test_closed_job_without_description_fails(self, monkeypatch):
         page = MagicMock(
             page_source="<html></html>", current_url="https://www.linkedin.com/x"

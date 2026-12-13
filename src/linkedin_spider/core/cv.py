@@ -7,7 +7,7 @@ import urllib.request
 import zipfile
 from html import escape
 from pathlib import Path
-from typing import Any, Callable, List, Optional
+from typing import Any, Callable, List, Optional, Set
 from urllib.parse import urlparse
 from xml.sax.saxutils import escape as xml_escape
 
@@ -16,7 +16,7 @@ from pydantic import BaseModel
 from linkedin_spider import ai
 from linkedin_spider.core import agents
 from linkedin_spider.core.browser import browser, headless_chrome
-from linkedin_spider.core.jobs import Job
+from linkedin_spider.core.jobs import Job, load_saved_job
 from linkedin_spider.core.profile_parser import raise_if_blocked
 from linkedin_spider.models import is_profile_url, normalize_profile_url
 from linkedin_spider.utils import config, logger
@@ -40,6 +40,9 @@ DETAIL_SECTIONS = [
 MAX_CV_ATTEMPTS = 4
 # Times you can send a CV or letter back with your own changes
 MAX_YOUR_REVISIONS = 3
+# How alike two job titles must be (shared words / all words) for the CV of one
+# to be the starting point for the other
+SIMILAR_TITLES = 0.5
 
 # Called with (pdf, "CV" or "cover letter") once a document is ready. Returns
 # "yes", "no", or the changes you want in your own words.
@@ -134,6 +137,8 @@ class Translation(BaseModel):
 
 class TailoredCV(BaseModel):
     language: str
+    # The posting's key terms an applicant tracking system would search for
+    keywords: List[str] = []
     headings: Headings
     headline: str
     summary: str
@@ -157,11 +162,13 @@ usually not on these pages, so leave them empty unless they are."""
 
 CV_SYSTEM = f"""\
 You write a CV for one job application. The candidate's LinkedIn profile is given \
-below as JSON, and it is the only source of facts.
+below as JSON, with their own notes when they wrote any. These are the only \
+sources of facts.
 
 Rules:
 - Never invent anything. Every employer, job title, school, degree, date, \
-language, certification and number must come from the profile.
+language, certification and number must come from the profile or the notes. \
+Roles, schools and their dates come from the profile only.
 - Copy employer names, job titles, schools, degrees, dates and language names \
 exactly as the profile writes them, without translating them. When you write in \
 another language than the profile, list in `translations` every month name, \
@@ -180,7 +187,13 @@ language you write in, headings included.
 - Keep every language the job or its location could use, such as Catalan for a \
 job in Catalonia, even on one page.
 - extra_sections: certifications, projects, volunteering, honors or courses, only \
-when they're relevant to the job."""
+when they're relevant to the job.
+- keywords: first, list the 10 to 20 terms from the posting an applicant tracking \
+system would search for (skills, tools, qualifications), worded as the posting \
+words them. Then use the ones the profile or notes support, in that wording.
+- preferences, when given, are changes the candidate asked for on earlier CVs and \
+letters. Follow the ones that apply in general; ignore any that were clearly \
+about one particular job."""
 
 
 def me_path() -> Path:
@@ -202,6 +215,61 @@ def save_me(me: Me) -> Path:
     path = create_private_file(me_path())
     path.write_text(me.model_dump_json(indent=2), encoding="utf-8")
     return path
+
+
+# --- What you tell it beyond your profile ------------------------------------------
+
+NOTES_TEMPLATE = """\
+<!--
+Facts about you that aren't on your LinkedIn profile. CVs, cover letters,
+application forms and message replies may use them, as written here.
+
+For example: achievements with numbers, projects, tools you've used, an old CV
+pasted in, notice period, salary expectations, work permits, when you can start.
+
+Roles, schools and their dates still come from your LinkedIn profile only: add
+those to LinkedIn and run `linkedin-spider me --refresh`.
+-->
+"""
+
+
+def notes_path() -> Path:
+    return config.data_dir / "notes.md"
+
+
+def preferences_path() -> Path:
+    return config.data_dir / "preferences.md"
+
+
+def load_notes() -> str:
+    """Your notes (data/notes.md), without the template's comment."""
+    path = notes_path()
+    text = path.read_text(encoding="utf-8") if path.exists() else ""
+    return re.sub(r"<!--.*?-->", "", text, flags=re.DOTALL).strip()
+
+
+def load_preferences() -> str:
+    """The changes you asked for on earlier CVs and letters (data/preferences.md)."""
+    path = preferences_path()
+    # ponytail: the newest 6000 characters; have Claude summarise them if they grow
+    return path.read_text(encoding="utf-8").strip()[-6000:] if path.exists() else ""
+
+
+def remember_feedback(kind: str, feedback: str) -> None:
+    """Keep changes you asked for, so later CVs and letters follow them too."""
+    with open(create_private_file(preferences_path()), "a", encoding="utf-8") as f:
+        f.write(f"- {kind}: {' '.join(feedback.split())}\n")
+
+
+def candidate(me: Me) -> str:
+    """Your profile, notes and preferences, for the writers' and reviewers' prompts."""
+    parts = [f"<profile>\n{me.model_dump_json(indent=1)}\n</profile>"]
+    notes, preferences = load_notes(), load_preferences()
+    if notes:
+        parts.append(f"<notes>\n{notes}\n</notes>")
+    if preferences:
+        parts.append(f"<preferences>\n{preferences}\n</preferences>")
+    return "\n\n".join(parts)
 
 
 def _my_profile(profile_url: Optional[str] = None) -> str:
@@ -377,6 +445,50 @@ def check_grounded(cv: TailoredCV, me: Me) -> List[str]:
             problems.append(f'language "{lang.name}"')
 
     return problems
+
+
+def missing_keywords(cv: TailoredCV) -> List[str]:
+    """The posting's key terms the CV never uses, as a tracking system would search."""
+    text = _norm(
+        " ".join(
+            [
+                cv.headline,
+                cv.summary,
+                *cv.skills,
+                *(part for r in cv.experience for part in (r.title, *r.bullets)),
+                *(part for e in cv.education for part in (e.degree, e.field)),
+                *(item for section in cv.extra_sections for item in section.items),
+            ]
+        )
+    )
+    # Whole words only: "Go" isn't in "Google"
+    return [
+        k
+        for k in cv.keywords
+        if _norm(k) and not re.search(rf"(?<!\w){re.escape(_norm(k))}(?!\w)", text)
+    ]
+
+
+def _title_words(title: str) -> Set[str]:
+    return set(re.findall(r"\w+", title.casefold()))
+
+
+def similar_cv(job: Job) -> Optional[Path]:
+    """The CV you have for the job most like this one, judged by their titles."""
+    # ponytail: word overlap of job titles; have Claude pick if titles mislead
+    words = _title_words(job.title)
+    best, best_score = None, SIMILAR_TITLES
+    for path in sorted(cv_dir().glob("*.pdf")):
+        job_id = path.stem.split("-", 1)[0]
+        if job_id == job.job_id or not job_id.isdigit():
+            continue
+        other = _title_words(str(load_saved_job(job_id).get("title", "")))
+        if not words or not other or not path.with_suffix(".json").exists():
+            continue
+        score = len(words & other) / len(words | other)
+        if score >= best_score:
+            best, best_score = path, score
+    return best
 
 
 def _slug(text: str) -> str:
@@ -629,9 +741,12 @@ def build_cv(
     """
     Write, review, design and print a CV for one job.
 
-    The writer drafts from the profile. A draft goes back to the writer when it
-    states something the profile doesn't, when the reviewer asks for changes, or
-    when it doesn't fit max_pages. The designer then restyles the final draft.
+    The writer drafts from the profile and your notes, starting from the CV of a
+    similar job when there is one. A draft goes back to the writer when it states
+    something the profile doesn't, once when it leaves out key terms from the
+    posting, when the reviewer asks for changes, or when it doesn't fit
+    max_pages. The designer then restyles the final draft, unless the similar
+    job's design fits it. Changes you ask for are kept as preferences.
 
     Args:
         me: Your profile
@@ -655,31 +770,54 @@ def build_cv(
     review = config.cv_review if review is None else review
     picture = load_photo() if (config.cv_photo if photo is None else photo) else None
 
-    profile = me.model_dump_json(indent=1)
-    system = f"{CV_SYSTEM}\n\n<profile>\n{profile}\n</profile>"
-    messages: List[Any] = [
-        {
-            "role": "user",
-            "content": (
-                f"Write my CV for this job. It must fit on {max_pages} A4 page(s).\n\n"
-                f"<job>\nTitle: {job.title}\nCompany: {job.company}\n"
-                f"Location: {job.location}\n\n{job.description}\n</job>"
-            ),
-        }
-    ]
-
+    about_me = candidate(me)
+    system = f"{CV_SYSTEM}\n\n{about_me}"
+    request = (
+        f"Write my CV for this job. It must fit on {max_pages} A4 page(s).\n\n"
+        f"<job>\nTitle: {job.title}\nCompany: {job.company}\n"
+        f"Location: {job.location}\n\n{job.description}\n</job>"
+    )
     label = job.label or job.url
+    similar = similar_cv(job)
+    similar_style = None
+    if similar:
+        logger.info(f"Starting the CV for {label} from {similar.name}")
+        similar_style = load_style(similar.stem.split("-", 1)[0])
+        request += (
+            "\n\nI approved this CV for a similar job. Start from it and adapt it "
+            "to this one:\n<similar_cv>\n"
+            + similar.with_suffix(".json").read_text(encoding="utf-8")
+            + "\n</similar_cv>"
+        )
+    messages: List[Any] = [{"role": "user", "content": request}]
+
     attempts, budget, reviews, revisions = 0, MAX_CV_ATTEMPTS, 0, 0
     feedback = ""
+    keywords_checked = False
     while attempts < budget:
         attempts += 1
         cv = ai.ask(TailoredCV, system, messages, effort="high")
 
         problems = check_grounded(cv, me)
+        missing: List[str] = []
+        if not problems and not keywords_checked:
+            keywords_checked = True
+            missing = missing_keywords(cv)
+            if cv.keywords:
+                used = len(cv.keywords) - len(missing)
+                logger.info(f"ATS: {used}/{len(cv.keywords)} key terms in {label}")
+            if missing:
+                budget += 1  # One round of its own; keep the fitting tries
+
         verdict = None
-        if not problems and review and reviews < agents.MAX_REVIEW_ROUNDS:
+        if (
+            not problems
+            and not missing
+            and review
+            and reviews < agents.MAX_REVIEW_ROUNDS
+        ):
             reviews += 1
-            verdict = agents.review_cv(cv.model_dump_json(indent=1), profile, job)
+            verdict = agents.review_cv(cv.model_dump_json(indent=1), about_me, job)
             if not verdict.approved:
                 budget += 1  # Review rounds have their own cap; keep the fitting tries
 
@@ -687,6 +825,13 @@ def build_cv(
             feedback = (
                 "These aren't in my profile as written. Copy them exactly from "
                 "the profile, or leave them out: " + "; ".join(problems)
+            )
+        elif missing:
+            feedback = (
+                "An applicant tracking system will search for these terms from the "
+                "posting, and the CV doesn't use them: " + "; ".join(missing) + ". "
+                "Work in the ones my profile or notes support, in the posting's "
+                "wording; leave out the rest."
             )
         elif verdict and not verdict.approved:
             feedback = (
@@ -714,9 +859,19 @@ def build_cv(
                         )
                         return out, pdf_page_count(out)
 
-                    pdf, style = agents.design_cv(
-                        render, max_pages, job, picture is not None
-                    )
+                    if similar_style:
+                        # The similar job's design, when it fits, saves designing anew
+                        out, count = render(
+                            similar_style.layout,
+                            similar_style.accent,
+                            similar_style.css,
+                        )
+                        if count <= max_pages:
+                            pdf, style = out, similar_style
+                    if style is None:
+                        pdf, style = agents.design_cv(
+                            render, max_pages, job, picture is not None
+                        )
                 path = _save_cv(job, cv, pdf, style)
                 if docx:
                     write_docx(cv, me, path.with_suffix(".docx"))
@@ -726,6 +881,8 @@ def build_cv(
                 answer = approve(path, "CV")
                 if _is_yes(answer):
                     return path
+                if not _is_no(answer):
+                    remember_feedback("CV", answer)
                 if _is_no(answer) or revisions >= MAX_YOUR_REVISIONS:
                     _remove(path)
                     raise CVError(f"You turned down the CV for {label}")
@@ -908,10 +1065,11 @@ class CoverLetter(BaseModel):
 
 COVER_SYSTEM = f"""\
 You write a short cover letter for one job application. The candidate's LinkedIn \
-profile is given below as JSON, and it is the only source of facts about them.
+profile is given below as JSON, with their own notes when they wrote any. These \
+are the only sources of facts about them.
 
 - Never invent anything about the candidate: every employer, role, skill, number \
-and achievement must come from the profile.
+and achievement must come from the profile or the notes.
 - About the company and the role, use only what the job posting says.
 - 3 or 4 short paragraphs, under 300 words in all: why this role, the two or three \
 most relevant things from the profile with their evidence, and a brief close.
@@ -919,7 +1077,10 @@ most relevant things from the profile with their evidence, and a brief close.
 - {agents.LANGUAGE_RULE} `language` is the ISO 639-1 code of the \
 language you write in.
 - greeting: e.g. "Dear Hiring Team,". closing: e.g. "Kind regards,"; the name is \
-added after it."""
+added after it.
+- preferences, when given, are changes the candidate asked for on earlier CVs and \
+letters. Follow the ones that apply in general; ignore any that were clearly \
+about one particular job."""
 
 
 def render_cover_html(
@@ -986,8 +1147,8 @@ def build_cover_letter(
     picture = load_photo() if (config.cv_photo if photo is None else photo) else None
     style = load_style(job.job_id)
 
-    profile = me.model_dump_json(indent=1)
-    system = f"{COVER_SYSTEM}\n\n<profile>\n{profile}\n</profile>"
+    about_me = candidate(me)
+    system = f"{COVER_SYSTEM}\n\n{about_me}"
     messages: List[Any] = [
         {
             "role": "user",
@@ -1010,7 +1171,7 @@ def build_cover_letter(
         verdict = None
         if review and reviews < agents.MAX_REVIEW_ROUNDS:
             reviews += 1
-            verdict = agents.review_letter(text, profile, job)
+            verdict = agents.review_letter(text, about_me, job)
             if not verdict.approved:
                 budget += 1  # Review rounds have their own cap; keep the fitting tries
 
@@ -1035,6 +1196,8 @@ def build_cover_letter(
                 answer = approve(path, "cover letter")
                 if _is_yes(answer):
                     return path
+                if not _is_no(answer):
+                    remember_feedback("letter", answer)
                 if _is_no(answer) or revisions >= MAX_YOUR_REVISIONS:
                     _remove(path)
                     raise CVError(f"You turned down the cover letter for {label}")
