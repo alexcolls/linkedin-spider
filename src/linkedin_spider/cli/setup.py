@@ -1,7 +1,9 @@
-"""First-run setup: write .env and config.yaml here, then check everything works."""
+"""First-run setup: write .env and config.yaml here, sign in to Claude, check it all works."""
 
 import getpass
 import os
+import shutil
+import subprocess
 from importlib.resources import files
 from pathlib import Path
 from typing import Callable, List, Tuple
@@ -9,6 +11,7 @@ from typing import Callable, List, Tuple
 from rich.markup import escape
 from rich.table import Table
 
+from linkedin_spider import ai
 from linkedin_spider.cli import display
 from linkedin_spider.utils import config
 from linkedin_spider.utils.export import create_private_file
@@ -49,9 +52,9 @@ def run_init(
         email = ask("LinkedIn email")
         password = ask_secret("LinkedIn password (hidden): ")
         api_key = ask_secret(
-            "Anthropic API key for the job hunter (hidden; skip if you use "
-            "`ant auth login`): "
-        )
+            "Anthropic API key for the chat and job hunter (hidden; skip to use "
+            "`linkedin-spider login` later): "
+        ).strip()
 
         lines = ["# Secrets for linkedin-spider. Settings live in config.yaml."]
         lines.append(
@@ -62,21 +65,79 @@ def run_init(
             if password
             else "# LINKEDIN_PASSWORD="
         )
-        # An empty key would hide an `ant auth login` profile, so leave it out
-        lines.append(
-            f"ANTHROPIC_API_KEY={env_quote(api_key)}"
-            if api_key
-            else "# ANTHROPIC_API_KEY="
-        )
         create_private_file(env_path).write_text(
             "\n".join(lines) + "\n", encoding="utf-8"
         )
         display.success(f"Wrote {env_path}")
+        # The key goes with your user, not this folder, so any folder can use it
+        if api_key:
+            save_api_key(api_key)
 
     display.console.print(
         "\nNext: [bold cyan]linkedin-spider doctor[/bold cyan] to check that "
         "everything works."
     )
+
+
+def _warn_env_key(instead_of: str) -> None:
+    if os.getenv("ANTHROPIC_API_KEY"):
+        display.warning(
+            "ANTHROPIC_API_KEY is set in your environment or a .env, and it's used "
+            f"instead of the {instead_of}. Remove it to use the {instead_of}."
+        )
+
+
+def save_api_key(key: str) -> bool:
+    """Check an Anthropic API key with Claude, then save it where only you can read it."""
+    import anthropic
+
+    try:
+        # Listing models is free, and fails on a key Claude won't take
+        anthropic.Anthropic(api_key=key).models.list(limit=1)
+    except anthropic.AuthenticationError:
+        display.error("Claude rejected that key. Nothing saved.")
+        return False
+    except anthropic.AnthropicError as e:
+        display.error(f"Couldn't check the key: {e}. Nothing saved.")
+        return False
+
+    path = config.api_key_file
+    path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    create_private_file(path).write_text(key + "\n", encoding="utf-8")
+    ai._client = None  # the next request uses the new key
+    display.success(f"Saved your API key to {path} (readable only by you)")
+    _warn_env_key("saved key")
+    return True
+
+
+def run_login(ask_secret: Callable[[str], str] = getpass.getpass) -> bool:
+    """Sign in to Claude in the browser with the `ant` CLI, or save a pasted API key."""
+    ant = shutil.which("ant")
+    if ant and display.confirm(
+        "Sign in with your browser (`ant auth login`)? No to paste an API key",
+        default=True,
+    ):
+        if subprocess.run([ant, "auth", "login"]).returncode == 0:
+            # A saved key would win over the sign-in
+            config.api_key_file.unlink(missing_ok=True)
+            ai._client = None
+            display.success("Signed in to Claude")
+            _warn_env_key("sign-in")
+            return True
+        display.warning("The browser sign-in didn't finish. Paste an API key instead.")
+    elif not ant:
+        display.info(
+            "Create a key at https://platform.claude.com/keys/api-keys. To sign in "
+            "with your browser instead, install the `ant` CLI "
+            "(https://platform.claude.com/docs/en/cli-sdks-libraries/cli/quickstart) "
+            "and run this again."
+        )
+
+    key = ask_secret("Anthropic API key (hidden, Enter cancels): ").strip()
+    if not key:
+        display.info("Nothing saved")
+        return False
+    return save_api_key(key)
 
 
 def _check_chrome() -> Check:
@@ -132,7 +193,7 @@ def _check_linkedin() -> Check:
 
 
 def _check_claude() -> Check:
-    if os.getenv("ANTHROPIC_API_KEY") or os.getenv("ANTHROPIC_AUTH_TOKEN"):
+    if config.anthropic_api_key or os.getenv("ANTHROPIC_AUTH_TOKEN"):
         return "Claude", OK, f"API key set, model {config.ai_model}"
     credentials = Path.home() / ".config" / "anthropic" / "credentials"
     if any(credentials.glob("*.json")):
@@ -140,8 +201,8 @@ def _check_claude() -> Check:
     return (
         "Claude",
         WARN,
-        "No credentials. Needed for jobs, cv and apply. Set ANTHROPIC_API_KEY "
-        "in .env or run `ant auth login`.",
+        "Not signed in. Needed for the chat, jobs, cv and apply. "
+        "Run `linkedin-spider login`.",
     )
 
 

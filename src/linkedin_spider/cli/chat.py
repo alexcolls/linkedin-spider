@@ -780,6 +780,10 @@ class Chat:
                 self.menu()
                 display.console.clear()
                 display.show_chat_welcome(status_data())
+        elif command == "/login":
+            from linkedin_spider.cli.setup import run_login
+
+            run_login()
         elif command == "/clear":
             self.history.clear()
             _updates.clear()

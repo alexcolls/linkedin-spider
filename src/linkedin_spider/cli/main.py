@@ -249,6 +249,15 @@ def init(
 
 
 @app.command()
+def login():
+    """Sign in to Claude in your browser, or save an API key for every folder."""
+    from linkedin_spider.cli.setup import run_login
+
+    if not run_login():
+        raise typer.Exit(1)
+
+
+@app.command()
 def doctor(
     chrome: bool = typer.Option(
         True, "--chrome/--no-chrome", help="Also check that Chrome starts"

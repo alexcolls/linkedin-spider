@@ -64,6 +64,45 @@ class TestInit:
         assert dotenv_values(".env")["LINKEDIN_EMAIL"] == "me@example.com"
 
 
+class TestLogin:
+    @pytest.fixture
+    def claude(self, monkeypatch):
+        import anthropic
+
+        fake = MagicMock()
+        monkeypatch.setattr(anthropic, "Anthropic", fake)
+        monkeypatch.setattr(setup.shutil, "which", lambda _: None)  # no `ant` CLI
+        return fake
+
+    def test_a_pasted_key_is_checked_and_saved_privately(self, claude):
+        assert setup.run_login(ask_secret=lambda _: "  sk-ant-test\n") is True
+
+        claude.assert_called_once_with(api_key="sk-ant-test")
+        assert private(config_module.config.api_key_file)
+        assert config_module.config.anthropic_api_key == "sk-ant-test"
+        assert setup._check_claude()[1] == setup.OK
+
+    def test_a_rejected_key_is_not_saved(self, claude):
+        import anthropic
+
+        claude.return_value.models.list.side_effect = anthropic.AnthropicError("no")
+
+        assert setup.run_login(ask_secret=lambda _: "sk-ant-bad") is False
+        assert not config_module.config.api_key_file.exists()
+
+    def test_the_environment_key_wins(self, claude, monkeypatch):
+        setup.run_login(ask_secret=lambda _: "sk-ant-saved")
+        monkeypatch.setenv("ANTHROPIC_API_KEY", "sk-ant-env")
+
+        assert config_module.config.anthropic_api_key == "sk-ant-env"
+
+    def test_init_saves_the_key_with_your_user_not_the_folder(self, claude):
+        init(api_key="sk-ant-test")
+
+        assert "ANTHROPIC_API_KEY" not in dotenv_values(".env")
+        assert config_module.config.anthropic_api_key == "sk-ant-test"
+
+
 class TestDoctor:
     @pytest.fixture
     def chrome(self, monkeypatch):

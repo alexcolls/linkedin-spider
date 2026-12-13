@@ -335,7 +335,7 @@ class TestCaptureMe:
 
         monkeypatch.setattr(cv_module.ai, "client", no_credentials)
 
-        with pytest.raises(cv_module.ai.AIError, match="ANTHROPIC_API_KEY"):
+        with pytest.raises(cv_module.ai.AIError, match="linkedin-spider login"):
             m.capture_me()
         page.start.assert_not_called()
 
