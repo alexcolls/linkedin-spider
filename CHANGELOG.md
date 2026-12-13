@@ -8,6 +8,37 @@ From 0.5.0, entries are written by python-semantic-release from Conventional Com
 
 <!-- version list -->
 
+## v0.8.0 (2026-12-13)
+
+### Documentation
+
+- Explain the data folder, follow-up and smarter CVs
+  ([`54c2daa`](https://github.com/alexcolls/linkedin-spider/commit/54c2daaae97de5eac4fd56bd74e137794f346585))
+
+- **web**: Explain the data folder, follow-up and smarter CVs
+  ([`905ae99`](https://github.com/alexcolls/linkedin-spider/commit/905ae99bf420572d840d53fcd4da6e99e6e5ac5c))
+
+### Features
+
+- **applications**: Keep every application and check its status on LinkedIn
+  ([`9564d30`](https://github.com/alexcolls/linkedin-spider/commit/9564d3098c3dadcca2875c6a43a8fba1ef548e57))
+
+- **apply**: Write CVs several at a time and keep what each application sent
+  ([`5c3bcd0`](https://github.com/alexcolls/linkedin-spider/commit/5c3bcd0d0bfa537e78a0e21056b85f1903b8dd22))
+
+- **chat**: Continue the last conversation, and check applications and messages
+  ([`5478600`](https://github.com/alexcolls/linkedin-spider/commit/5478600fa207b18df5f53642068b224f47ef985f))
+
+- **cv**: Learn from your notes and feedback, check key terms and reuse similar CVs
+  ([`f41370b`](https://github.com/alexcolls/linkedin-spider/commit/f41370bffbf7f9dd5de11509de1679156d6486d1))
+
+- **data**: Keep your data in one folder, whichever folder you run from
+  ([`52dd4c7`](https://github.com/alexcolls/linkedin-spider/commit/52dd4c7768e8e32153e06c7f5ed65e4bf8549659))
+
+- **messages**: Answer the LinkedIn messages waiting on you
+  ([`c36fb12`](https://github.com/alexcolls/linkedin-spider/commit/c36fb12e1eae98766a45b65062a40d0f11e334fe))
+
+
 ## v0.7.1 (2026-12-13)
 
 ### Bug Fixes
