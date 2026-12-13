@@ -345,12 +345,14 @@ def interactive_menu_select() -> str:
     menu_items = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "0"]
     selected_index = 0
 
-    try:
-        # Unix only. Elsewhere, or without a terminal, fall back to typed input
-        import select
-        import termios
-        import tty
+    # Unix only. On Windows, or without a terminal, fall back to typed input
+    if sys.platform == "win32":
+        return prompt("Select an option")
+    import select
+    import termios
+    import tty
 
+    try:
         fd = sys.stdin.fileno()
         old_settings = termios.tcgetattr(fd)
     except Exception:
