@@ -21,32 +21,23 @@ jobs:
             python-version: "3.14"
           - os: windows-latest
             python-version: "3.14"
-    defaults:
-      run:
-        # Poetry's installer and `poetry run` need bash on Windows too
-        shell: bash
 
     steps:
       - uses: actions/checkout@v4
 
-      - uses: actions/setup-python@v5
+      - uses: astral-sh/setup-uv@v10
         with:
           python-version: ${{ matrix.python-version }}
 
-      - uses: snok/install-poetry@v1
-        with:
-          version: 2.5.1
-          virtualenvs-in-project: true
+      - run: uv sync --locked --extra excel
 
-      - run: poetry install -E excel
+      - run: uv run ruff check .
 
-      - run: poetry run ruff check .
+      - run: uv run ruff format --check .
 
-      - run: poetry run ruff format --check .
+      - run: uv run mypy src
 
-      - run: poetry run mypy src
-
-      - run: poetry run pytest -q
+      - run: uv run pytest -q
 
   install:
     runs-on: ${{ matrix.os }}

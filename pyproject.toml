@@ -113,6 +113,13 @@ python_functions = ["test_*"]
 # (.github/workflows/pypi.yaml)
 [tool.semantic_release]
 version_toml = ["pyproject.toml:project.version"]
+# uv.lock records the project's version too: refresh it in the release commit.
+# The action's container has no uv.
+build_command = """
+    python -m pip install --quiet "uv>=0.12.10,<0.13.0"
+    uv lock --upgrade-package "$PACKAGE_NAME"
+    git add uv.lock
+"""
 commit_message = "chore(release): {version}"
 # Stay on 0.x: a breaking change bumps the minor version until 1.0.0 is chosen
 allow_zero_version = true

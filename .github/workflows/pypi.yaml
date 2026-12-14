@@ -37,22 +37,15 @@ jobs:
       - name: 📥 Checkout code
         uses: actions/checkout@v4
 
-      - name: 🐍 Set up Python
-        uses: actions/setup-python@v5
+      - name: 📦 Install uv and Python
+        uses: astral-sh/setup-uv@v10
         with:
           python-version: '3.11'
 
-      - name: 📦 Install Poetry
-        uses: snok/install-poetry@v1
-        with:
-          version: 2.5.1
-          virtualenvs-create: true
-          virtualenvs-in-project: true
-
       - name: 🧪 Run tests
         run: |
-          poetry install -E excel
-          poetry run pytest -q
+          uv sync --locked --extra excel
+          uv run pytest -q
 
   # A job of its own, so the tests and their dependencies never hold write access
   release:
@@ -98,20 +91,13 @@ jobs:
         with:
           ref: ${{ needs.release.outputs.tag || github.ref }}
 
-      - name: 🐍 Set up Python
-        uses: actions/setup-python@v5
-        with:
-          python-version: '3.11'
-
-      - name: 📦 Install Poetry
-        uses: snok/install-poetry@v1
-        with:
-          version: 2.5.1
+      - name: 📦 Install uv
+        uses: astral-sh/setup-uv@v10
 
       - name: 🏗️ Build package
         run: |
-          echo "📌 Publishing version: $(poetry version -s)"
-          poetry build
+          echo "📌 Publishing version: $(uv version --short)"
+          uv build
 
       - name: 📤 Upload build
         uses: actions/upload-artifact@v4
