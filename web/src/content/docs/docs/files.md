@@ -18,6 +18,8 @@ Everything is saved in `~/.local/share/linkedin-spider/data/` (under `$XDG_DATA_
 | `answers.yaml` | Answers you've given to application questions. Edit freely. |
 | `applications.csv` | Every application outcome and status change |
 | `messages.csv` | Every LinkedIn conversation answered, skipped or left for you |
+| `conversations.json` | Each LinkedIn conversation: what was said, your answers, what was sent and what's pending |
+| `messages-memory.md` | Choices you told it to remember for replies. Edit freely. |
 | `profile_urls.txt`, `profiles_<timestamp>.*` | Profile search and scrape results |
 | `.progress_<session>.json` | Scraping sessions you can resume |
 

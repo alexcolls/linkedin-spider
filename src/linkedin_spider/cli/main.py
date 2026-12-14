@@ -438,12 +438,17 @@ def inbox(
     auto: Optional[bool] = typer.Option(
         None,
         "--auto/--no-auto",
-        help="Send the replies that commit you to nothing without asking; leave "
-        "the rest for you (default: messages.auto)",
+        help="Send the replies that commit you to nothing without showing them; "
+        "you're still asked what Claude can't answer (default: messages.auto)",
+    ),
+    list_only: bool = typer.Option(
+        False,
+        "--list",
+        help="Only list the conversations kept: answered, skipped or pending",
     ),
 ):
-    """Answer the LinkedIn messages waiting on you: Claude drafts, you send."""
-    _run(lambda: commands.run_inbox(auto))
+    """Answer the LinkedIn messages waiting on you: Claude drafts and asks what it can't answer, you send."""
+    _run(commands.run_conversations if list_only else lambda: commands.run_inbox(auto))
 
 
 @app.command()

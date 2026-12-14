@@ -833,8 +833,6 @@ def run_applications(check: bool = False) -> List[Dict[str, str]]:
 def _review_reply(thread: messages.Thread, draft: messages.Draft) -> str:
     """Show a drafted reply and ask whether to send it."""
     lines = [f"[dim]{escape(draft.summary)}[/dim]", ""]
-    if draft.needs_you:
-        lines.append(f"[yellow]⚠ {escape(draft.reason or 'Check this one')}[/yellow]")
     lines.append(escape(draft.reply) if draft.reply else "[dim](no reply needed)[/dim]")
     display.console.print(
         Panel(
@@ -858,24 +856,71 @@ def run_inbox(auto: Optional[bool] = None) -> Dict[str, List[str]]:
         display.warning(
             "⚠️  Automatic mode: replies that commit you to nothing are sent from "
             f"your LinkedIn account without asking, up to {limit} per run.\n"
-            "   Anything about dates, money, offers or your contact details is left "
-            "for you."
+            "   When Claude can't answer something (dates, money, offers, what only "
+            "you know) it asks you, and shows you the reply before it's sent."
         )
     else:
         display.warning(
             "⚠️  This sends real messages from your LinkedIn account. You see each "
-            f"draft first, up to {limit} replies per run."
+            f"draft first, up to {limit} replies per run, and Claude asks you what "
+            "it can't answer."
         )
 
-    done = messages.reply_to_messages(me, None if auto else _review_reply, auto)
+    done = messages.reply_to_messages(me, _review_reply, auto, ask_user)
     display.success(
         f"{len(done['sent'])} sent, {len(done['skipped'])} skipped, "
         f"{len(done['left'])} left for you"
     )
     for line in done["left"]:
         display.warning(f"Left for you: {line}")
-    display.info(f"Every conversation handled is logged in {messages.log_path()}")
+    display.info(
+        f"Every conversation is kept in {messages.conversations_path()} "
+        "(`linkedin-spider inbox --list`), and the choices you told it to remember "
+        f"in {messages.memory_path()}"
+    )
     return done
+
+
+CONVERSATION_STATUS = {
+    "sent": "[green]answered[/green]",
+    "skipped": "[dim]skipped[/dim]",
+    "left": "[yellow]pending[/yellow]",
+}
+
+
+def run_conversations() -> List[Dict[str, Any]]:
+    """Show the conversations kept: answered, skipped or pending, newest first."""
+    kept = sorted(
+        messages.load_conversations().values(),
+        key=lambda c: c.get("updated", ""),
+        reverse=True,
+    )
+    if not kept:
+        display.info("No conversations kept yet: run `linkedin-spider inbox`")
+        return kept
+
+    table = Table(title=f"Conversations ({len(kept)})")
+    table.add_column("Updated", style="dim")
+    table.add_column("With", style="cyan")
+    table.add_column("Status")
+    table.add_column("What it asks, or the last reply")
+    for c in kept:
+        replies = c.get("replies") or []
+        detail = "; ".join(c.get("questions") or []) or (
+            replies[-1]["text"] if c["status"] == "sent" and replies else c["summary"]
+        )
+        table.add_row(
+            escape(c["updated"][:16].replace("T", " ")),
+            escape(c["with"]),
+            CONVERSATION_STATUS.get(c["status"], escape(c["status"])),
+            escape(" ".join(detail.split())[:160]),
+        )
+    display.console.print(table)
+    display.info(
+        f"Kept in {messages.conversations_path()}. The choices you told it to "
+        f"remember are in {messages.memory_path()}: edit it to drop any."
+    )
+    return kept
 
 
 def run_notes() -> Path:
