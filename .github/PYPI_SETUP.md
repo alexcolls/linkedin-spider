@@ -27,7 +27,7 @@ For TestPyPI, add the same publisher at [test.pypi.org](https://test.pypi.org/ma
 
 ### Method 1: Automatic (on every push to `main`) ⭐ Recommended
 
-Merge `dev` into `main`. The workflow runs the tests, and python-semantic-release works out the version from the Conventional Commits since the last tag, bumps `pyproject.toml`, writes `CHANGELOG.md`, tags `v<version>` and creates the GitHub release. The build is then published to PyPI. Pushes with only `build`, `chore`, `ci`, `docs`, `refactor`, `style` or `test` commits release nothing. See [CONTRIBUTING.md](../CONTRIBUTING.md#releasing).
+Merge `dev` into `main`. The workflow runs the tests, and python-semantic-release works out the version from the Conventional Commits since the last tag, bumps `pyproject.toml` and `uv.lock`, writes `CHANGELOG.md`, tags `v<version>` and creates the GitHub release. The build is then published to PyPI. Pushes with only `build`, `chore`, `ci`, `docs`, `refactor`, `style` or `test` commits release nothing. See [CONTRIBUTING.md](../CONTRIBUTING.md#releasing).
 
 ### Method 2: Manual Workflow Trigger
 
@@ -38,16 +38,11 @@ Merge `dev` into `main`. The workflow runs the tests, and python-semantic-releas
 
 ### Method 3: Manual Local Publishing
 
-1. Configure PyPI token locally:
-   ```bash
-   poetry config pypi-token.pypi pypi-YOUR_TOKEN_HERE
-   ```
-
-2. Build and publish:
-   ```bash
-   poetry build
-   poetry publish
-   ```
+Build and publish with a PyPI token:
+```bash
+uv build
+uv publish --token pypi-YOUR_TOKEN_HERE
+```
 
 ---
 
@@ -55,10 +50,10 @@ Merge `dev` into `main`. The workflow runs the tests, and python-semantic-releas
 
 Before publishing, ensure:
 
-- [ ] All tests pass: `poetry run pytest`
-- [ ] Code formatted: `poetry run ruff format .`
-- [ ] Linting clean: `poetry run ruff check .`
-- [ ] Type checking: `poetry run mypy src/`
+- [ ] All tests pass: `uv run pytest`
+- [ ] Code formatted: `uv run ruff format .`
+- [ ] Linting clean: `uv run ruff check .`
+- [ ] Type checking: `uv run mypy src/`
 - [ ] `README.md` is up to date
 - [ ] Author email is correct in `pyproject.toml`
 - [ ] License file exists
@@ -80,13 +75,9 @@ uvx --from python-semantic-release semantic-release --noop version --print
 Before publishing to PyPI, test with TestPyPI:
 
 ```bash
-# Configure TestPyPI
-poetry config repositories.testpypi https://test.pypi.org/legacy/
-poetry config pypi-token.testpypi pypi-YOUR_TEST_TOKEN
-
 # Build and publish to TestPyPI
-poetry build
-poetry publish -r testpypi
+uv build
+uv publish --publish-url https://test.pypi.org/legacy/ --token pypi-YOUR_TEST_TOKEN
 
 # Test installation
 pip install --index-url https://test.pypi.org/simple/ linkedin-spider-package
@@ -113,6 +104,6 @@ pip install --index-url https://test.pypi.org/simple/ linkedin-spider-package
 
 ## 📚 Resources
 
-- [Poetry Publishing Docs](https://python-poetry.org/docs/libraries/#publishing-to-pypi)
+- [uv: building and publishing a package](https://docs.astral.sh/uv/guides/package/)
 - [PyPI Help](https://pypi.org/help/)
 - [Packaging Python Projects](https://packaging.python.org/tutorials/packaging-projects/)
