@@ -8,19 +8,13 @@ Search the [issues](https://github.com/alexcolls/linkedin-spider/issues) first, 
 
 ## Development setup
 
-You need Python 3.11.5+, [Poetry](https://python-poetry.org) 2.x and Chrome or Chromium.
+You need [uv](https://docs.astral.sh/uv/) and Chrome or Chromium. uv fetches Python 3.11.5+ itself if yours is older.
 
 ```bash
 git clone https://github.com/<you>/linkedin-spider.git
 cd linkedin-spider
-poetry install --extras excel
-poetry run linkedin-spider --help     # or ./run.sh from any folder
-```
-
-Without Poetry, uv works too:
-
-```bash
-uv venv && uv pip install -e ".[excel]" pytest pytest-cov mypy ruff types-pyyaml
+uv sync --extra excel
+uv run linkedin-spider --help     # or ./run.sh from any folder
 ```
 
 ## Checks
@@ -28,10 +22,10 @@ uv venv && uv pip install -e ".[excel]" pytest pytest-cov mypy ruff types-pyyaml
 CI runs these on Python 3.11 and 3.14 on Linux, and 3.14 on macOS and Windows. Every pull request must pass them:
 
 ```bash
-poetry run ruff check .
-poetry run ruff format --check .
-poetry run mypy src
-poetry run pytest
+uv run ruff check .
+uv run ruff format --check .
+uv run mypy src
+uv run pytest
 ```
 
 CI also installs the command with `install.sh` on Linux and macOS and `install.ps1` on Windows, then runs it. Test changes to either script the same way, with `UV_TOOL_DIR` and `UV_TOOL_BIN_DIR` pointing at a scratch folder so your own install isn't replaced.
@@ -67,7 +61,7 @@ The Docker, Kubernetes, queue, database, worker and VPN code is unsupported. Onl
 
 ## Releasing
 
-Merging `dev` into `main` releases it. On each push to `main`, the [release workflow](.github/workflows/pypi.yaml) runs the tests, then [python-semantic-release](https://python-semantic-release.readthedocs.io) reads the Conventional Commits since the last tag: a `fix` or `perf` makes a patch release, a `feat` a minor one, and a breaking change a minor one while on 0.x. It bumps `pyproject.toml`, adds the release to `CHANGELOG.md`, commits `chore(release): <version>` to `main`, tags `v<version>` and creates the GitHub release. The one-line installers and `linkedin-spider` itself update to it, and `linkedin-spider-package` is uploaded to PyPI (see [.github/PYPI_SETUP.md](.github/PYPI_SETUP.md)).
+Merging `dev` into `main` releases it. On each push to `main`, the [release workflow](.github/workflows/pypi.yaml) runs the tests, then [python-semantic-release](https://python-semantic-release.readthedocs.io) reads the Conventional Commits since the last tag: a `fix` or `perf` makes a patch release, a `feat` a minor one, and a breaking change a minor one while on 0.x. It bumps `pyproject.toml` and `uv.lock`, adds the release to `CHANGELOG.md`, commits `chore(release): <version>` to `main`, tags `v<version>` and creates the GitHub release. The one-line installers and `linkedin-spider` itself update to it, and `linkedin-spider-package` is uploaded to PyPI (see [.github/PYPI_SETUP.md](.github/PYPI_SETUP.md)).
 
 Commits that are only `build`, `chore`, `ci`, `docs`, `refactor`, `style` or `test` release nothing. With squash merges, the squashed message must be a Conventional Commit too. Merge `main` back into `dev` after a release, so `dev` has its version and changelog.
 
