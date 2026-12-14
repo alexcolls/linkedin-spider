@@ -639,7 +639,7 @@ wheels = [
 
 [[package]]
 name = "linkedin-spider-package"
-version = "0.6.0"
+version = "0.8.0"
 source = { editable = "." }
 dependencies = [
     { name = "anthropic" },

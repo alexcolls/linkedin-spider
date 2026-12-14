@@ -1,6 +1,6 @@
 [project]
 name = "linkedin-spider-package"
-version = "0.6.0"
+version = "0.8.0"
 description = "LinkedIn CLI: find profiles and jobs, build tailored CVs with Claude and apply through Easy Apply (linkedin-spider was taken)"
 authors = [{name = "quantium", email = "alexcollsoutumuro@gmail.com"}]
 readme = "README.md"
