@@ -46,7 +46,7 @@ LinkedIn Spider is a command-line tool that runs on your machine (macOS, Linux o
 | 🛡️ **Nothing made up** | Every CV is checked against your profile. Employers, titles, schools, degrees, dates and languages that aren't in it are sent back to be fixed. |
 | 🧠 **CVs that learn** | Add facts LinkedIn doesn't show in your notes. The changes you ask for are remembered for every later CV, a CV for a similar job is the starting point for the next, and key terms from the posting are checked the way applicant tracking systems search. |
 | 🚀 **Guided applications** | Fills LinkedIn Easy Apply forms, and Greenhouse or Lever forms on company sites, with the job's CV and your answers. CVs are written several at a time while the browser keeps its usual pace. Nothing is sent until you say yes, unless you turn on automatic mode. |
-| 📬 **Follow-up** | Every application is kept with what it sent. Check where each one stands on LinkedIn, and answer the messages waiting on you: Claude drafts, you send. |
+| 📬 **Follow-up** | Every application is kept with what it sent. Check where each one stands on LinkedIn, and answer the messages waiting on you: Claude drafts, asks what it can't answer and remembers your choices, you send. |
 | 🔍 **Profile search & scraping** | Finds profiles through Google Search and collects their public details, with resume, dry run and progress tracking. |
 | 🤝 **Guided connect** | Sends connection requests one person at a time, with your confirmation and a per-run limit. |
 | 🔐 **Private by default** | Credentials stay in a local `.env`; every file with personal data is readable only by you. |
@@ -234,9 +234,11 @@ linkedin-spider inbox
 
 `applications` lists every application with the date, the documents sent and where it stands. With `--check` it first reads your applied jobs on LinkedIn: viewed, resume downloaded, rejected, or closed. Changes are added to `data/applications.csv`, and jobs you applied to outside linkedin-spider are remembered too. Applications on Greenhouse or Lever sites aren't on LinkedIn's list: their news comes by email.
 
-`inbox` goes through the conversations at the top of your LinkedIn inbox that wait on your reply. For each one Claude drafts a reply from your profile, notes and applications, and shows who wrote and what they want. Say yes to send it, no to skip it, or type what to change. A run sends at most 10 replies, and every conversation handled is logged in `data/messages.csv`.
+`inbox` scrolls through your LinkedIn inbox, up to 200 conversations, and picks the ones that wait on your reply. For each one Claude drafts a reply from your profile, notes and applications, and shows who wrote and what they want. Say yes to send it, no to skip it, or type what to change. A run sends at most 10 replies.
 
-**Automatic replies:** with `--auto` (or `messages.auto: true`), replies that commit you to nothing are sent without asking. Anything about dates or interviews, money, offers, documents or your contact details is left for you and listed at the end, and so is a reply that contains your email or phone number.
+When Claude can't answer something on its own, such as a date, a salary or an offer, it asks you first and writes the reply with your answer. Choices that hold for other conversations, such as your salary range or "decline unpaid tests", are saved in `data/messages-memory.md`. They're used in every later reply, so you're not asked again. Edit the file to change or drop any. Each conversation is kept in `data/conversations.json`: what was said, your answers, what was sent and what's still pending. `inbox --list` shows them without opening a browser.
+
+**Automatic replies:** with `--auto` (or `messages.auto: true`), replies that commit you to nothing are sent without being shown first. Claude still asks you about dates, interviews, money, offers, documents or anything else it can't settle, and shows you the reply it writes with your answers before sending it. A reply that contains your email or phone number is left for you and listed at the end.
 
 **Cost:** with the default model, a CV or a cover letter costs a few cents. The reviewer and designer add a few calls per document; `--no-review` and `--no-design` spend less. Planning and ranking a search, or answering a form, cost less.
 
@@ -266,7 +268,7 @@ Run `linkedin-spider` with no command for the chat (`/menu` there opens the clas
 | `cv` | Write a tailored, reviewed and designed CV (and cover letter) per job |
 | `apply` | Fill and submit applications, with your confirmation or automatically |
 | `applications [--check]` | List your applications and where each stands |
-| `inbox` | Draft replies to the LinkedIn messages waiting on you, and send them |
+| `inbox [--list]` | Draft replies to the LinkedIn messages waiting on you, and send them; `--list` shows what's answered and pending |
 | `notes` | Edit your notes: facts beyond your LinkedIn profile |
 | `search <keywords>…` | Find profile URLs through Google Search |
 | `scrape` | Collect profile details from a URL file |
@@ -295,7 +297,7 @@ Both files are read from the folder you run the command in, and `linkedin-spider
 | `cv.review` / `cv.design` / `cv.photo` | `true` | The review agent, the design agent, your photo on CVs and letters |
 | `apply.cover_letters` | `true` | Write a cover letter when a form has a place for one |
 | `apply.auto` | `false` | Automatic mode: no previews, questions or confirmations |
-| `messages.auto` | `false` | Send replies that commit you to nothing without asking |
+| `messages.auto` | `false` | Send replies that commit you to nothing without showing them first |
 | `export.data_dir` | `data` | Where everything is saved; a relative path is inside `~/.local/share/linkedin-spider` |
 | `export.default_format` | `csv` | `csv`, `json` or `excel` |
 
@@ -316,6 +318,8 @@ Everything is saved in `~/.local/share/linkedin-spider/data/` (under `$XDG_DATA_
 | `answers.yaml` | Answers you've given to application questions. Edit freely. |
 | `applications.csv` | Every application outcome and status change |
 | `messages.csv` | Every LinkedIn conversation answered, skipped or left for you |
+| `conversations.json` | Each LinkedIn conversation: what was said, your answers, what was sent and what's pending |
+| `messages-memory.md` | Choices you told it to remember for replies. Edit freely. |
 | `profile_urls.txt`, `profiles_<timestamp>.*` | Profile search and scrape results |
 | `.progress_<session>.json` | Scraping sessions you can resume |
 
