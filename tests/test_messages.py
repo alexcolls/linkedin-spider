@@ -288,6 +288,7 @@ def test_a_reply_that_never_shows_up_is_an_error(monkeypatch):
 
 def test_the_conversations_waiting_are_picked_from_the_list(monkeypatch):
     browser = MagicMock(current_url=msg.MESSAGING_URL)
+    browser.cancelled.wait.return_value = False
     browser.driver.execute_script.return_value = [
         ["Ana", "Are you free?", "Ana\nDec 10\nAre you free?"],
         ["Bo", "You: thanks", "Bo\nDec 9\nYou: thanks"],
@@ -300,6 +301,34 @@ def test_the_conversations_waiting_are_picked_from_the_list(monkeypatch):
 
     assert threads == [msg.Thread("Ana", "Are you free?")]
     assert '<item number="1">' in ask.call_args.args[2][0]["content"]
+
+
+def test_the_whole_inbox_is_read_by_scrolling(monkeypatch):
+    screens = iter(
+        [
+            [["Ana", "Hi", "Ana\nHi"], ["Bo", "Yo", "Bo\nYo"]],
+            [["Bo", "Yo", "Bo\nYo"], ["Cy", "Hey", "Cy\nHey"]],
+        ]
+    )
+    browser = MagicMock(current_url=msg.MESSAGING_URL)
+    browser.cancelled.wait.return_value = False
+    browser.driver.execute_script.side_effect = lambda script, *args: (
+        next(screens, [["Cy", "Hey", "Cy\nHey"]]) if script == msg.THREADS_JS else None
+    )
+    monkeypatch.setattr(msg, "browser", browser)
+    ask = MagicMock(return_value=msg.Inbox(waiting=[0, 2]))
+    monkeypatch.setattr(msg.ai, "ask", ask)
+
+    threads = msg.waiting_threads()
+
+    assert [t.name for t in threads] == ["Ana", "Cy"]
+    assert ask.call_args.args[2][0]["content"].count("<item") == 3
+    scrolls = [
+        c
+        for c in browser.driver.execute_script.call_args_list
+        if c.args[0] == msg.SCROLL_JS
+    ]
+    assert len(scrolls) == 4  # Then three looks with nothing new
 
 
 def test_a_conversation_is_opened_from_the_list_and_read(monkeypatch):

@@ -37,35 +37,42 @@ MESSAGING_URL = "https://www.linkedin.com/messaging/"
 
 # Replies sent per run, like the limits on applications and connection requests
 MAX_REPLIES_PER_RUN = 10
-# Conversations read from the top of your inbox
-RECENT_THREADS = 20
+# Conversations read from the inbox, scrolling down from the newest
+MAX_THREADS = 200
 # Times you can send a draft back with your changes or answers
 MAX_REVISIONS = 3
 
 LOG_COLUMNS = ["time", "thread", "with", "last_message", "action", "text"]
 
-# The conversation list: each thread's link and the text its item shows
 # A conversation in the inbox list: its name and last message, without the
-# online status and unread counts that change around them
+# online status and unread counts that change around them. `list` is the box
+# the list scrolls in: the items' nearest ancestor that scrolls.
 _LIST_ITEM_JS = """
 const norm = s => (s || '').replace(/\\s+/g, ' ').trim();
 const part = (li, s) => norm((li.querySelector(s) || {}).innerText);
 const nameOf = li => part(li, '.msg-conversation-listitem__participant-names');
 const snippetOf = li => part(li, '.msg-conversation-card__message-snippet');
 const items = [...document.querySelectorAll('li.msg-conversation-listitem')];
+let list = items[0];
+while (list && !(list.scrollHeight > list.clientHeight + 1
+    && /auto|scroll/.test(getComputedStyle(list).overflowY)))
+  list = list.parentElement;
+list = list || document.scrollingElement;
 """
-# Each conversation at the top of the inbox: [name, last message, all its text].
-# Items scrolled out of sight are emptied, so only those on screen are read.
+# Each conversation on screen: [name, last message, all its text]. Items
+# scrolled out of sight are emptied, so only those on screen are read.
 THREADS_JS = (
     _LIST_ITEM_JS
     + """
 return items.map(li => [nameOf(li), snippetOf(li), li.innerText.trim()])
-  .filter(([name, , text]) => name && text)
-  .slice(0, arguments[0]);
+  .filter(([name, , text]) => name && text);
 """
 )
+# Scrolls the list one screen down: LinkedIn loads older conversations there
+SCROLL_JS = _LIST_ITEM_JS + "list.scrollTop += list.clientHeight * 0.8;"
 # Opens a conversation from the list (they have no links: their address only
-# shows once open). If it's not on screen, scrolls back to the list's top.
+# shows once open). If it's not on screen, scrolls the list one screen further
+# for the next try, or back to its top from the bottom.
 OPEN_JS = (
     _LIST_ITEM_JS
     + """
@@ -74,7 +81,9 @@ const named = items.filter(li => nameOf(li) === arguments[0]);
 const item = named.find(li => snippetOf(li) === arguments[1])
   || (named.length === 1 && named[0]);
 if (!item) {
-  if (items[0]) items[0].scrollIntoView({block: 'start'});
+  const before = list.scrollTop;
+  list.scrollTop += list.clientHeight * 0.8;
+  if (list.scrollTop === before) list.scrollTop = 0;
   return false;
 }
 (item.querySelector('.msg-conversation-listitem__link') || item).click();
@@ -338,13 +347,33 @@ def _wait_for(script: str, *args: Any, seconds: int = 10) -> Any:
     return result
 
 
+def _inbox_items(first: List[List[str]]) -> List[List[str]]:
+    """
+    [name, last message, text] of each conversation, from those on the first
+    screen on down the list.
+    """
+    found = {(item[0], item[1]): item for item in first}
+    nothing_new = 0
+    # Three looks with nothing new: the bottom, or LinkedIn has no more to load
+    while len(found) < MAX_THREADS and nothing_new < 3:
+        browser.driver.execute_script(SCROLL_JS)
+        if browser.cancelled.wait(2):
+            raise KeyboardInterrupt
+        before = len(found)
+        for item in browser.driver.execute_script(THREADS_JS) or []:
+            found.setdefault((item[0], item[1]), item)
+        nothing_new = 0 if len(found) > before else nothing_new + 1
+    return list(found.values())[:MAX_THREADS]
+
+
 def waiting_threads() -> List[Thread]:
-    """The conversations at the top of your inbox that wait on your reply."""
+    """The conversations in your inbox that wait on your reply, newest first."""
     browser.get(MESSAGING_URL)
     raise_if_blocked(browser.current_url)
-    items = _wait_for(THREADS_JS, RECENT_THREADS) or []
-    if not items:
+    first = _wait_for(THREADS_JS)
+    if not first:
         return []
+    items = _inbox_items(first)
 
     listing = "\n\n".join(
         f'<item number="{i}">\n{text}\n</item>' for i, (_, _, text) in enumerate(items)
@@ -359,10 +388,9 @@ def waiting_threads() -> List[Thread]:
 
 def read_conversation(thread: Thread) -> str:
     """Open a conversation from the inbox list and read it."""
-    if not _wait_for(OPEN_JS, thread.name, thread.last_message, seconds=5):
-        raise ValueError(
-            f"{thread.name}'s conversation changed or left the top of the list"
-        )
+    # Each try scrolls one screen further: time to go down a long list and back
+    if not _wait_for(OPEN_JS, thread.name, thread.last_message, seconds=40):
+        raise ValueError(f"{thread.name}'s conversation changed or left the list")
     thread.text = _wait_for(CONVERSATION_JS, thread.name) or ""
     if not thread.text:
         raise ValueError(f"Couldn't read the conversation with {thread.name}")
