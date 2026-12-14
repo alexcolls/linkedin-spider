@@ -325,6 +325,27 @@ class TestJobHunterCli:
         assert result.exit_code == 1
         assert "Set the key [x]" in result.output
 
+    def test_inbox_list_shows_what_waits_on_you_without_a_browser(self, monkeypatch):
+        from linkedin_spider.core import messages
+        from linkedin_spider.core.jobs import Question
+
+        monkeypatch.setattr(commands, "run_inbox", MagicMock())
+        ana = messages.Thread("Ana [x]", "Salary?", url="https://x/1/")
+        asks = [Question(question="Salary?", options=[])]
+        messages.keep(
+            ana,
+            "left",
+            "Happy to talk",
+            messages.Draft(summary="Recruiter", reply="", questions=asks, remember=[]),
+        )
+
+        result = runner.invoke(app, ["inbox", "--list"])
+
+        assert result.exit_code == 0
+        assert "Ana [x]" in result.output and "pending" in result.output
+        assert "Salary?" in result.output
+        commands.run_inbox.assert_not_called()
+
 
 class TestBuildingCvs:
     @pytest.fixture

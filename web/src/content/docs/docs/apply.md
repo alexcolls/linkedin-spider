@@ -46,9 +46,11 @@ linkedin-spider inbox
 
 `applications` lists every application with the date, the documents sent and where it stands. With `--check` it first reads your applied jobs on LinkedIn: viewed, resume downloaded, rejected, or closed. Changes are added to `data/applications.csv`, and jobs you applied to outside linkedin-spider are remembered too. Applications on Greenhouse or Lever sites aren't on LinkedIn's list: their news comes by email.
 
-`inbox` goes through the conversations at the top of your LinkedIn inbox that wait on your reply. For each one Claude drafts a reply from your profile, notes and applications, and shows who wrote and what they want. Say yes to send it, no to skip it, or type what to change. A run sends at most 10 replies, and every conversation handled is logged in `data/messages.csv`.
+`inbox` scrolls through your LinkedIn inbox, up to 200 conversations, and picks the ones that wait on your reply. For each one Claude drafts a reply from your profile, notes and applications, and shows who wrote and what they want. Say yes to send it, no to skip it, or type what to change. A run sends at most 10 replies.
 
-With `--auto` (or `messages.auto: true`), replies that commit you to nothing are sent without asking. Anything about dates or interviews, money, offers, documents or your contact details is left for you and listed at the end, and so is a reply that contains your email or phone number.
+When Claude can't answer something on its own, such as a date, a salary or an offer, it asks you first and writes the reply with your answer. Choices that hold for other conversations, such as your salary range or "decline unpaid tests", are saved in `data/messages-memory.md`. They're used in every later reply, so you're not asked again. Edit the file to change or drop any. Each conversation is kept in `data/conversations.json`: what was said, your answers, what was sent and what's still pending. `inbox --list` shows them without opening a browser.
+
+With `--auto` (or `messages.auto: true`), replies that commit you to nothing are sent without being shown first. Claude still asks you about dates, interviews, money, offers, documents or anything else it can't settle, and shows you the reply it writes with your answers before sending it. A reply that contains your email or phone number is left for you and listed at the end.
 
 :::caution
 Messages reach real people, in your name. Read a few drafts before you turn on automatic replies.
