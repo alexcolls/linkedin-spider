@@ -157,6 +157,9 @@ clichés, no emoji and no signature (LinkedIn shows the name).
 - Use only facts from the profile, notes, memory, applications and the \
 candidate's answers. Never invent experience, availability, numbers or plans.
 - summary: one or two sentences on who wrote and what they want.
+- In summary and questions, refer to people by name or role ("Ana asks...", \
+"the recruiter"), never with he, she, his or her: nobody's pronouns are guessed \
+from a name.
 - reply: the message to send, or "" when none is needed (sales pitches, spam, a \
 thank-you that needs no answer).
 - questions: what the candidate has to decide or tell you before anything is \
