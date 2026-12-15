@@ -8,6 +8,33 @@ From 0.5.0, entries are written by python-semantic-release from Conventional Com
 
 <!-- version list -->
 
+## v0.9.0 (2026-12-15)
+
+### Bug Fixes
+
+- **messages**: Don't guess people's pronouns in reply summaries
+  ([`46ceacc`](https://github.com/alexcolls/linkedin-spider/commit/46ceaccaa523f835c78fccb4d7869d9b13b81686))
+
+### Documentation
+
+- Explain how inbox asks, remembers your choices and keeps conversations
+  ([`0f37b79`](https://github.com/alexcolls/linkedin-spider/commit/0f37b79a44455db5f654bdc2b767fca21002ce42))
+
+- Use uv for development setup, checks and manual publishing
+  ([`87d4148`](https://github.com/alexcolls/linkedin-spider/commit/87d41481bba1d5e0d834188c99dee0c83f529d75))
+
+- **web**: Explain how inbox asks, remembers your choices and keeps conversations
+  ([`6893a7c`](https://github.com/alexcolls/linkedin-spider/commit/6893a7c08381ca6825675588a98ba72c0e6957ed))
+
+### Features
+
+- **messages**: Ask what Claude can't answer, remember your choices and keep each conversation
+  ([`b764566`](https://github.com/alexcolls/linkedin-spider/commit/b7645662e043e24fb4bd6e8f63f0b84341b02493))
+
+- **messages**: Go through the whole inbox, not only its top 20
+  ([`780d925`](https://github.com/alexcolls/linkedin-spider/commit/780d925f9e5dc5b3a4d6c039805b11650e6958e6))
+
+
 ## v0.8.0 (2026-12-13)
 
 ### Documentation
