@@ -21,7 +21,7 @@ Run `linkedin-spider login` (or `/login` in the chat). It signs you in with your
 
 ## LinkedIn login fails or a run stops at a login wall
 
-Use a visible browser (`browser.headless: false`), so you can complete 2FA or a security check in the window. A scraping run that stops is saved: resume it with `scrape --resume <session>`.
+Use a visible browser (`browser.headless: false`), so you can complete 2FA or a security check in the window. A `scrape` that stops keeps what it read: run it again to carry on.
 
 ## Easy Apply buttons aren't found
 

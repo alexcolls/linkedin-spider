@@ -5,6 +5,7 @@ import shlex
 import subprocess
 import sys
 import webbrowser
+from collections import Counter
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional
 
@@ -15,7 +16,7 @@ from rich.table import Table
 
 from linkedin_spider import ai
 from linkedin_spider.cli import display
-from linkedin_spider.core import browser, google_scraper, messages, scraper
+from linkedin_spider.core import browser, messages, outreach, people
 from linkedin_spider.core.applications import (
     applications,
     applied_job_ids,
@@ -51,217 +52,271 @@ from linkedin_spider.core.jobs import (
     write_jobs_csv,
 )
 from linkedin_spider.core.profile_parser import SessionBlocked
-from linkedin_spider.core.scraper import MAX_CONNECTS_PER_RUN
 from linkedin_spider.core.workers import Workers
-from linkedin_spider.utils import config, exporter, logger
-from linkedin_spider.utils.export import create_private_file, load_urls, save_urls
+from linkedin_spider.utils import config, logger
+from linkedin_spider.utils.export import create_private_file, load_urls
+
+# --- Lists of people and outreach ------------------------------------------------
+
+STATUS_COLORS = {
+    "found": "dim",
+    "read": "cyan",
+    "invited": "blue",
+    "contacted": "green",
+    "declined": "yellow",
+    "failed": "red",
+}
+
+
+def run_search_people(
+    name: str,
+    audience: str = "",
+    max_pages: Optional[int] = None,
+    urls_file: Optional[Path] = None,
+    confirm: bool = True,
+) -> List[people.Entry]:
+    """Find people for a list through Google (or add them from a file of URLs)."""
+    path = people.list_path(name)
+    if urls_file:
+        new = people.add_urls(name, load_urls(urls_file), audience)
+        display.success(f"Added {len(new)} new people to {path}")
+    else:
+
+        def check(plan: people.Queries) -> bool:
+            lines = [f"[bold]{escape(plan.summary)}[/bold]", ""]
+            lines += [f"🔍 {escape(query)}" for query in plan.queries]
+            display.console.print(
+                Panel("\n".join(lines), title="Google searches", border_style="cyan")
+            )
+            accepted.append(
+                not confirm or display.confirm("Search with these?", default=True)
+            )
+            return accepted[-1]
+
+        accepted: List[bool] = []
+        new = people.search_people(name, audience, check, max_pages)
+        if not accepted[-1]:
+            display.info(
+                f"Nothing searched. Run `linkedin-spider search {path.stem}` for new "
+                "searches, or add a new description of who you're looking for."
+            )
+            return new
+        likely = sum((e.fit or 0) >= 5 for e in new)
+        display.success(
+            f"Found {len(new)} new people, {likely} of them likely matches. "
+            f"The list is {path}"
+        )
+    if new:
+        display.info(f"Next, read their profiles: linkedin-spider scrape {path.stem}")
+    return new
+
+
+def run_scrape_people(
+    name: str, max_profiles: int = 50, min_fit: int = 5
+) -> Dict[str, int]:
+    """Read the profiles a list has found, best fit first."""
+    counts = people.scrape_people(name, max_profiles, min_fit)
+    left = len(people.to_read(people.load_list(name), min_fit))
+    display.success(
+        f"Read {counts['read']} profiles ({counts['failed']} failed), {left} left "
+        f"to read. The list is {people.list_path(name)}"
+    )
+    if counts["read"]:
+        display.info(
+            f"See it with `linkedin-spider people {people.list_name(name)}`, and "
+            f"write to them with `linkedin-spider outreach {people.list_name(name)}`"
+        )
+    return counts
+
+
+def _review_outreach(
+    entry: people.Entry, draft: outreach.Draft, channel: people.Channel
+) -> str:
+    """Show a drafted message, or a request without a note, and ask whether to send it."""
+    person = entry.profile
+    assert person is not None
+    lines = [
+        f"[dim]{display.cell(person.headline or person.role, 100)}[/dim]",
+        f"[dim]Fit {entry.fit}/10: {display.cell(entry.fit_reason, 100)}[/dim]",
+    ]
+    if not draft.text:
+        display.console.print(
+            Panel(
+                "\n".join(lines),
+                title=f"[bold]{escape(person.name)}[/bold] · connection request "
+                "without a note (this month's notes are used up)",
+                subtitle=escape(entry.url),
+                border_style="yellow",
+            )
+        )
+        return display.prompt("Connect? [y]es / [n]o, never contact them", default="n")
+
+    how = "message" if channel == "message" else "connection request with this note"
+    lines.append(f"[dim]Uses: {display.cell(draft.hook, 100)}[/dim]")
+    if draft.skip:
+        lines.append(f"[yellow]Claude would skip them: {escape(draft.skip)}[/yellow]")
+    lines += ["", escape(draft.text)]
+    display.console.print(
+        Panel(
+            "\n".join(lines),
+            title=f"[bold]{escape(person.name)}[/bold] · {how}",
+            subtitle=f"{len(draft.text)} characters · {escape(entry.url)}",
+            border_style="yellow",
+        )
+    )
+    return display.prompt(
+        "Send it? [y]es / [n]o, never contact them / or type what to change",
+        default="n",
+    )
+
+
+def run_outreach(
+    name: str,
+    goal: str = "",
+    min_fit: int = 6,
+    most: int = outreach.MAX_OUTREACH_PER_RUN,
+) -> Dict[str, int]:
+    """Write to the people in a list, one draft at a time for you to send."""
+    me = _require_me()
+    display.warning(
+        "⚠️  This sends real messages and connection requests from your LinkedIn "
+        f"account. You see each one first, up to {most} this run and "
+        f"{outreach.MAX_INVITES_PER_WEEK} connection requests a week."
+    )
+    counts = outreach.reach_out(name, me, _review_outreach, goal, min_fit, most)
+    display.success(
+        f"{counts['sent']} sent, {counts['declined']} you declined, "
+        f"{counts['skipped']} left for later"
+    )
+    if counts.get("waiting"):
+        display.info(
+            f"{counts['waiting']} asked to connect without a note haven't accepted "
+            "yet. Run outreach again later: they get a message once they do."
+        )
+    display.info(
+        f"Who was contacted, and what they were sent, is kept in "
+        f"{people.list_path(name)}"
+    )
+    return counts
+
+
+def run_people(name: Optional[str] = None) -> List[str]:
+    """Show your lists, or the people in one."""
+    if not name:
+        names = people.list_names()
+        if not names:
+            display.info('No lists yet. Start one: linkedin-spider search doctors "…"')
+            return names
+        table = Table(title=f"Lists ({len(names)}) in {people.people_dir()}")
+        table.add_column("List", style="cyan")
+        table.add_column("Who", style="white")
+        table.add_column("People", justify="right")
+        table.add_column("Read", justify="right")
+        table.add_column("Contacted", justify="right", style="green")
+        for list_name in names:
+            kept = people.load_list(list_name)
+            statuses = Counter(e.status for e in kept.people.values())
+            table.add_row(
+                escape(list_name),
+                display.cell(kept.audience, 60),
+                str(len(kept.people)),
+                str(len(kept.people) - statuses["found"] - statuses["failed"]),
+                str(statuses["contacted"] + statuses["invited"]),
+            )
+        display.console.print(table)
+        return names
+
+    kept = people.load_list(name)
+    if not kept.people:
+        display.info(f"Nobody in {people.list_name(name)} yet")
+        return []
+    entries = sorted(
+        kept.people.values(), key=lambda e: (e.fit or 0, e.status), reverse=True
+    )
+    table = Table(title=f"{people.list_name(name)}: {display.cell(kept.audience, 80)}")
+    table.add_column("Fit", justify="right", style="bold")
+    table.add_column("Name", style="cyan")
+    table.add_column("Role", style="white")
+    table.add_column("Company", style="green")
+    table.add_column("Location", style="magenta")
+    table.add_column("Status")
+    for entry in entries:
+        person = entry.profile
+        color = STATUS_COLORS.get(entry.status, "")
+        table.add_row(
+            "" if entry.fit is None else str(entry.fit),
+            # Unread: Google's result, which starts "Name - Headline"
+            display.cell(
+                person.name if person else entry.result.split(" - ")[0] or entry.url,
+                40,
+            ),
+            display.cell(person.role if person else ""),
+            display.cell(person.company if person else "", 30),
+            display.cell(person.location if person else "", 30),
+            f"[{color}]{entry.status}[/{color}]",
+        )
+    display.console.print(table)
+    display.info(f"Everything kept about them is in {people.list_path(name)}")
+    return [entry.url for entry in entries]
+
+
+def _pick_list(question: str = "List name (e.g. doctors)") -> str:
+    names = people.list_names()
+    return display.prompt(question, default=names[0] if names else None)
 
 
 def search_profiles_command():
-    """Handle search & collect URLs command."""
-    display.console.print("\n[bold cyan]🔍 Search & Collect Profile URLs[/bold cyan]\n")
+    """Menu: find people for a list."""
+    display.console.print("\n[bold cyan]🔍 Find People[/bold cyan]\n")
 
-    # Get keywords
-    keywords = google_scraper.interactive_keywords()
+    def action():
+        name = _pick_list()
+        kept = people.load_list(name) if name else None
+        audience = display.prompt(
+            "Who are you looking for?", default=kept.audience if kept else None
+        )
+        pages = display.prompt(
+            "Google result pages per search", default=str(config.max_search_pages)
+        )
+        run_search_people(name, audience, int(pages) if pages.isdigit() else None)
 
-    if not keywords:
-        display.error("No keywords provided")
-        return
-
-    # Ask for max pages
-    max_pages_str = display.prompt(
-        "Maximum Google result pages to scrape",
-        default=str(config.max_search_pages),
-    )
-
-    try:
-        max_pages = int(max_pages_str)
-    except ValueError:
-        max_pages = config.max_search_pages
-
-    # Perform search
-    display.info(f"Searching with keywords: {', '.join(keywords)}")
-    urls = scraper.search_profiles(keywords, max_pages)
-
-    if urls:
-        display.success(f"Found {len(urls)} profile URLs")
-
-        # Show some URLs
-        display.show_urls_list(urls, max_rows=10)
-
-        # Ask to save
-        if display.confirm("Save URLs to file?", default=True):
-            filename = display.prompt(
-                "Filename (without extension)", default="profile_urls"
-            )
-            filepath = config.data_dir / f"{filename}.txt"
-            total = save_urls(filepath, urls)
-
-            display.success(f"URLs saved to {filepath} ({total} total)")
-    else:
-        display.warning("No URLs found")
-
+    run_safely(action)
     display.prompt("\nPress Enter to continue")
 
 
 def scrape_profiles_command():
-    """Handle scrape profile data command."""
-    display.console.print("\n[bold cyan]📊 Scrape Profile Data[/bold cyan]\n")
-
-    # Check if we have URLs
-    if not scraper.profile_urls:
-        display.warning("No URLs collected yet")
-
-        # Ask to load from file
-        if display.confirm("Load URLs from file?", default=True):
-            filename = display.prompt("Filename", default="profile_urls.txt")
-            filepath = Path(filename)
-
-            if not filepath.exists():
-                filepath = config.data_dir / filename
-
-            if filepath.exists():
-                urls = load_urls(filepath)
-                scraper.profile_urls = urls
-                display.success(f"Loaded {len(urls)} URLs from {filepath}")
-            else:
-                display.error(f"File not found: {filepath}")
-                display.prompt("\nPress Enter to continue")
-                return
-        else:
-            display.prompt("\nPress Enter to continue")
-            return
-
-    # Confirm scraping
-    display.info(f"Ready to scrape {len(scraper.profile_urls)} profiles")
-
-    if not display.confirm("Start scraping?", default=True):
-        return
-
-    # Scrape profiles
-    profiles = scraper.scrape_profiles(login_first=True)
-
-    if profiles:
-        display.success(f"Successfully scraped {len(profiles)} profiles")
-
-        # Show profiles
-        display.show_profiles_table(profiles, max_rows=10)
-
-        # Ask to export
-        if display.confirm("Export profiles now?", default=True):
-            export_results_command()
-    else:
-        display.warning("No profiles scraped")
-
+    """Menu: read the profiles a list has found."""
+    display.console.print("\n[bold cyan]📊 Read Their Profiles[/bold cyan]\n")
+    name = _pick_list()
+    if name:
+        run_safely(lambda: run_scrape_people(name))
     display.prompt("\nPress Enter to continue")
 
 
-def _confirm_connection(name: str, url: str) -> bool:
-    """Ask whether to send a connection request to this person."""
-    return display.confirm(f"Send request to {name} ({url})?", default=False)
+def outreach_command():
+    """Menu: write to the people in a list."""
+    display.console.print("\n[bold cyan]✉️  Outreach[/bold cyan]\n")
 
+    def action():
+        name = _pick_list()
+        goal = display.prompt(
+            "What do you need from them?",
+            default=people.load_list(name).goal or None,
+        )
+        run_outreach(name, goal)
 
-def connect_to_profiles_command():
-    """Handle auto-connect to profiles command."""
-    display.console.print("\n[bold cyan]🤝 Auto-Connect to Profiles[/bold cyan]\n")
-
-    display.warning(
-        "⚠️  This sends real connection requests on LinkedIn.\n"
-        f"   You'll confirm each person, up to {MAX_CONNECTS_PER_RUN} requests per run.\n"
-        "   Use this feature responsibly and in accordance with LinkedIn's Terms of Service."
-    )
-
-    if not display.confirm("Do you understand and want to continue?", default=False):
-        return
-
-    # Check if we have URLs
-    if not scraper.profile_urls:
-        display.error("No profile URLs available. Search for profiles first.")
-        display.prompt("\nPress Enter to continue")
-        return
-
-    # Confirm
-    display.info(f"{len(scraper.profile_urls)} profiles to go through")
-
-    if not display.confirm("Start?", default=False):
-        return
-
-    # Connect
-    counts = scraper.connect_to_profiles(
-        scraper.profile_urls, _confirm_connection, login_first=True
-    )
-
-    display.success(
-        f"Sent {counts['sent']} connection requests "
-        f"({counts['declined']} declined, {counts['skipped']} skipped)"
-    )
+    run_safely(action)
     display.prompt("\nPress Enter to continue")
 
 
-def view_export_results_command():
-    """Handle view/export results command."""
-    display.console.print("\n[bold cyan]📁 View/Export Results[/bold cyan]\n")
-
-    profiles = scraper.get_profiles()
-
-    if not profiles:
-        display.warning("No profiles available. Scrape profiles first.")
-        display.prompt("\nPress Enter to continue")
-        return
-
-    # Show profiles
-    display.show_profiles_table(profiles, max_rows=20)
-
-    # Ask to export
-    if display.confirm("\nExport profiles?", default=True):
-        export_results_command()
-
+def view_lists_command():
+    """Menu: your lists, and the people in one."""
+    display.console.print("\n[bold cyan]📁 Your Lists[/bold cyan]\n")
+    if run_safely(run_people) and people.list_names():
+        name = display.prompt("Show a list (Enter to go back)", default="")
+        if name:
+            run_safely(lambda: run_people(name))
     display.prompt("\nPress Enter to continue")
-
-
-def export_results_command():
-    """Handle export logic."""
-    profiles = scraper.get_profiles()
-
-    if not profiles:
-        display.warning("No profiles to export")
-        return
-
-    # Get export format
-    display.console.print("\n[bold]Export Format:[/bold]")
-    display.console.print("  1. CSV")
-    display.console.print("  2. JSON")
-    display.console.print("  3. Excel")
-
-    default_choice = {"json": "2", "excel": "3", "xlsx": "3"}.get(
-        str(config.default_export_format).lower(), "1"
-    )
-    format_choice = display.prompt("Choose format", default=default_choice)
-
-    format_map = {
-        "1": "csv",
-        "2": "json",
-        "3": "excel",
-        "csv": "csv",
-        "json": "json",
-        "excel": "excel",
-        "xlsx": "excel",
-    }
-
-    export_format = format_map.get(format_choice.lower(), "csv")
-
-    # Get filename
-    filename = display.prompt("Filename (without extension)", default="profiles")
-
-    # Export
-    try:
-        filepath = exporter.export(profiles, format=export_format, filename=filename)
-        display.success(f"Exported {len(profiles)} profiles to {filepath}")
-        scraper.finish_session()
-    except ImportError as e:
-        display.error(str(e))
-    except Exception as e:
-        display.error(f"Export failed: {e}")
 
 
 def configure_settings_command():
@@ -275,7 +330,6 @@ def configure_settings_command():
     display.console.print(f"  • Headless: {config.headless}")
     display.console.print(f"  • VPN Enabled: {config.vpn_enabled}")
     display.console.print(f"  • Data Directory: {config.data_dir}")
-    display.console.print(f"  • Export Format: {config.default_export_format}")
     display.console.print(f"  • AI Model: {config.ai_model}")
 
     display.console.print(
@@ -526,6 +580,7 @@ def run_build_cvs(
     photo: Optional[bool] = None,
     review: Optional[bool] = None,
     auto: Optional[bool] = None,
+    theme: Optional[str] = None,
 ) -> List[Path]:
     """
     Build a tailored CV (and cover letter) for each job that doesn't have one.
@@ -555,6 +610,7 @@ def run_build_cvs(
                     photo=photo,
                     review=review,
                     approve=shown,
+                    theme=theme,
                 )
                 display.success(str(cv_path))
             if need_cover:
@@ -659,6 +715,7 @@ def run_apply(
     design: Optional[bool] = None,
     photo: Optional[bool] = None,
     review: Optional[bool] = None,
+    theme: Optional[str] = None,
 ) -> Dict[str, int]:
     """Guided applications over a jobs file, or fully automatic ones."""
     me = _require_me()
@@ -706,6 +763,7 @@ def run_apply(
         design=design,
         photo=photo,
         review=review,
+        theme=theme,
     )
     display.success(
         ", ".join(f"{n} {status}" for status, n in counts.items() if n)
@@ -842,6 +900,10 @@ def _review_reply(thread: messages.Thread, draft: messages.Draft) -> str:
             border_style="yellow",
         )
     )
+    if not draft.reply:
+        return display.prompt(
+            "Press Enter to leave it unanswered, or type what to say", default="n"
+        )
     return display.prompt(
         "Send this reply? [y]es / [n]o / or type what to change", default="n"
     )

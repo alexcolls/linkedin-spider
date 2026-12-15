@@ -13,11 +13,11 @@ $ErrorActionPreference = "Stop"
 
 # Piped into iex there's no script file, and no checkout to install from
 if ($PSScriptRoot -and (Test-Path (Join-Path $PSScriptRoot "pyproject.toml"))) {
-    $Package = $PSScriptRoot + "[excel]"
+    $Package = $PSScriptRoot
     Write-Host "Installing linkedin-spider from $PSScriptRoot" -ForegroundColor Cyan
 } else {
     $Tag = (Invoke-RestMethod https://api.github.com/repos/alexcolls/linkedin-spider/releases/latest).tag_name
-    $Package = "linkedin-spider-package[excel] @ https://github.com/alexcolls/linkedin-spider/archive/refs/tags/$Tag.zip"
+    $Package = "linkedin-spider-package @ https://github.com/alexcolls/linkedin-spider/archive/refs/tags/$Tag.zip"
     Write-Host "Installing linkedin-spider $Tag from GitHub" -ForegroundColor Cyan
 }
 

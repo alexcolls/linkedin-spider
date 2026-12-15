@@ -25,7 +25,7 @@ export default defineConfig({
 			sidebar: [
 				{ label: 'Start here', items: ['docs', 'docs/install', 'docs/quick-start', 'docs/chat'] },
 				{ label: 'Job hunter', items: ['docs/jobs', 'docs/cv', 'docs/apply'] },
-				{ label: 'Profiles', items: ['docs/profiles'] },
+				{ label: 'People and outreach', items: ['docs/profiles'] },
 				{ label: 'Reference', items: ['docs/commands', 'docs/configuration', 'docs/files'] },
 				{
 					label: 'Help',

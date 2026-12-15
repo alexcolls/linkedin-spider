@@ -10,8 +10,8 @@ scraper:
   min_delay: 10
   max_delay: 25
 
-  # Google result pages to read per profile search
-  max_search_pages: 100
+  # Google result pages to read per search. A people search runs several.
+  max_search_pages: 5
 
   # How long to scroll each profile page so it loads, in seconds
   scroll_duration: 15
@@ -47,6 +47,11 @@ cv:
   # Put your LinkedIn profile photo on CVs and cover letters (saved by `me`)
   photo: true
 
+  # Print CVs with a linkedin-cv theme instead of the design agent, e.g. modern,
+  # classic, minimal or midnight (`linkedin-cv --list-themes` lists them all).
+  # Needs: uv tool install git+https://github.com/alexcolls/linkedin-cv
+  theme: ""
+
   # A review agent checks each CV and cover letter against the job before you
   # see it, and sends changes back to the writer
   review: true
@@ -72,10 +77,7 @@ export:
   # ~/.local/share/linkedin-spider, so it's the same from any folder.
   data_dir: "data"
 
-  # Default export format for profiles: csv, json or excel
-  default_format: "csv"
-
-  # Add a timestamp to export file names
+  # Add a timestamp to the names of jobs CSVs
   timestamp_filenames: true
 
 logging:

@@ -13,7 +13,6 @@ parser_module = importlib.import_module("linkedin_spider.core.profile_parser")
 search_module = importlib.import_module("linkedin_spider.core.google_search")
 
 SessionBlocked = parser_module.SessionBlocked
-find_connect_button = parser_module.find_connect_button
 parser = parser_module.profile_parser
 search = search_module.google_scraper
 
@@ -140,101 +139,6 @@ class TestParseProfile:
         browser.get.assert_not_called()
 
 
-def button(label):
-    element = MagicMock()
-    element.get_attribute.return_value = label
-    return element
-
-
-class TestFindConnectButton:
-    def test_picks_the_button_naming_this_person(self):
-        other = button("Invite Bob Smith to connect")
-        hers = button("Invite Ana García to connect")
-
-        assert find_connect_button([other, hers], "Ana García") is hers
-
-    @pytest.mark.parametrize(
-        "labels",
-        [
-            [],
-            ["Invite Bob Smith to connect"],
-            ["Connections", "Message Ana García"],
-            ["Invite Ana García to connect", "Invite Ana García to connect"],
-        ],
-    )
-    def test_no_clear_match_means_no_button(self, labels):
-        assert find_connect_button([button(x) for x in labels], "Ana García") is None
-
-    def test_empty_name_matches_nothing(self):
-        assert find_connect_button([button("Invite  to connect")], "") is None
-
-
-class TestConnectToProfile:
-    @pytest.fixture
-    def page(self, monkeypatch):
-        """A profile page with an invite button and a send button."""
-        browser = fake_browser()
-        driver = browser.driver
-        driver.find_element.return_value.text = "Ana García"
-
-        self.invite = button("Invite Ana García to connect")
-        self.send = button("Send now")
-        driver.find_elements.side_effect = lambda by, selector: (
-            [self.send] if "dialog" in selector else [self.invite]
-        )
-
-        monkeypatch.setattr(parser_module, "browser", browser)
-        monkeypatch.setattr(parser_module.time, "sleep", lambda _: None)
-        return browser
-
-    def test_sends_after_confirmation(self, page):
-        confirm = MagicMock(return_value=True)
-
-        assert parser.connect_to_profile(URL, confirm) == "sent"
-
-        confirm.assert_called_once_with("Ana García", URL)
-        self.invite.click.assert_called_once()
-        self.send.click.assert_called_once()
-
-    def test_declining_clicks_nothing(self, page):
-        assert parser.connect_to_profile(URL, lambda *_: False) == "declined"
-
-        self.invite.click.assert_not_called()
-        self.send.click.assert_not_called()
-
-    def test_someone_elses_button_is_never_clicked(self, page):
-        confirm = MagicMock(return_value=True)
-        page.driver.find_element.return_value.text = "Bob Smith"
-
-        assert parser.connect_to_profile(URL, confirm) == "skipped"
-
-        confirm.assert_not_called()
-        self.invite.click.assert_not_called()
-
-    def test_ambiguous_send_button_is_not_clicked(self, page):
-        page.driver.find_elements.side_effect = lambda by, selector: (
-            [self.send, self.send] if "dialog" in selector else [self.invite]
-        )
-
-        assert parser.connect_to_profile(URL, lambda *_: True) == "skipped"
-
-        self.send.click.assert_not_called()
-
-    def test_login_wall_raises(self, page):
-        page.current_url = "https://www.linkedin.com/authwall"
-
-        with pytest.raises(SessionBlocked):
-            parser.connect_to_profile(URL, lambda *_: True)
-
-    def test_non_profile_url_is_never_opened(self, page):
-        assert (
-            parser.connect_to_profile("https://evil.example/", lambda *_: True)
-            == "skipped"
-        )
-
-        page.get.assert_not_called()
-
-
 class TestGoogleSearch:
     def test_word_captcha_in_results_is_not_a_captcha(self, monkeypatch):
         browser = MagicMock()
@@ -270,39 +174,44 @@ class TestGoogleSearch:
         sleep.assert_not_called()
 
     def test_results_keep_only_linkedin_profiles(self, monkeypatch):
-        def link(href):
-            element = MagicMock()
-            element.get_attribute.return_value = href
-            return element
-
         browser = MagicMock()
         browser.driver.current_url = "https://www.google.com/search?q=x"
-        browser.driver.find_elements.side_effect = lambda by, selector: (
-            []
-            if "recaptcha" in selector
-            else [
-                link("https://es.linkedin.com/in/ana"),
-                link("https://evil.example/?u=linkedin.com/in/x"),
-                link("https://www.google.com/search?q=site:linkedin.com/in/"),
-            ]
-        )
+        browser.driver.find_elements.return_value = []
+        browser.driver.execute_script.return_value = [
+            ["https://es.linkedin.com/in/ana", "Ana García - Médico | LinkedIn"],
+            ["https://www.linkedin.com/in/ana/", "Ana again"],
+            ["https://evil.example/?u=linkedin.com/in/x", "x"],
+            ["https://www.google.com/search?q=site:linkedin.com/in/", "y"],
+        ]
         monkeypatch.setattr(search_module, "browser", browser)
 
-        assert search._scrape_current_page() == ["https://es.linkedin.com/in/ana"]
+        assert search._scrape_current_page() == {
+            "https://www.linkedin.com/in/ana": "Ana García - Médico | LinkedIn"
+        }
 
-    def test_interrupt_keeps_the_urls_found(self, monkeypatch):
-        browser = MagicMock()
-        monkeypatch.setattr(search_module, "browser", browser)
+    def test_yields_each_page_until_the_last(self, monkeypatch):
+        monkeypatch.setattr(search_module, "browser", MagicMock())
         monkeypatch.setattr(search_module.time, "sleep", MagicMock())
+        pages = iter([{"https://www.linkedin.com/in/a": "A"}, {}])
+        monkeypatch.setattr(search, "_scrape_current_page", lambda: next(pages))
         monkeypatch.setattr(
-            search, "_scrape_current_page", lambda: ["https://es.linkedin.com/in/ana"]
-        )
-        monkeypatch.setattr(
-            search, "_go_to_next_page", MagicMock(side_effect=KeyboardInterrupt)
+            search, "_go_to_next_page", MagicMock(side_effect=[True, False])
         )
 
-        assert search.search(["x"], 5) == ["https://www.linkedin.com/in/ana"]
-        browser.stop.assert_called_once()
+        assert list(search.search("q", 5)) == [
+            {"https://www.linkedin.com/in/a": "A"},
+            {},
+        ]
+
+    def test_stops_after_max_pages(self, monkeypatch):
+        monkeypatch.setattr(search_module, "browser", MagicMock())
+        monkeypatch.setattr(search_module.time, "sleep", MagicMock())
+        monkeypatch.setattr(search, "_scrape_current_page", lambda: {})
+        next_page = MagicMock(return_value=True)
+        monkeypatch.setattr(search, "_go_to_next_page", next_page)
+
+        assert len(list(search.search("q", 2))) == 2
+        assert next_page.call_count == 1
 
 
 def test_logging_bracket_text_doesnt_raise():

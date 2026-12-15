@@ -2,7 +2,7 @@
 
 from importlib.metadata import PackageNotFoundError, version
 
-from linkedin_spider.models import Profile, ProfileCollection
+from linkedin_spider.models import Profile
 
 try:
     __version__ = version("linkedin-spider-package")
@@ -11,7 +11,7 @@ except PackageNotFoundError:
 
 __author__ = "quantium"
 __description__ = (
-    "A professional CLI tool for scraping LinkedIn profiles via Google Search"
+    "Find LinkedIn jobs and people: tailored CVs, Easy Apply and personal outreach"
 )
 
-__all__ = ["Profile", "ProfileCollection", "__version__"]
+__all__ = ["Profile", "__version__"]
