@@ -1159,6 +1159,17 @@ if (!window.__spiderCapture) {
 window.__spiderFileInput = null;
 """
 
+# Chrome pauses the animations of a window that's minimized or behind others,
+# leaving a dialog that fades in invisible (opacity 0) and its buttons
+# unclickable: end them where they'd stop. Endless ones (spinners) can't end.
+FINISH_ANIMATIONS_JS = """
+for (const a of document.getAnimations()) { try { a.finish(); } catch (e) {} }
+"""
+
+
+def finish_animations() -> None:
+    browser.driver.execute_script(FINISH_ANIMATIONS_JS)
+
 
 def visible_buttons(root: Any, selector: str, words: "re.Pattern[str]") -> List[Any]:
     """Visible buttons matching selector, or else whose text starts with words."""
@@ -1200,6 +1211,7 @@ class LinkedInApplyPage:
     def _form_ready(self) -> bool:
         """Whether the dialog shows a step: it opens empty and fills in later."""
         try:
+            finish_animations()
             dialog = self._dialog()
             return bool(
                 self._submit_buttons()
@@ -1263,7 +1275,15 @@ class LinkedInApplyPage:
         # The CV step comes later in the form: attach when it shows up
         self._documents = documents
 
+    def _wait_drawn(self) -> None:
+        """Wait for the step's buttons: a step still drawing shows none yet."""
+        for _ in range(10):
+            if self._form_ready():
+                return
+            time.sleep(1)
+
     def fields(self) -> List[Field]:
+        self._wait_drawn()
         for attempt in range(3):
             try:
                 dialog = self._dialog()
@@ -1319,13 +1339,23 @@ class LinkedInApplyPage:
 
     def next(self) -> None:
         # Never let "next" send the application: only submit() may do that
+        self._wait_drawn()
         buttons = [
             b
             for b in visible_buttons(self._dialog(), NEXT_BUTTON, NEXT_WORDS)
             if not is_submit_button(b)
         ]
         if not buttons:
-            raise RuntimeError("No Next or Review button on this step")
+            dialog = self._dialog()
+            shown = [
+                b.text.strip()
+                for b in dialog.find_elements(By.CSS_SELECTOR, "button")
+                if b.is_displayed()
+            ]
+            raise RuntimeError(
+                f"No Next or Review button on this step ({dialog.text[:80]!r}, "
+                f"buttons: {', '.join(filter(None, shown)) or 'none'})"
+            )
         buttons[0].click()
         time.sleep(2)
 
@@ -1354,6 +1384,7 @@ class LinkedInApplyPage:
         # The "discard this application?" question fades in, when it's asked
         for _ in range(5):
             time.sleep(1)
+            finish_animations()
             discard = visible_buttons(browser.driver, DISCARD_BUTTON, DISCARD_WORDS)
             if discard:
                 discard[0].click()
