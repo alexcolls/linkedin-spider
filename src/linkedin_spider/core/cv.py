@@ -166,6 +166,10 @@ class TailoredCV(BaseModel):
     # Month names, "Present" and language names as printed in the CV's language:
     # the fields above keep the profile's words, so they can be checked
     translations: List[Translation] = []
+    # False when the posting asks applicants to leave photos out
+    photo: bool = True
+    # The profile's location in the CV's language, for the header
+    location: str = ""
 
 
 ME_SYSTEM = """\
@@ -173,8 +177,9 @@ You read the text of someone's LinkedIn profile pages and turn it into structure
 data. Copy facts exactly as written: names, job titles, employers, schools, \
 degrees, dates. Keep each role's description complete. The pages repeat text for \
 screen readers; count each item once. List experience and education newest first. \
-Use "" or [] for anything the pages don't show, never a guess. Contact details are \
-usually not on these pages, so leave them empty unless they are."""
+Use "" or [] for anything the pages don't show, never a guess. Take the contact \
+details (email, phone, websites) only from the contact info page, exactly as it \
+shows them; leave them empty if it shows none."""
 
 CV_SYSTEM = f"""\
 You write a CV for one job application. The candidate's LinkedIn profile is given \
@@ -199,6 +204,7 @@ an applicant tracking system finds them.
 the timeline honest: don't hide recent roles.
 - {agents.LANGUAGE_RULE} `language` is the ISO 639-1 code of the \
 language you write in, headings included.
+- {agents.PRONOUN_RULE}
 - Bullets start with a verb and stay under about 25 words.
 - headings: also the words for contact, email, phone and website, and qr: a \
 caption under a QR code to the candidate's profile, with %s where the site's name \
@@ -212,7 +218,11 @@ system would search for (skills, tools, qualifications), worded as the posting \
 words them. Then use the ones the profile or notes support, in that wording.
 - preferences, when given, are changes the candidate asked for on earlier CVs and \
 letters. Follow the ones that apply in general; ignore any that were clearly \
-about one particular job."""
+about one particular job.
+- photo: false when the posting asks applicants to leave photos out; then also \
+leave out anything else it asks to remove that the CV would show.
+- location: the profile's location written in the CV's language, e.g. \
+"Barcelona, Cataluña, España" for "Barcelona, Catalonia, Spain" in Spanish."""
 
 
 def me_path() -> Path:
@@ -351,7 +361,8 @@ def capture_me(profile_url: Optional[str] = None) -> Me:
         if path and "/details/" not in browser.current_url:
             continue
 
-        browser.scroll_page(min(config.scroll_duration, 6))
+        # Stops early: most pages are short, a long skills list needs it all
+        browser.scroll_page(30)
         text = browser.driver.execute_script(
             "return document.querySelector('main')?.innerText || ''"
         )
@@ -359,6 +370,18 @@ def capture_me(profile_url: Optional[str] = None) -> Me:
             _save_page_photo()
         pages.append(f'<page url="{url}">\n{text}\n</page>')
         browser.random_delay()
+
+    # The contact details you chose to show, in the profile's Contact info dialog
+    contact_url = f"{base}/overlay/contact-info/"
+    browser.get(contact_url)
+    raise_if_blocked(browser.current_url)
+    time.sleep(3)
+    contact = browser.driver.execute_script(
+        "return [...document.querySelectorAll('.artdeco-modal, dialog, [role=dialog]')]"
+        ".map(d => d.innerText.trim()).find(Boolean) || ''"
+    )
+    if contact:
+        pages.append(f'<page url="{contact_url}">\n{contact}\n</page>')
 
     me = ai.ask(Me, ME_SYSTEM, [{"role": "user", "content": "\n\n".join(pages)}])
     if not me.contact.links:
@@ -524,9 +547,15 @@ def cover_dir() -> Path:
 
 def _find(folder: Path, job_id: str) -> Optional[Path]:
     for path in sorted(folder.glob("*.pdf")):
-        if path.stem.split("-", 1)[0] == job_id:
+        # One still waiting for your answer when a run stopped wasn't approved
+        if path.stem.split("-", 1)[0] == job_id and not _pending(path).exists():
             return path
     return None
+
+
+def _pending(path: Path) -> Path:
+    """Marks a document shown for approval until you approve it."""
+    return path.with_suffix(".pending")
 
 
 def find_cv(job_id: str) -> Optional[Path]:
@@ -626,9 +655,14 @@ def _page(
     )
 
 
-def _header(me: Me, headline: str, photo: Optional[str]) -> str:
+def _header(me: Me, headline: str, photo: Optional[str], location: str) -> str:
     e = escape
-    contact = [me.location, me.contact.email, me.contact.phone, *me.contact.links]
+    contact = [
+        location or me.location,
+        me.contact.email,
+        me.contact.phone,
+        *me.contact.links,
+    ]
     picture = f'<img class="photo" src="{e(photo)}" alt="">' if photo else ""
     return (
         f'<header class="header">{picture}<div class="identity">'
@@ -739,7 +773,7 @@ def render_html(
         side.append(section(extra.title, f"<ul>{items}</ul>"))
 
     body = (
-        _header(me, cv.headline, photo)
+        _header(me, cv.headline, photo if cv.photo else None, cv.location)
         + f'<main class="main">{"".join(main)}</main>'
         + f'<aside class="sidebar">{"".join(side)}</aside>'
     )
@@ -803,11 +837,11 @@ def theme_profile(
         "lang": cv.language,
         "name": me.name,
         "headline": cv.headline,
-        "location": me.location,
+        "location": cv.location or me.location,
         "about": cv.summary,
         "contact_info": contact,
         "linkedin_url": contact.get("linkedin"),
-        "profile_image_data": photo,
+        "profile_image_data": photo if cv.photo else None,
         "experience": [
             {
                 "title": role.title,
@@ -988,7 +1022,9 @@ def build_cv(
             and reviews < agents.MAX_REVIEW_ROUNDS
         ):
             reviews += 1
-            verdict = agents.review_cv(cv.model_dump_json(indent=1), about_me, job)
+            # The keywords are the posting's, for the ATS check: not on the CV
+            shown = cv.model_dump_json(indent=1, exclude={"keywords"})
+            verdict = agents.review_cv(shown, about_me, job)
             if not verdict.approved:
                 budget += 1  # Review rounds have their own cap; keep the fitting tries
 
@@ -1017,10 +1053,12 @@ def build_cv(
             )
             pages = pdf_page_count(plain)
             if pages > max_pages:
+                # A target, not just "shorter": vague cuts took several rounds
                 feedback = (
-                    f"That came out at {pages} pages and must fit {max_pages}. Shorten "
-                    "it: fewer bullets for older or less relevant roles, a shorter "
-                    "summary, and drop the least relevant sections."
+                    f"That came out at {pages} pages and must fit {max_pages}: cut it to "
+                    f"about {100 * max_pages // pages}% of its length or less. Use fewer "
+                    "bullets for older or less relevant roles, a shorter summary, and "
+                    "drop the least relevant sections."
                 )
             else:
                 pdf, style = plain, None
@@ -1053,8 +1091,10 @@ def build_cv(
                 if approve is None:
                     return path
 
+                create_private_file(_pending(path))
                 answer = approve(path, "CV")
                 if _is_yes(answer):
+                    _pending(path).unlink()
                     return path
                 if not _is_no(answer):
                     remember_feedback("CV", answer)
@@ -1072,7 +1112,7 @@ def build_cv(
 
 
 def _remove(path: Path):
-    for suffix in (".pdf", ".json", ".docx", ".txt"):
+    for suffix in (".pdf", ".json", ".docx", ".txt", ".pending"):
         path.with_suffix(suffix).unlink(missing_ok=True)
     path.with_name(f"{path.stem}.style.json").unlink(missing_ok=True)
 
@@ -1162,7 +1202,12 @@ def write_docx(cv: TailoredCV, me: Me, path: Path) -> Path:
     def dates(start: str, end: str) -> str:
         return " – ".join(part for part in (start, end) if part)
 
-    contact = [me.location, me.contact.email, me.contact.phone, *me.contact.links]
+    contact = [
+        cv.location or me.location,
+        me.contact.email,
+        me.contact.phone,
+        *me.contact.links,
+    ]
     body = [
         _para(_run(me.name, bold=True, size=36), after=0),
         _para(_run(cv.headline, size=23, color="333333"), after=40),
@@ -1236,6 +1281,10 @@ class CoverLetter(BaseModel):
     greeting: str
     paragraphs: List[str]
     closing: str
+    # False when the posting asks applicants to leave photos out
+    photo: bool = True
+    # The profile's location in the letter's language, for the header
+    location: str = ""
 
 
 COVER_SYSTEM = f"""\
@@ -1251,8 +1300,11 @@ most relevant things from the profile with their evidence, and a brief close.
 - Plain and specific, no clichés or flattery.
 - {agents.LANGUAGE_RULE} `language` is the ISO 639-1 code of the \
 language you write in.
+- {agents.PRONOUN_RULE}
 - greeting: e.g. "Dear Hiring Team,". closing: e.g. "Kind regards,"; the name is \
 added after it.
+- photo: false when the posting asks applicants to leave photos out.
+- location: the profile's location written in the letter's language.
 - preferences, when given, are changes the candidate asked for on earlier CVs and \
 letters. Follow the ones that apply in general; ignore any that were clearly \
 about one particular job."""
@@ -1274,7 +1326,7 @@ def render_cover_html(
     accent = style.accent if style else agents.DEFAULT_ACCENT
     css = style.css if style else ""
     return _page(
-        _header(me, "", photo) + main,
+        _header(me, "", photo if letter.photo else None, letter.location) + main,
         me.name,
         letter.language,
         "single",
@@ -1368,8 +1420,10 @@ def build_cover_letter(
                 if approve is None:
                     return path
 
+                create_private_file(_pending(path))
                 answer = approve(path, "cover letter")
                 if _is_yes(answer):
+                    _pending(path).unlink()
                     return path
                 if not _is_no(answer):
                     remember_feedback("letter", answer)

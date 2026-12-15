@@ -179,6 +179,27 @@ class TestPdf:
         # The checked facts are still the profile's own words
         assert m.check_grounded(cv, make_me()) == []
 
+    def test_the_header_location_is_in_the_documents_language(self):
+        cv = make_cv(language="es", location="Barcelona, España")
+        letter = m.CoverLetter(
+            language="es",
+            greeting="Hola,",
+            paragraphs=["Texto"],
+            closing="Saludos,",
+            location="Barcelona, España",
+        )
+
+        m.write_docx(cv, make_me(), Path("cv.docx"))
+        with zipfile.ZipFile("cv.docx") as docx:
+            word = docx.read("word/document.xml").decode()
+
+        for text in (
+            m.render_html(cv, make_me()),
+            m.render_cover_html(letter, make_me()),
+            word,
+        ):
+            assert "Barcelona, España ·" in text
+
     def test_html_escapes_everything(self):
         html = m.render_html(make_cv(), make_me())
 
@@ -220,7 +241,7 @@ class TestBuildCv:
         )
 
         assert 'language "German"' in feedback[0]
-        assert "3 pages" in feedback[1]
+        assert "3 pages" in feedback[1] and "66%" in feedback[1]
         assert path.name == "42-acme-corp-backend-engineer.pdf"
         assert path.read_bytes() == b"pdf"
         assert private(path)
@@ -265,6 +286,25 @@ class TestBuildCv:
         )
 
         assert path.read_bytes() == b"themed"
+
+    def test_the_reviewer_reads_the_cv_without_the_postings_keywords(
+        self, claude, pages, monkeypatch
+    ):
+        replies, _ = claude
+        seen = []
+        monkeypatch.setattr(
+            cv_module.agents,
+            "review_cv",
+            lambda cv_json, *a: (
+                seen.append(cv_json) or agents.Review(approved=True, issues=[])
+            ),
+        )
+        replies.append(make_cv(keywords=["Python 3"]))
+        pages.append(1)
+
+        m.build_cv(make_me(), JOB, max_pages=1, design=False, review=True, photo=False)
+
+        assert seen and "keywords" not in seen[0]
 
 
 class TestFiles:
@@ -368,13 +408,18 @@ class TestCaptureMe:
         monkeypatch.setattr(cv_module, "browser", page)
         monkeypatch.setattr(cv_module.time, "sleep", lambda _: None)
         monkeypatch.setattr(cv_module.ai, "client", lambda: None)
-        monkeypatch.setattr(cv_module.ai, "ask", lambda *a, **k: make_me())
+        ask = MagicMock(return_value=make_me())
+        monkeypatch.setattr(cv_module.ai, "ask", ask)
 
         me = m.capture_me()
 
         assert visited[1] == "https://www.linkedin.com/in/ana-garcia/"
         assert all("/in/ana-garcia/" in url for url in visited[1:])
         assert me.contact.links == ["https://www.linkedin.com/in/ana-garcia"]
+        # Contact details come from the profile's Contact info dialog
+        contact_page = "https://www.linkedin.com/in/ana-garcia/overlay/contact-info/"
+        assert visited[-1] == contact_page
+        assert f'<page url="{contact_page}">' in ask.call_args.args[2][0]["content"]
 
     def test_no_claude_access_stops_before_the_browser(self, monkeypatch):
         import anthropic
@@ -566,6 +611,32 @@ class TestYourApproval:
             )
         assert m.find_cv("42") is None
 
+    def test_a_cv_never_approved_is_written_again(self, monkeypatch, printer):
+        Claude(monkeypatch, TailoredCV=[make_cv()])
+
+        def stopped(*_):
+            raise KeyboardInterrupt  # The run stopped before you answered
+
+        with pytest.raises(KeyboardInterrupt):
+            m.build_cv(
+                make_me(), JOB, design=False, review=False, photo=False, approve=stopped
+            )
+        assert m.find_cv("42") is None
+
+    def test_an_approved_cv_is_kept(self, monkeypatch, printer):
+        Claude(monkeypatch, TailoredCV=[make_cv()])
+
+        path = m.build_cv(
+            make_me(),
+            JOB,
+            design=False,
+            review=False,
+            photo=False,
+            approve=lambda *_: "y",
+        )
+
+        assert m.find_cv("42") == path
+
 
 class TestPhoto:
     def test_only_linkedin_photos_are_downloaded(self, monkeypatch):
@@ -592,6 +663,23 @@ class TestPhoto:
         assert m.load_photo().startswith("data:image/png;base64,")
         assert 'class="photo"' in m.render_html(
             make_cv(), make_me(), photo=m.load_photo()
+        )
+
+    def test_a_posting_that_asks_for_no_photo_gets_none(self):
+        photo = "data:image/png;base64,AAAA"
+        letter = m.CoverLetter(
+            language="en",
+            greeting="Hi,",
+            paragraphs=["Text"],
+            closing="Bye,",
+            photo=False,
+        )
+
+        assert 'class="photo"' not in m.render_html(
+            make_cv(photo=False), make_me(), photo=photo
+        )
+        assert 'class="photo"' not in m.render_cover_html(
+            letter, make_me(), photo=photo
         )
 
 
