@@ -716,6 +716,7 @@ def run_apply(
     photo: Optional[bool] = None,
     review: Optional[bool] = None,
     theme: Optional[str] = None,
+    cv: Optional[Path] = None,
 ) -> Dict[str, int]:
     """Guided applications over a jobs file, or fully automatic ones."""
     me = _require_me()
@@ -764,6 +765,7 @@ def run_apply(
         photo=photo,
         review=review,
         theme=theme,
+        cv=cv.resolve() if cv else None,
     )
     display.success(
         ", ".join(f"{n} {status}" for status, n in counts.items() if n)

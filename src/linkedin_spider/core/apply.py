@@ -92,7 +92,8 @@ class Documents:
     """
     What an application sends: the CV, and a cover letter when the form takes one.
 
-    The letter is written only when a form asks for it, the first time it does.
+    The letter is written only when a form asks for it, the first time it does,
+    or with only_required, when a form can't be sent without one.
     """
 
     def __init__(
@@ -101,11 +102,13 @@ class Documents:
         letter: Optional[Path] = None,
         write_letter: Optional[Callable[[], Path]] = None,
         owner: str = "",
+        only_required: bool = False,
     ):
         self.cv = cv
         self._letter = letter
         self._write_letter = write_letter
         self.owner = owner.replace("/", " ").strip()
+        self.only_required = only_required
 
     def upload_path(self, document: Path) -> str:
         """
@@ -121,9 +124,10 @@ class Documents:
         shutil.copyfile(document, copy)
         return str(copy)
 
-    def letter(self) -> Optional[Path]:
+    def letter(self, required: bool = False) -> Optional[Path]:
         """The cover letter, written now if there isn't one yet."""
-        if self._letter is None and self._write_letter is not None:
+        wanted = required or not self.only_required
+        if self._letter is None and self._write_letter is not None and wanted:
             write, self._write_letter = self._write_letter, None
             try:
                 self._letter = write()
@@ -131,8 +135,8 @@ class Documents:
                 logger.warning(f"{e}. Applying without a cover letter.")
         return self._letter
 
-    def letter_text(self) -> str:
-        letter = self.letter()
+    def letter_text(self, required: bool = False) -> str:
+        letter = self.letter(required)
         text = letter.with_suffix(".txt") if letter else None
         return text.read_text(encoding="utf-8") if text and text.exists() else ""
 
@@ -256,7 +260,8 @@ hybrid there, when the notes keep the candidate remote outside where they live; 
 a work authorization the notes say they lack, when the posting rules out \
 sponsorship; fluency in a language they don't list. The job's listed location \
 isn't a requirement by itself: remote jobs list a city too, and hybrid work \
-offered as a perk isn't required. Skills, years of experience, degrees and \
+offered as an option next to fully remote work isn't required, but a hybrid \
+work model with office days is. Skills, years of experience, degrees and \
 seniority never count: the candidate weighs those. When unsure, it doesn't \
 count. Each one in under 15 words.
 
@@ -353,7 +358,7 @@ class Answerer:
         for f in fields:
             # LinkedIn refills a letter typed for another job: this job's goes in
             if self.documents and not f.options and is_cover_letter(f.label):
-                text = self.documents.letter_text()
+                text = self.documents.letter_text(f.required)
                 if text:
                     if f.value != text:
                         answers[f.label] = text
@@ -429,10 +434,13 @@ class Answerer:
             for f in fields
         ]
         answers = {}
-        for f, reply in zip(fields, self.ask_user(questions), strict=True):
-            option = _match_option(f, reply.strip()) if reply.strip() else None
-            if option is not None:
-                answers[f.label] = option
+        for f, question in zip(fields, questions, strict=True):
+            reply = self.ask_user([question])[0].strip()
+            option = _match_option(f, reply) if reply else None
+            if option is None:
+                # The job can't be sent without it: the rest needn't be asked
+                break
+            answers[f.label] = option
 
         # Only what holds for any job: "Can you work in this job's location?"
         # has another answer for the next job
@@ -464,9 +472,12 @@ def apply_to_job(
     Go through one application form, stopping for confirmation before Submit.
 
     Returns:
-        "applied", "declined", "external" (no form this page can fill), or "skipped"
+        "applied", "declined", "external" (no form this page can fill),
+        "already_applied" or "skipped"
     """
     kind = page.open(job)
+    if kind == "applied":
+        return "already_applied"
     if kind != "easy":
         return "external" if kind == "external" else "skipped"
 
@@ -583,6 +594,7 @@ def apply_to_jobs(
     page: Optional[ApplyPage] = None,
     theme: Optional[str] = None,
     external_page: Optional[ApplyPage] = None,
+    cv: Optional[Path] = None,
 ) -> Dict[str, int]:
     """
     Apply to jobs, building any missing CVs first.
@@ -612,6 +624,8 @@ def apply_to_jobs(
             documents written on the way
         page: The LinkedIn page to drive (tests pass a fake)
         external_page: The company-site page to drive (tests pass a fake)
+        cv: Send this CV to every job instead of writing one for each. Cover
+            letters are then written only for forms that require one.
 
     Returns:
         How many jobs were "applied", "declined", "external", "skipped" or
@@ -675,15 +689,19 @@ def apply_to_jobs(
 
                 def build(job: Job, shown: Optional[Approve] = shown) -> Path:
                     check_eligible(me, job)
-                    return find_cv(job.job_id) or build_cv(
-                        me,
-                        job,
-                        max_pages,
-                        design=design,
-                        photo=photo,
-                        review=review,
-                        approve=shown,
-                        theme=theme,
+                    return (
+                        cv
+                        or find_cv(job.job_id)
+                        or build_cv(
+                            me,
+                            job,
+                            max_pages,
+                            design=design,
+                            photo=photo,
+                            review=review,
+                            approve=shown,
+                            theme=theme,
+                        )
                     )
 
                 cvs = {}
@@ -695,6 +713,8 @@ def apply_to_jobs(
                 workers.wait(f for f in cvs.values() if f is not None)
 
             for job in batch:
+                # Kept across a retry in a new browser
+                sent: Dict[str, Any] = {}
                 args = (
                     job,
                     cvs[job.job_id],
@@ -705,6 +725,8 @@ def apply_to_jobs(
                     external_page,
                     external,
                     write_letter if cover_letters else None,
+                    cv is not None,
+                    sent,
                 )
                 status, cv_path = _reopened(_apply_one, *args)
                 counts[status] += 1
@@ -814,14 +836,21 @@ def _apply_one(
     external_page: ApplyPage,
     external: bool,
     write_letter: Optional[Callable[[Job], Path]],
+    only_required_letters: bool = False,
+    sent: Optional[Dict[str, Any]] = None,
 ) -> "tuple[str, Optional[Path]]":
-    """Apply to one job with its CV. Returns the outcome and the CV used."""
+    """
+    Apply to one job with its CV. Returns the outcome and the CV used.
+
+    sent gets the answers and documents you confirmed: pass the same one again
+    when Chrome died under the first try, so an application it sent counts.
+    """
     if cv_future is None:
         logger.info(f"No Easy Apply for {job.label or job.url}: left to you")
         return "external", None
 
     cv_path = None
-    sent: Dict[str, Any] = {}
+    sent = {} if sent is None else sent
 
     def confirm_and_keep(job: Job, answers: Dict[str, str], documents: List[Path]):
         if not confirm(job, answers, documents):
@@ -837,6 +866,7 @@ def _apply_one(
             letter,
             (lambda: write_letter(job)) if write_letter and letter is None else None,
             owner=me.name,
+            only_required=only_required_letters,
         )
         answerer = Answerer(me, job, ask_user, documents)
 
@@ -858,6 +888,10 @@ def _apply_one(
         _try_discard(page)
         return "skipped", cv_path
 
+    if status == "already_applied" and sent:
+        # Chrome went down on Submit, after the application went out
+        logger.info(f"✅ {job.label or job.url}: the application went through")
+        status = "applied"
     if status == "applied":
         record(job, sent.get("answers", {}), sent.get("documents", []))
     return status, cv_path
@@ -1093,7 +1127,10 @@ def upload_documents(root: Any, documents: Documents) -> bool:
             ]
         )
         if is_cover_letter(hint):
-            letter = documents.letter()
+            required = bool(
+                element.get_attribute("required")
+            ) or hint.rstrip().endswith("*")
+            letter = documents.letter(required)
             if letter:
                 element.send_keys(documents.upload_path(letter))
         elif not uploaded:
@@ -1140,6 +1177,8 @@ UPLOAD_WORDS = re.compile(r"(upload|subir|cargar)\b", re.I)
 DISCARD_WORDS = re.compile(r"(discard|descartar)\b", re.I)
 # "You reached today's Easy Apply limit", in the languages LinkedIn is shown in
 LIMIT_WORDS = re.compile(r"\blimit|\blímite", re.I)
+# A job page's application status once you've applied, in place of its Apply button
+APPLIED_WORDS = re.compile(r"application submitted|solicitud enviada", re.I)
 
 # The current form has no file input until its upload button is clicked, which
 # opens the system file picker. Catch that and hand the input to Selenium instead.
@@ -1158,6 +1197,17 @@ if (!window.__spiderCapture) {
 }
 window.__spiderFileInput = null;
 """
+
+# Chrome pauses the animations of a window that's minimized or behind others,
+# leaving a dialog that fades in invisible (opacity 0) and its buttons
+# unclickable: end them where they'd stop. Endless ones (spinners) can't end.
+FINISH_ANIMATIONS_JS = """
+for (const a of document.getAnimations()) { try { a.finish(); } catch (e) {} }
+"""
+
+
+def finish_animations() -> None:
+    browser.driver.execute_script(FINISH_ANIMATIONS_JS)
 
 
 def visible_buttons(root: Any, selector: str, words: "re.Pattern[str]") -> List[Any]:
@@ -1200,6 +1250,7 @@ class LinkedInApplyPage:
     def _form_ready(self) -> bool:
         """Whether the dialog shows a step: it opens empty and fills in later."""
         try:
+            finish_animations()
             dialog = self._dialog()
             return bool(
                 self._submit_buttons()
@@ -1253,6 +1304,9 @@ class LinkedInApplyPage:
                         return "easy"
                 if buttons:
                     return "external"
+                main = browser.driver.find_elements(By.TAG_NAME, "main")
+                if main and APPLIED_WORDS.search(main[0].text):
+                    return "applied"
             except StaleElementReferenceException:
                 pass
             if time.time() > deadline:
@@ -1263,7 +1317,15 @@ class LinkedInApplyPage:
         # The CV step comes later in the form: attach when it shows up
         self._documents = documents
 
+    def _wait_drawn(self) -> None:
+        """Wait for the step's buttons: a step still drawing shows none yet."""
+        for _ in range(10):
+            if self._form_ready():
+                return
+            time.sleep(1)
+
     def fields(self) -> List[Field]:
+        self._wait_drawn()
         for attempt in range(3):
             try:
                 dialog = self._dialog()
@@ -1319,13 +1381,23 @@ class LinkedInApplyPage:
 
     def next(self) -> None:
         # Never let "next" send the application: only submit() may do that
+        self._wait_drawn()
         buttons = [
             b
             for b in visible_buttons(self._dialog(), NEXT_BUTTON, NEXT_WORDS)
             if not is_submit_button(b)
         ]
         if not buttons:
-            raise RuntimeError("No Next or Review button on this step")
+            dialog = self._dialog()
+            shown = [
+                b.text.strip()
+                for b in dialog.find_elements(By.CSS_SELECTOR, "button")
+                if b.is_displayed()
+            ]
+            raise RuntimeError(
+                f"No Next or Review button on this step ({dialog.text[:80]!r}, "
+                f"buttons: {', '.join(filter(None, shown)) or 'none'})"
+            )
         buttons[0].click()
         time.sleep(2)
 
@@ -1354,6 +1426,7 @@ class LinkedInApplyPage:
         # The "discard this application?" question fades in, when it's asked
         for _ in range(5):
             time.sleep(1)
+            finish_animations()
             discard = visible_buttons(browser.driver, DISCARD_BUTTON, DISCARD_WORDS)
             if discard:
                 discard[0].click()
