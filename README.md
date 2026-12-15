@@ -203,6 +203,7 @@ Three CVs are written at once while the browser reads the postings one by one, a
 | `--docx` | Also save a Word version of each CV |
 | `--rebuild` | Write new ones for jobs that already have them |
 | `--no-review`, `--no-design`, `--no-photo` | Skip the reviewer, the designer or the photo |
+| `--theme modern` | Print with a [linkedin-cv](https://github.com/alexcolls/linkedin-cv) theme in place of the designer (install it with `uv tool install git+https://github.com/alexcolls/linkedin-cv`; `linkedin-cv --list-themes` lists them). Headings and labels follow the CV's language |
 | `--auto` | Don't open each document for your approval |
 
 ### 3. Apply
@@ -295,6 +296,7 @@ Both files are read from the folder you run the command in, and `linkedin-spider
 | `browser.binary` | | Chrome or Chromium to use, e.g. `/usr/bin/chromium` |
 | `ai.model` | `claude-opus-5-5` | Claude model; `claude-sonnet-5-5` costs about half |
 | `cv.review` / `cv.design` / `cv.photo` | `true` | The review agent, the design agent, your photo on CVs and letters |
+| `cv.theme` | | A [linkedin-cv](https://github.com/alexcolls/linkedin-cv) theme to print CVs with in place of the designer, e.g. `modern` |
 | `apply.cover_letters` | `true` | Write a cover letter when a form has a place for one |
 | `apply.auto` | `false` | Automatic mode: no previews, questions or confirmations |
 | `messages.auto` | `false` | Send replies that commit you to nothing without showing them first |
