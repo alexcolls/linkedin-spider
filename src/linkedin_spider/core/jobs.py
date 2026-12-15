@@ -301,19 +301,26 @@ def parse_job_cards(html: str) -> List[Job]:
 def search_jobs(plan: SearchPlan) -> List[Job]:
     """
     Run each search in the plan, page by page, until max_results jobs are found.
+    Each search gets an even share of the places left, so all of them run.
 
     Stops early, keeping what it has, if interrupted or if LinkedIn blocks the
     session.
     """
     found: Dict[str, Job] = {}
     browser.start()
+    pages = 0
 
     try:
-        for search in plan.searches:
+        for i, search in enumerate(plan.searches):
             label = " in ".join(p for p in (search.keywords, search.location) if p)
             start = 0
+            left = plan.max_results - len(found)
+            quota = len(found) + -(-left // (len(plan.searches) - i))
 
-            while len(found) < plan.max_results:
+            while len(found) < quota:
+                if pages:
+                    browser.random_delay()
+                pages += 1
                 browser.get(build_search_url(plan, search, start))
                 raise_if_blocked(browser.current_url)
 
@@ -330,7 +337,6 @@ def search_jobs(plan: SearchPlan) -> List[Job]:
                     break
 
                 start += len(cards)
-                browser.random_delay()
 
     except SessionBlocked as e:
         logger.error(f"Stopped: {e}")
