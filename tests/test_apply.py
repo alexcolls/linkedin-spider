@@ -753,6 +753,38 @@ class TestCoverLetters:
 
         assert order == ["fetch", "open"]
 
+    def test_fixed_cv_writes_letters_only_for_forms_that_require_one(
+        self, monkeypatch, claude
+    ):
+        monkeypatch.setattr(apply_module, "fetch_job", MagicMock())
+        build_cv = MagicMock()
+        monkeypatch.setattr(apply_module, "build_cv", build_cv)
+        letter = Path("letter.pdf")
+        letter.with_suffix(".txt").write_text("Dear team, ...")
+        build = MagicMock(return_value=letter)
+        monkeypatch.setattr(apply_module, "build_cover_letter", build)
+        fixed = Path("My CV.pdf")
+        optional = FakePage(takes_letter=True)
+
+        run(optional, jobs(1), cover_letters=True, cv=fixed)
+
+        assert optional.cv == fixed and optional.cover_letter is None
+        build.assert_not_called()
+        build_cv.assert_not_called()
+
+        required = FakePage(
+            [Field(label="Cover letter", kind="textarea", required=True)]
+        )
+        run(
+            required,
+            [Job(job_id="9", title="Engineer", company="Co9")],
+            cover_letters=True,
+            cv=fixed,
+        )
+
+        build.assert_called_once()
+        assert required.filled == {"Cover letter": "Dear team, ..."}
+
     def test_no_letter_unless_asked(self, monkeypatch, claude):
         build = MagicMock()
         monkeypatch.setattr(apply_module, "build_cover_letter", build)

@@ -92,7 +92,8 @@ class Documents:
     """
     What an application sends: the CV, and a cover letter when the form takes one.
 
-    The letter is written only when a form asks for it, the first time it does.
+    The letter is written only when a form asks for it, the first time it does,
+    or with only_required, when a form can't be sent without one.
     """
 
     def __init__(
@@ -101,11 +102,13 @@ class Documents:
         letter: Optional[Path] = None,
         write_letter: Optional[Callable[[], Path]] = None,
         owner: str = "",
+        only_required: bool = False,
     ):
         self.cv = cv
         self._letter = letter
         self._write_letter = write_letter
         self.owner = owner.replace("/", " ").strip()
+        self.only_required = only_required
 
     def upload_path(self, document: Path) -> str:
         """
@@ -121,9 +124,10 @@ class Documents:
         shutil.copyfile(document, copy)
         return str(copy)
 
-    def letter(self) -> Optional[Path]:
+    def letter(self, required: bool = False) -> Optional[Path]:
         """The cover letter, written now if there isn't one yet."""
-        if self._letter is None and self._write_letter is not None:
+        wanted = required or not self.only_required
+        if self._letter is None and self._write_letter is not None and wanted:
             write, self._write_letter = self._write_letter, None
             try:
                 self._letter = write()
@@ -131,8 +135,8 @@ class Documents:
                 logger.warning(f"{e}. Applying without a cover letter.")
         return self._letter
 
-    def letter_text(self) -> str:
-        letter = self.letter()
+    def letter_text(self, required: bool = False) -> str:
+        letter = self.letter(required)
         text = letter.with_suffix(".txt") if letter else None
         return text.read_text(encoding="utf-8") if text and text.exists() else ""
 
@@ -354,7 +358,7 @@ class Answerer:
         for f in fields:
             # LinkedIn refills a letter typed for another job: this job's goes in
             if self.documents and not f.options and is_cover_letter(f.label):
-                text = self.documents.letter_text()
+                text = self.documents.letter_text(f.required)
                 if text:
                     if f.value != text:
                         answers[f.label] = text
@@ -590,6 +594,7 @@ def apply_to_jobs(
     page: Optional[ApplyPage] = None,
     theme: Optional[str] = None,
     external_page: Optional[ApplyPage] = None,
+    cv: Optional[Path] = None,
 ) -> Dict[str, int]:
     """
     Apply to jobs, building any missing CVs first.
@@ -619,6 +624,8 @@ def apply_to_jobs(
             documents written on the way
         page: The LinkedIn page to drive (tests pass a fake)
         external_page: The company-site page to drive (tests pass a fake)
+        cv: Send this CV to every job instead of writing one for each. Cover
+            letters are then written only for forms that require one.
 
     Returns:
         How many jobs were "applied", "declined", "external", "skipped" or
@@ -682,15 +689,19 @@ def apply_to_jobs(
 
                 def build(job: Job, shown: Optional[Approve] = shown) -> Path:
                     check_eligible(me, job)
-                    return find_cv(job.job_id) or build_cv(
-                        me,
-                        job,
-                        max_pages,
-                        design=design,
-                        photo=photo,
-                        review=review,
-                        approve=shown,
-                        theme=theme,
+                    return (
+                        cv
+                        or find_cv(job.job_id)
+                        or build_cv(
+                            me,
+                            job,
+                            max_pages,
+                            design=design,
+                            photo=photo,
+                            review=review,
+                            approve=shown,
+                            theme=theme,
+                        )
                     )
 
                 cvs = {}
@@ -714,6 +725,7 @@ def apply_to_jobs(
                     external_page,
                     external,
                     write_letter if cover_letters else None,
+                    cv is not None,
                     sent,
                 )
                 status, cv_path = _reopened(_apply_one, *args)
@@ -824,6 +836,7 @@ def _apply_one(
     external_page: ApplyPage,
     external: bool,
     write_letter: Optional[Callable[[Job], Path]],
+    only_required_letters: bool = False,
     sent: Optional[Dict[str, Any]] = None,
 ) -> "tuple[str, Optional[Path]]":
     """
@@ -853,6 +866,7 @@ def _apply_one(
             letter,
             (lambda: write_letter(job)) if write_letter and letter is None else None,
             owner=me.name,
+            only_required=only_required_letters,
         )
         answerer = Answerer(me, job, ask_user, documents)
 
@@ -1113,7 +1127,10 @@ def upload_documents(root: Any, documents: Documents) -> bool:
             ]
         )
         if is_cover_letter(hint):
-            letter = documents.letter()
+            required = bool(
+                element.get_attribute("required")
+            ) or hint.rstrip().endswith("*")
+            letter = documents.letter(required)
             if letter:
                 element.send_keys(documents.upload_path(letter))
         elif not uploaded:
