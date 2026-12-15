@@ -35,7 +35,7 @@ from rich.text import Text
 
 from linkedin_spider import ai
 from linkedin_spider.cli import commands, display, spider3d
-from linkedin_spider.core import browser, scraper
+from linkedin_spider.core import browser, messages, scraper
 from linkedin_spider.core.applications import applications
 from linkedin_spider.core.apply import MAX_APPLICATIONS_PER_RUN
 from linkedin_spider.core.cv import (
@@ -64,7 +64,8 @@ class Step(BaseModel):
     - build_cvs: pages, docx, cover_letters, auto. For the newest jobs CSV.
     - apply: pages, cover_letters, external, auto. For the newest jobs CSV.
     - check_applications: none. Updates each application's status from LinkedIn.
-    - messages: auto. Drafts replies to the LinkedIn messages waiting on the user.
+    - messages: auto. Drafts replies to the LinkedIn messages waiting on the user,
+      asks them what it can't answer and remembers their choices.
     - search_profiles: keywords (required), max_results (Google result pages).
       Saves profile URLs to data/profile_urls.txt.
     - scrape_profiles: none. Reads the saved profile URLs, exports profiles.
@@ -377,6 +378,7 @@ def status_data() -> Dict[str, Any]:
         jobs = []
     urls = _profile_urls()
     sent = applications()
+    conversations = list(messages.load_conversations().values())
     return {
         "profile": {
             "name": me.name,
@@ -407,6 +409,15 @@ def status_data() -> Dict[str, Any]:
         "application_status": dict(Counter(row["status"] for row in sent)),
         "notes": bool(load_notes()),
         "preferences": len(load_preferences().splitlines()),
+        "messages": {
+            "answered": sum(c["status"] == "sent" for c in conversations),
+            "pending": [
+                {"with": c["with"], "asks": c.get("questions", [])}
+                for c in conversations
+                if c["status"] == "left"
+            ],
+            "remembered_choices": len(messages.load_memory().splitlines()),
+        },
         "profile_urls": len(load_urls(urls)) if urls.exists() else 0,
         "settings": {
             "auto_apply": config.auto_apply,
@@ -424,7 +435,7 @@ def status_data() -> Dict[str, Any]:
 
 @beta_tool
 def status() -> str:
-    """What's saved (profile, notes, newest jobs file, CVs, applications by status, profile URLs), the settings, and the running or last task."""
+    """What's saved (profile, notes, newest jobs file, CVs, applications by status, LinkedIn conversations answered and pending, profile URLs), the settings, and the running or last task."""
     return json.dumps(status_data(), ensure_ascii=False)
 
 
@@ -503,9 +514,11 @@ every Submit unless auto is on. At most {MAX_APPLICATIONS_PER_RUN} applications 
 - check_applications: reads where each application stands on LinkedIn (viewed, \
 resume downloaded, rejected...) and remembers jobs applied to elsewhere.
 - messages: drafts replies to the LinkedIn messages waiting on the user, from \
-their profile, notes and applications. The user sends, edits or skips each one \
-unless auto is on, which sends only replies that commit them to nothing. At most \
-{MAX_REPLIES_PER_RUN} replies per run.
+their profile, notes, applications and the choices they asked it to remember. \
+What it can't answer it asks the user, and it remembers the choices that hold \
+for other conversations. The user sends, edits or skips each one unless auto is \
+on, which sends only replies that commit them to nothing and asked nothing. At \
+most {MAX_REPLIES_PER_RUN} replies per run. status lists the pending ones.
 - search_profiles, scrape_profiles, connect: find LinkedIn profiles through Google, \
 read them into an export, and send connection requests (the user confirms each \
 person, at most {MAX_CONNECTS_PER_RUN} per run).

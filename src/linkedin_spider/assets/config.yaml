@@ -61,9 +61,10 @@ apply:
   auto: false
 
 messages:
-  # Reply to LinkedIn messages with no human in the loop: drafts that commit you
-  # to nothing (no dates, money, offers or contact details) are sent by
-  # themselves, at most 10 per run. The rest are left for you.
+  # Send the replies to LinkedIn messages that commit you to nothing (no dates,
+  # money, offers or contact details) without showing them first, at most 10 per
+  # run. Claude still asks you what it can't answer, and shows you the reply it
+  # writes with your answers.
   auto: false
 
 export:
