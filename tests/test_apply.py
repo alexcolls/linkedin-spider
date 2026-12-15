@@ -4,9 +4,13 @@ import csv
 import importlib
 from pathlib import Path
 from unittest.mock import MagicMock
+from urllib.parse import quote
 
 import pytest
 import yaml
+from selenium.common.exceptions import InvalidSessionIdException
+from selenium.webdriver.common.by import By
+from urllib3.exceptions import ReadTimeoutError
 
 from tests.test_cv import make_me
 
@@ -107,6 +111,9 @@ def claude(monkeypatch):
             for line in messages[0]["content"].splitlines()
             if line.startswith("- ")
         ]
+        if schema is apply_module.JobSpecific:
+            # Questions naming "this job" are about the job
+            return schema(questions=[q for q in asked if "this job" in q])
         calls.append(asked)
         return FormAnswers(
             answers=[FormAnswer(question=q, answer=known.get(q)) for q in asked]
@@ -179,6 +186,24 @@ class TestConfirming:
         assert counts["applied"] == limit
         assert counts["declined"] == 2
 
+    def test_the_same_role_in_another_city_is_applied_to_once(self, claude):
+        def posting(job_id, location):
+            return Job(
+                job_id=job_id,
+                title="Lead AI Engineer",
+                company="Raft",
+                location=location,
+            )
+
+        run(FakePage(), [posting("1", "Tampa"), posting("2", "Tacoma")])
+        page = FakePage()
+
+        counts = run(page, [posting("3", "Austin"), *jobs(1)])
+
+        assert counts["already_applied"] == 1
+        assert page.opened == ["0"]
+        assert logged() == [("1", "applied"), ("0", "applied")]
+
     def test_already_applied_jobs_are_skipped(self, claude):
         run(FakePage(), jobs(1))
         page = FakePage()
@@ -187,6 +212,56 @@ class TestConfirming:
 
         assert counts["already_applied"] == 1
         assert page.opened == ["1"]
+
+
+class TestEligibility:
+    def posting(self, monkeypatch, blockers, language="Spanish"):
+        built = []
+        monkeypatch.setattr(apply_module, "find_cv", lambda job_id: None)
+        monkeypatch.setattr(
+            apply_module, "build_cv", lambda me, job, *a, **k: built.append(job) or CV
+        )
+        seen = []
+
+        def ask(schema, system, messages, effort="medium"):
+            assert schema is apply_module.Blockers
+            seen.append((system, messages[0]["content"]))
+            return schema(language=language, blockers=blockers)
+
+        monkeypatch.setattr(apply_module.ai, "ask", ask)
+        job = Job(
+            job_id="1",
+            title="AI Engineer",
+            company="Raft",
+            location="Tampa, FL",
+            description="U.S. citizenship required.",
+        )
+        return job, built, seen
+
+    def test_a_job_whose_requirements_cant_be_met_gets_no_cv(self, monkeypatch):
+        job, built, seen = self.posting(monkeypatch, ["Requires U.S. citizenship"])
+        page = FakePage()
+
+        counts = run(page, [job])
+
+        assert counts["skipped"] == 1
+        assert built == [] and page.opened == []
+        system, content = seen[0]
+        assert "Barcelona" in system and "U.S. citizenship required." in content
+
+    def test_a_posting_in_a_language_you_dont_speak_gets_no_cv(self, monkeypatch):
+        job, built, _ = self.posting(monkeypatch, [], language="Korean")
+
+        counts = run(FakePage(), [job])
+
+        assert counts["skipped"] == 1 and built == []
+
+    def test_a_job_without_blockers_is_applied_to(self, monkeypatch):
+        job, built, _ = self.posting(monkeypatch, [])
+
+        counts = run(FakePage(), [job])
+
+        assert counts["applied"] == 1 and built == [job]
 
 
 class TestAnswers:
@@ -203,6 +278,96 @@ class TestAnswers:
         }
         # The second job used the saved answer without asking Claude
         assert calls == [["Expected salary?"]]
+
+    def test_a_declined_required_answer_skips_the_job(self, claude):
+        field = Field(label="Years with Azure?", kind="text", required=True)
+        ask_user = MagicMock(return_value=[""])
+        page = FakePage([field], [])
+
+        counts = run(page, jobs(1), ask_user=ask_user)
+
+        ask_user.assert_called_once()
+        assert counts["skipped"] == 1
+        assert page.discarded == ["0"] and page.submitted == []
+
+    def test_a_job_waits_until_its_question_is_answered(self, claude):
+        field = Field(label="Years with Azure?", kind="text", required=True)
+        ask_user = MagicMock(return_value=[""])
+
+        run(FakePage([field], []), jobs(1), ask_user=ask_user)
+        counts = run(FakePage([field], []), jobs(1), ask_user=ask_user)
+
+        # Not opened or asked again while nothing could answer it
+        assert counts["skipped"] == 1 and ask_user.call_count == 1
+
+        Path("data/answers.yaml").write_text("Years with Azure?: '3'\n")
+        counts = run(FakePage([field], []), jobs(1), ask_user=ask_user)
+
+        assert counts["applied"] == 1
+
+    def test_a_job_waiting_on_you_is_retried_after_you_edit_your_notes(self, claude):
+        field = Field(label="Years with Azure?", kind="text", required=True)
+        ask_user = MagicMock(return_value=[""])
+        run(FakePage([field], []), jobs(1), ask_user=ask_user)
+        saved = apply_module.load_saved_job("0")
+        saved["unanswered"]["time"] = "2020-01-01T00:00:00"
+        apply_module.save_job(jobs(1)[0], **saved)
+
+        Path("data/notes.md").write_text("Azure: 3 years")
+        run(FakePage([field], []), jobs(1), ask_user=ask_user)
+
+        assert ask_user.call_count == 2
+
+    def test_claude_knows_where_the_job_is(self, monkeypatch):
+        sent = []
+
+        def ask(schema, system, messages, **kwargs):
+            if schema is apply_module.JobSpecific:
+                return schema(questions=[])
+            sent.append(messages[0]["content"])
+            return FormAnswers(answers=[])
+
+        monkeypatch.setattr(apply_module.ai, "ask", ask)
+        job = Job(job_id="0", title="Engineer", company="Co", location="Barcelona")
+        field = Field(label="Are you based there?", kind="text", required=True)
+
+        counts = run(FakePage([field]), [job], ask_user=MagicMock(return_value=["Yes"]))
+
+        assert "(Barcelona)" in sent[0]
+        assert counts["applied"] == 1
+
+    def test_written_answers_follow_the_corrections_to_earlier_cvs(self, monkeypatch):
+        from linkedin_spider.core.cv import remember_feedback
+
+        remember_feedback(
+            "CV", "It was designed to handle millions, not processing them"
+        )
+        systems = []
+
+        def ask(schema, system, messages, **kwargs):
+            if schema is apply_module.JobSpecific:
+                return schema(questions=[])
+            systems.append(system)
+            return FormAnswers(answers=[])
+
+        monkeypatch.setattr(apply_module.ai, "ask", ask)
+        field = Field(label="Describe a project", kind="textarea", required=True)
+
+        run(FakePage([field]), jobs(1), ask_user=MagicMock(return_value=["Text"]))
+
+        assert "designed to handle millions" in systems[0]
+
+    def test_answers_about_one_job_are_not_saved(self, claude):
+        fields = [
+            Field(label="Can you work where this job is?", kind="text", required=True),
+            Field(label="Years of Rust?", kind="text", required=True),
+        ]
+
+        run(FakePage(fields), jobs(1), ask_user=MagicMock(return_value=["Yes", "3"]))
+
+        assert yaml.safe_load(Path("data/answers.yaml").read_text()) == {
+            "Years of Rust?": "3"
+        }
 
     def test_unknown_optional_answer_is_left_empty(self, claude):
         page = FakePage([Field(label="Cover letter?", kind="textarea")])
@@ -227,6 +392,41 @@ class TestAnswers:
         run(FakePage([field]), jobs(1), ask_user=ask_user)
 
         ask_user.assert_called_once()
+
+    def test_a_choice_linkedin_remembered_follows_the_notes(self, claude):
+        known, _ = claude
+        known["Hybrid?"] = "Yes"
+        page = FakePage(
+            [
+                Field(label="Hybrid?", kind="radio", options=["Yes", "No"], value="No"),
+                Field(
+                    label="Remote?", kind="radio", options=["Yes", "No"], value="Yes"
+                ),
+            ]
+        )
+        confirm = MagicMock(return_value=True)
+
+        run(page, jobs(1), confirm)
+
+        # Claude settles "Hybrid?" from the notes; "Remote?" it can't, so it stays
+        assert page.filled == {"Hybrid?": "Yes"}
+        assert confirm.call_args.args[1] == {"Hybrid?": "Yes", "Remote?": "Yes"}
+
+    def test_a_number_linkedin_remembered_follows_the_notes(self, claude):
+        known, _ = claude
+        known["Years of AI?"] = "8"
+        page = FakePage(
+            [
+                Field(label="Years of AI?", kind="text", value="10"),
+                Field(label="Years of LLMs?", kind="text", value="3"),
+            ]
+        )
+        confirm = MagicMock(return_value=True)
+
+        run(page, jobs(1), confirm)
+
+        assert page.filled == {"Years of AI?": "8"}
+        assert confirm.call_args.args[1] == {"Years of AI?": "8", "Years of LLMs?": "3"}
 
     def test_prefilled_fields_are_kept(self, claude):
         page = FakePage([Field(label="Email", kind="select", value="ana@example.com")])
@@ -270,6 +470,79 @@ class TestStopping:
 
         assert counts["external"] == 1
         assert logged() == [("0", "external")]
+
+    def test_a_closed_browser_stops_the_run(self, claude, browser):
+        class Closed(FakePage):
+            def open(self, job):
+                super().open(job)
+                raise InvalidSessionIdException("browser has closed")
+
+        page = Closed()
+
+        counts = run(page, jobs(3))
+
+        # Opened again once, then given up
+        assert page.opened == ["0", "0"]
+        assert counts["skipped"] == 0
+        assert browser.stop.call_count == 2
+
+    def test_a_browser_closed_once_is_opened_again(self, claude, browser):
+        class ClosedOnce(FakePage):
+            closed = False
+
+            def open(self, job):
+                if not self.closed:
+                    self.closed = True
+                    raise InvalidSessionIdException("browser has closed")
+                return super().open(job)
+
+        page = ClosedOnce()
+
+        counts = run(page, jobs(2))
+
+        assert counts["applied"] == 2
+        assert browser.start.call_count == 2
+
+    def test_a_browser_that_stops_answering_is_opened_again(
+        self, monkeypatch, claude, browser
+    ):
+        hung = [ReadTimeoutError(None, "/session/x/url", "read timed out")]
+
+        def fetch(job):
+            if hung:
+                raise hung.pop()
+
+        monkeypatch.setattr(apply_module, "fetch_job", fetch)
+        monkeypatch.setattr(apply_module, "build_cover_letter", MagicMock())
+
+        counts = run(FakePage(takes_letter=True), jobs(2), cover_letters=True)
+
+        assert counts["applied"] == 2
+        assert browser.start.call_count == 2
+
+    def test_after_the_daily_limit_no_cvs_are_written_until_tomorrow(
+        self, monkeypatch, claude
+    ):
+        class Limited(FakePage):
+            def open(self, job):
+                raise apply_module.EasyApplyLimit("daily limit")
+
+        built = []
+        monkeypatch.setattr(apply_module, "fetch_job", MagicMock())
+        monkeypatch.setattr(apply_module, "find_cv", lambda job_id: None)
+        monkeypatch.setattr(
+            apply_module, "build_cv", lambda me, job, *a, **k: built.append(job) or CV
+        )
+
+        run(Limited(), jobs(3))
+        assert built  # The first batch's CVs were written before the limit showed
+        built.clear()
+        counts = run(FakePage(), jobs(3))
+
+        assert counts["applied"] == 0 and built == []
+
+        Path("data/easy-apply-limit.txt").write_text("2020-01-01")
+        assert run(FakePage(), jobs(1))["applied"] == 1
 
     def test_login_wall_stops_the_run(self, claude):
         page = FakePage()
@@ -395,6 +668,14 @@ class TestCoverLetters:
         assert page.filled == {"Cover letter": "Dear team, ..."}
         assert confirm.call_args.args[2] == [CV, letter]
 
+    def test_a_letter_kept_from_another_job_is_replaced(self, claude, letter):
+        old = "Hola, creo que mi perfil encaja bien con la oferta."
+        page = FakePage([Field(label="Cover letter", kind="textarea", value=old)])
+
+        run(page, jobs(1))
+
+        assert page.filled == {"Cover letter": "Dear team, ..."}
+
     def test_missing_letter_is_written_when_asked(self, monkeypatch, claude):
         monkeypatch.setattr(apply_module, "fetch_job", MagicMock())
         build = MagicMock(return_value=Path("letter.pdf"))
@@ -495,8 +776,41 @@ class TestSubmitGuard:
 
 
 class TestStuckSteps:
+    def test_an_answer_the_page_dropped_is_given_again(self, claude):
+        class Stuck(FakePage):
+            fills = 0
+
+            def fill(self, field, value):
+                # The first click doesn't register, so the step doesn't move on
+                self.fills += 1
+                if self.fills > 1:
+                    super().fill(field, value)
+
+            def next(self):
+                if self.filled.get("Commute?"):
+                    self.step += 1
+
+        field = Field(
+            label="Commute?", kind="radio", options=["Yes", "No"], required=True
+        )
+        ask_user = MagicMock(return_value=["Yes"])
+        page = Stuck([field], [])
+
+        counts = run(page, jobs(1), ask_user=ask_user)
+
+        assert counts["applied"] == 1
+        ask_user.assert_called_once()
+
     def test_a_step_that_doesnt_move_asks_for_its_required_answers(self, claude):
         class Stuck(FakePage):
+            fills = 0
+
+            def fill(self, field, value):
+                # Neither the answer nor the same answer again registers
+                self.fills += 1
+                if self.fills > 2:
+                    super().fill(field, value)
+
             def next(self):
                 # LinkedIn stays on the step until the question is answered
                 if self.filled.get("Commute?"):
@@ -505,14 +819,33 @@ class TestStuckSteps:
         field = Field(
             label="Commute?", kind="radio", options=["Yes", "No"], required=True
         )
-        # Left blank the first time, so the step doesn't move on
-        ask_user = MagicMock(side_effect=[[""], ["Yes"]])
+        ask_user = MagicMock(side_effect=[["Yes"], ["Yes"]])
         page = Stuck([field], [])
 
         counts = run(page, jobs(1), ask_user=ask_user)
 
         assert counts["applied"] == 1
         assert "required" in ask_user.call_args_list[1].args[0][0].question
+
+    def test_a_step_redrawn_while_answering_is_filled_again(self, claude):
+        known, _ = claude
+        known["City?"] = "Barcelona"
+
+        class Redrawn(FakePage):
+            redrawn = False
+
+            def fill(self, field, value):
+                if not self.redrawn:
+                    self.redrawn = True
+                    raise apply_module.StaleElementReferenceException("redrawn")
+                super().fill(field, value)
+
+        page = Redrawn([Field(label="City?", kind="text", required=True)])
+
+        counts = run(page, jobs(1))
+
+        assert counts["applied"] == 1
+        assert page.filled == {"City?": "Barcelona"}
 
     def test_a_step_that_never_moves_gives_up(self, claude):
         class Stuck(FakePage):
@@ -624,3 +957,113 @@ def test_a_turned_down_cv_costs_no_wait(monkeypatch, browser, claude):
     assert page.opened == []
     # One per posting read, none after the CVs were turned down
     assert browser.random_delay.call_count == 2
+
+
+# LinkedIn's current Easy Apply choices: empty labels, the question as every
+# radio's aria-label, the option written in a paragraph beside it, and
+# checkboxes with no name
+LINKEDIN_RADIOS = """<div><p>Do you know LangChain?*</p>
+<fieldset role="radiogroup" aria-describedby="error-1"><div>
+<div><div><div><input id="a" aria-label="Do you know LangChain?" type="radio" name="g">
+<label for="a"></label></div><div><p>Yes</p></div></div></div>
+<div><div><div><input id="b" aria-label="Do you know LangChain?" type="radio" name="g">
+<label for="b"></label></div><div><p>No</p></div></div></div>
+</div></fieldset></div>
+<div><p>Your region*</p><fieldset><div>
+<div><div><input id="c" type="checkbox"><label for="c"></label></div><p>US</p></div>
+<div><div><input id="d" type="checkbox"><label for="d"></label></div><p>European</p></div>
+<div><div><input id="e" type="checkbox"><label for="e"></label></div><p>Asia</p></div>
+</div></fieldset></div>"""
+
+
+@pytest.fixture(scope="module")
+def chrome():
+    try:
+        driver = importlib.import_module(
+            "linkedin_spider.core.browser"
+        ).headless_chrome()
+    except Exception as e:
+        pytest.skip(f"Chrome isn't available: {e}")
+    yield driver
+    driver.quit()
+
+
+def test_linkedin_options_are_read_from_beside_them(chrome, browser):
+    browser.driver = chrome
+    chrome.get("data:text/html;charset=utf-8," + quote(LINKEDIN_RADIOS))
+
+    radios, boxes = apply_module.collect_fields(
+        chrome.find_element(By.TAG_NAME, "body")
+    )
+
+    assert radios.label == "Do you know LangChain?"
+    assert radios.options == ["Yes", "No"]
+    assert radios.required
+    apply_module.fill_field(radios, "No")
+    assert [i.is_selected() for _, i in radios.element] == [False, True]
+
+    # Checkboxes without a name are one question, by the box they're in
+    assert boxes.label == "Your region"
+    assert boxes.options == ["US", "European", "Asia"]
+    apply_module.fill_field(boxes, "European")
+    assert [i.is_selected() for _, i in boxes.element] == [False, True, False]
+
+
+# What LinkedIn shows instead of the form once a day's applications are used up
+LIMIT_REACHED = """
+<main><a href="#" aria-label="Easy Apply to this job" data-view-name="job-apply-button"
+   onclick="document.getElementById('d').show(); return false">Easy Apply</a></main>
+<dialog id="d"><h2>You reached today's Easy Apply limit</h2><button>Got it</button></dialog>
+"""
+
+
+def test_the_daily_easy_apply_limit_stops_the_run(chrome, browser, monkeypatch):
+    monkeypatch.setattr(apply_module.time, "sleep", lambda seconds: None)
+    browser.driver = chrome
+    browser.current_url = "https://www.linkedin.com/jobs/view/0/"
+    chrome.get("data:text/html;charset=utf-8," + quote(LIMIT_REACHED))
+
+    with pytest.raises(apply_module.EasyApplyLimit):
+        apply_module.LinkedInApplyPage().open(jobs(1)[0])
+
+
+# A text box that loses every fifth key, as busy pages do
+DROPPING_KEYS = """
+<textarea id="t"></textarea>
+<script>
+let keys = 0;
+document.getElementById('t').addEventListener('keydown', e => {
+  if (++keys % 5 === 0) e.preventDefault();
+});
+</script>
+"""
+
+
+def test_text_the_page_loses_keys_of_goes_in_whole(chrome, browser):
+    browser.driver = chrome
+    chrome.get("data:text/html;charset=utf-8," + quote(DROPPING_KEYS))
+    box = chrome.find_element(By.ID, "t")
+    text = "I designed and built an AI video search ecosystem."
+
+    apply_module.fill_field(Field(label="Project", kind="textarea", element=box), text)
+
+    assert box.get_attribute("value") == text
+
+
+def test_documents_are_sent_under_the_owners_name(tmp_path):
+    cv, letter = (
+        tmp_path / "123-co-engineer.pdf",
+        tmp_path / "letters" / "123-co-engineer.pdf",
+    )
+    letter.parent.mkdir()
+    cv.write_bytes(b"cv")
+    letter.write_bytes(b"letter")
+    documents = apply_module.Documents(cv, letter, owner="Ana García")
+
+    sent_cv = Path(documents.upload_path(cv))
+    sent_letter = Path(documents.upload_path(letter))
+
+    assert sent_cv.name == "Ana García - CV.pdf" and sent_cv.read_bytes() == b"cv"
+    assert sent_letter.name == "Ana García - Cover letter.pdf"
+    assert sent_letter.read_bytes() == b"letter"
+    assert apply_module.Documents(cv).upload_path(cv) == str(cv.resolve())

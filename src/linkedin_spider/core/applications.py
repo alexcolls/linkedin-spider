@@ -7,7 +7,7 @@ data/jobs/<job_id>.json keeps the posting and exactly what was sent.
 import csv
 from datetime import datetime, timedelta
 from pathlib import Path
-from typing import Dict, Iterator, List, Literal, Optional, Set
+from typing import Dict, Iterator, List, Literal, Optional, Set, Tuple
 
 from pydantic import BaseModel
 
@@ -63,6 +63,24 @@ def _rows() -> Iterator[Dict[str, str]]:
 
 def applied_job_ids() -> Set[str]:
     return {row["job_id"] for row in _rows() if row["status"] == "applied"}
+
+
+def role(title: str, company: str) -> Optional[Tuple[str, str]]:
+    """
+    What makes two postings the same job: companies post one role in several
+    cities, each with its own id. None when either is unknown.
+    """
+    if not title.strip() or not company.strip():
+        return None
+    return (" ".join(company.split()).casefold(), " ".join(title.split()).casefold())
+
+
+def applied_roles() -> Set[Tuple[str, str]]:
+    return {
+        r
+        for row in _rows()
+        if row["status"] == "applied" and (r := role(row["title"], row["company"]))
+    }
 
 
 def log_outcome(
