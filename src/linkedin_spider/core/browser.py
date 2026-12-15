@@ -52,6 +52,23 @@ return [...document.querySelectorAll('button')].find(b =>
 """
 
 
+# Scrolls the window and every scrolling panel a screen further. Returns whether
+# all are at the bottom, and their total height (it grows as more loads).
+SCROLL_JS = """
+const panels = [document.scrollingElement];
+for (const el of document.querySelectorAll('*'))
+  if (el.scrollHeight > el.clientHeight + 100 && /auto|scroll/.test(getComputedStyle(el).overflowY))
+    panels.push(el);
+let atBottom = true, height = 0;
+for (const el of panels) {
+  el.scrollTop += 1000;
+  height += el.scrollHeight;
+  if (el.scrollTop + el.clientHeight < el.scrollHeight - 10) atBottom = false;
+}
+return [atBottom, height];
+"""
+
+
 # Chrome closed under a run, or a command it never answered timed out
 BROWSER_GONE = (InvalidSessionIdException, HTTPError)
 
@@ -319,25 +336,28 @@ class BrowserManager:
 
     def scroll_page(self, duration: int = 15):
         """
-        Scroll page to load dynamic content.
+        Scroll to the bottom to load what a page draws late: the window and any
+        panel that scrolls by itself, as LinkedIn's newer pages do. Stops early
+        once everything is at the bottom and nothing more loads.
 
         Args:
-            duration: How long to scroll (in seconds)
+            duration: The longest to scroll (in seconds)
         """
         if self.driver is None:
             return
 
-        start_time = time.time()
-        scroll_y = 1000
-
-        while time.time() - start_time < duration:
+        deadline = time.time() + duration
+        last_height = None
+        while time.time() < deadline:
             try:
-                self.driver.execute_script(f"window.scrollTo(0, {scroll_y})")
-                scroll_y += 1000
-                time.sleep(3)
+                at_bottom, height = self.driver.execute_script(SCROLL_JS)
             except Exception as e:
                 logger.debug(f"Scroll error: {e}")
                 break
+            if at_bottom and height == last_height:
+                break
+            last_height = height
+            time.sleep(2)
 
     def random_delay(
         self, min_seconds: Optional[int] = None, max_seconds: Optional[int] = None
