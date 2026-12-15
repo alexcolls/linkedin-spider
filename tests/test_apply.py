@@ -363,11 +363,23 @@ class TestAnswers:
             Field(label="Years of Rust?", kind="text", required=True),
         ]
 
-        run(FakePage(fields), jobs(1), ask_user=MagicMock(return_value=["Yes", "3"]))
+        run(FakePage(fields), jobs(1), ask_user=MagicMock(side_effect=[["Yes"], ["3"]]))
 
         assert yaml.safe_load(Path("data/answers.yaml").read_text()) == {
             "Years of Rust?": "3"
         }
+
+    def test_one_answer_left_empty_skips_the_rest(self, claude):
+        fields = [
+            Field(label="Years of Go?", kind="text", required=True),
+            Field(label="Years of Rust?", kind="text", required=True),
+        ]
+        ask_user = MagicMock(return_value=[""])
+
+        counts = run(FakePage(fields), jobs(1), ask_user=ask_user)
+
+        assert counts["skipped"] == 1
+        assert ask_user.call_count == 1
 
     def test_unknown_optional_answer_is_left_empty(self, claude):
         page = FakePage([Field(label="Cover letter?", kind="textarea")])
@@ -575,6 +587,22 @@ class TestStopping:
 
         browser.stop.assert_called_once()
 
+    def test_chrome_dying_on_submit_still_counts_the_application(self, claude):
+        page = FakePage()
+        sent = page.submit
+
+        def crash():
+            sent()
+            page.kind = "applied"  # What the job page shows from now on
+            raise apply_module.BROWSER_GONE[0]("gone")
+
+        page.submit = crash
+
+        counts = run(page, jobs(1))
+
+        assert counts["applied"] == 1
+        assert logged() == [("0", "applied")]
+
     def test_missing_cv_is_built_first(self, monkeypatch, claude):
         monkeypatch.setattr(apply_module, "find_cv", lambda job_id: None)
         monkeypatch.setattr(apply_module, "fetch_job", MagicMock())
@@ -724,6 +752,38 @@ class TestCoverLetters:
         run(page, jobs(1), cover_letters=True)
 
         assert order == ["fetch", "open"]
+
+    def test_fixed_cv_writes_letters_only_for_forms_that_require_one(
+        self, monkeypatch, claude
+    ):
+        monkeypatch.setattr(apply_module, "fetch_job", MagicMock())
+        build_cv = MagicMock()
+        monkeypatch.setattr(apply_module, "build_cv", build_cv)
+        letter = Path("letter.pdf")
+        letter.with_suffix(".txt").write_text("Dear team, ...")
+        build = MagicMock(return_value=letter)
+        monkeypatch.setattr(apply_module, "build_cover_letter", build)
+        fixed = Path("My CV.pdf")
+        optional = FakePage(takes_letter=True)
+
+        run(optional, jobs(1), cover_letters=True, cv=fixed)
+
+        assert optional.cv == fixed and optional.cover_letter is None
+        build.assert_not_called()
+        build_cv.assert_not_called()
+
+        required = FakePage(
+            [Field(label="Cover letter", kind="textarea", required=True)]
+        )
+        run(
+            required,
+            [Job(job_id="9", title="Engineer", company="Co9")],
+            cover_letters=True,
+            cv=fixed,
+        )
+
+        build.assert_called_once()
+        assert required.filled == {"Cover letter": "Dear team, ..."}
 
     def test_no_letter_unless_asked(self, monkeypatch, claude):
         build = MagicMock()
