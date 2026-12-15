@@ -98,8 +98,8 @@ class Config:
 
     @property
     def max_search_pages(self) -> int:
-        """Get maximum number of search pages to scrape."""
-        return self.get("max_search_pages", 100, "scraper")
+        """Google result pages to read per search."""
+        return self.get("max_search_pages", 5, "scraper")
 
     @property
     def scroll_duration(self) -> int:
@@ -254,13 +254,6 @@ class Config:
         """
         path = Path(str(self.get("data_dir", "data", "export"))).expanduser()
         return path if path.is_absolute() else self.app_home / path
-
-    @property
-    def default_export_format(self) -> str:
-        """Get default export format."""
-        return self.get("default_export_format") or self.get(
-            "default_format", "csv", "export", env=False
-        )
 
     @property
     def timestamp_filenames(self) -> bool:

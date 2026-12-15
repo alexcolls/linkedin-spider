@@ -35,7 +35,7 @@ from rich.text import Text
 
 from linkedin_spider import ai
 from linkedin_spider.cli import commands, display, spider3d
-from linkedin_spider.core import browser, messages, scraper
+from linkedin_spider.core import browser, messages, outreach, people
 from linkedin_spider.core.applications import applications
 from linkedin_spider.core.apply import MAX_APPLICATIONS_PER_RUN
 from linkedin_spider.core.cv import (
@@ -48,9 +48,8 @@ from linkedin_spider.core.cv import (
 )
 from linkedin_spider.core.jobs import load_jobs
 from linkedin_spider.core.messages import MAX_REPLIES_PER_RUN
-from linkedin_spider.core.scraper import MAX_CONNECTS_PER_RUN
-from linkedin_spider.utils import config, exporter
-from linkedin_spider.utils.export import create_private_file, load_urls, save_urls
+from linkedin_spider.utils import config
+from linkedin_spider.utils.export import create_private_file
 
 # Lines of a task's output shown with each question it asks, and with /task
 CONTEXT_LINES = 40
@@ -66,10 +65,14 @@ class Step(BaseModel):
     - check_applications: none. Updates each application's status from LinkedIn.
     - messages: auto. Drafts replies to the LinkedIn messages waiting on the user,
       asks them what it can't answer and remembers their choices.
-    - search_profiles: keywords (required), max_results (Google result pages).
-      Saves profile URLs to data/profile_urls.txt.
-    - scrape_profiles: none. Reads the saved profile URLs, exports profiles.
-    - connect: none. Sends connection requests to the saved profile URLs.
+    - search_profiles: list_name (required), request (who the list is for;
+      required for a new list), max_results (Google result pages per search).
+      Adds the people found to data/people/<list_name>.json.
+    - scrape_profiles: list_name (required), max_results (profiles to read),
+      min_fit. Reads the profiles the list has found.
+    - outreach: list_name (required), request (what the user needs from them;
+      required unless the list has a goal), min_fit. Drafts a message to each
+      person, sent once the user says yes.
     """
 
     action: Literal[
@@ -81,14 +84,24 @@ class Step(BaseModel):
         "messages",
         "search_profiles",
         "scrape_profiles",
-        "connect",
+        "outreach",
     ]
-    request: str = Field("", description="find_jobs: what to look for, in words")
-    keywords: List[str] = Field(
-        default_factory=list, description="search_profiles: search keywords"
+    request: str = Field(
+        "",
+        description="find_jobs: what to look for; search_profiles: who the list is "
+        "for; outreach: what the user needs from them. In the user's words.",
+    )
+    list_name: str = Field(
+        "", description="search_profiles, scrape_profiles, outreach: e.g. doctors"
     )
     max_results: Optional[int] = Field(None, ge=1)
-    min_fit: int = Field(4, ge=0, le=10, description="find_jobs: drop worse fits")
+    min_fit: Optional[int] = Field(
+        None,
+        ge=0,
+        le=10,
+        description="Leave out worse fits (default: 4 for find_jobs, 5 for "
+        "scrape_profiles, 6 for outreach)",
+    )
     pages: int = Field(2, ge=1, le=2, description="Maximum CV pages")
     docx: bool = Field(False, description="build_cvs: also save Word files")
     cover_letters: Optional[bool] = Field(
@@ -108,18 +121,15 @@ def _counts(counts: Dict[str, int]) -> str:
     return ", ".join(f"{n} {status}" for status, n in counts.items() if n) or "nothing"
 
 
-def _profile_urls() -> Path:
-    return config.data_dir / "profile_urls.txt"
-
-
 def _me(step: Step) -> str:
     me = commands.run_capture_me()
     return f"profile of {me.name}, {len(me.experience)} roles"
 
 
 def _find_jobs(step: Step) -> str:
+    min_fit = 4 if step.min_fit is None else step.min_fit
     path = commands.run_find_jobs(
-        step.request, step.max_results, min_fit=step.min_fit, confirm=False
+        step.request, step.max_results, min_fit=min_fit, confirm=False
     )
     return f"jobs saved to {path}" if path else "no jobs saved"
 
@@ -156,29 +166,31 @@ def _messages(step: Step) -> str:
 
 
 def _search_profiles(step: Step) -> str:
-    urls = scraper.search_profiles(
-        step.keywords, step.max_results or config.max_search_pages
+    new = commands.run_search_people(
+        step.list_name, step.request, step.max_results, confirm=False
     )
-    if not urls:
-        return "no profiles found"
-    total = save_urls(_profile_urls(), urls)
-    return f"{len(urls)} profile URLs found, {total} saved in {_profile_urls()}"
+    likely = sum((e.fit or 0) >= 5 for e in new)
+    return f"{len(new)} new people, {likely} likely matches, in {_list(step)}"
 
 
 def _scrape_profiles(step: Step) -> str:
-    profiles = scraper.scrape_profiles(load_urls(_profile_urls()), login_first=True)
-    if not profiles:
-        return "no profiles scraped"
-    path = exporter.export(profiles, filename="profiles")
-    scraper.finish_session()
-    return f"{len(profiles)} profiles exported to {path}"
-
-
-def _connect(step: Step) -> str:
-    counts = scraper.connect_to_profiles(
-        load_urls(_profile_urls()), commands._confirm_connection, login_first=True
+    counts = commands.run_scrape_people(
+        step.list_name,
+        step.max_results or 50,
+        5 if step.min_fit is None else step.min_fit,
     )
-    return _counts(counts)
+    return f"{_counts(counts)} in {_list(step)}"
+
+
+def _outreach(step: Step) -> str:
+    counts = commands.run_outreach(
+        step.list_name, step.request, 6 if step.min_fit is None else step.min_fit
+    )
+    return f"{_counts(counts)} in {_list(step)}"
+
+
+def _list(step: Step) -> Path:
+    return people.list_path(step.list_name)
 
 
 RUNNERS: Dict[str, Callable[[Step], str]] = {
@@ -190,12 +202,12 @@ RUNNERS: Dict[str, Callable[[Step], str]] = {
     "messages": _messages,
     "search_profiles": _search_profiles,
     "scrape_profiles": _scrape_profiles,
-    "connect": _connect,
+    "outreach": _outreach,
 }
 
 WARNINGS = {
     "apply": "sends real job applications from your account",
-    "connect": "sends real connection requests from your account",
+    "outreach": "sends real messages and connection requests from your account",
     "messages": "sends real messages from your account",
 }
 
@@ -376,7 +388,6 @@ def status_data() -> Dict[str, Any]:
         jobs = load_jobs(latest) if latest else []
     except (ValueError, OSError):
         jobs = []
-    urls = _profile_urls()
     sent = applications()
     conversations = list(messages.load_conversations().values())
     return {
@@ -418,7 +429,7 @@ def status_data() -> Dict[str, Any]:
             ],
             "remembered_choices": len(messages.load_memory().splitlines()),
         },
-        "profile_urls": len(load_urls(urls)) if urls.exists() else 0,
+        "people_lists": [_list_status(name) for name in people.list_names()],
         "settings": {
             "auto_apply": config.auto_apply,
             "auto_reply": config.auto_reply,
@@ -434,9 +445,20 @@ def status_data() -> Dict[str, Any]:
     }
 
 
+def _list_status(name: str) -> Dict[str, Any]:
+    kept = people.load_list(name)
+    return {
+        "list_name": name,
+        "audience": kept.audience,
+        "goal": kept.goal,
+        "people": dict(Counter(e.status for e in kept.people.values())),
+        "to_contact": len(outreach.to_contact(kept, 6)),
+    }
+
+
 @beta_tool
 def status() -> str:
-    """What's saved (profile, notes, newest jobs file, CVs, applications by status, LinkedIn conversations answered and pending, profile URLs), the settings, and the running or last task."""
+    """What's saved (profile, notes, newest jobs file, CVs, applications by status, LinkedIn conversations answered and pending, lists of people), the settings, and the running or last task."""
     return json.dumps(status_data(), ensure_ascii=False)
 
 
@@ -459,8 +481,9 @@ def start_task(title: str, steps: List[Step]) -> str:
     for step in steps:
         if step.action == "find_jobs" and not step.request.strip():
             return "find_jobs needs a request."
-        if step.action == "search_profiles" and not step.keywords:
-            return "search_profiles needs keywords."
+        lists = ("search_profiles", "scrape_profiles", "outreach")
+        if step.action in lists and not step.list_name.strip():
+            return f"{step.action} needs a list_name."
 
     lines = [f"[cyan]{i}.[/cyan] {describe(step)}" for i, step in enumerate(steps, 1)]
     display.console.print(
@@ -498,7 +521,7 @@ TOOLS = {tool.name: tool for tool in (status, start_task, stop_task)}
 
 SYSTEM = f"""\
 You're the assistant inside LinkedIn Spider, a terminal app that helps one person \
-look for work on LinkedIn. You chat with them and turn what they want into tasks \
+look for work on LinkedIn and reach the people they need there. You chat with them and turn what they want into tasks \
 that the app runs in the background.
 
 A task is a list of steps (see the Step schema):
@@ -520,9 +543,18 @@ What it can't answer it asks the user, and it remembers the choices that hold \
 for other conversations. The user sends, edits or skips each one unless auto is \
 on, which sends only replies that commit them to nothing and asked nothing. At \
 most {MAX_REPLIES_PER_RUN} replies per run. status lists the pending ones.
-- search_profiles, scrape_profiles, connect: find LinkedIn profiles through Google, \
-read them into an export, and send connection requests (the user confirms each \
-person, at most {MAX_CONNECTS_PER_RUN} per run).
+- search_profiles, scrape_profiles, outreach: build a list of people for one \
+audience (e.g. "doctors", kept in data/people/<list_name>.json) and contact them. \
+search_profiles has Claude write Google searches from who the user describes and \
+screens the results; scrape_profiles reads the likely matches' LinkedIn profiles; \
+outreach drafts a short personal message to each one from the user's profile \
+(so it needs `me`) and goal: a message to 1st-degree connections, a connection \
+request with a note to others (without one once the month's notes are used up, \
+then a message once they accept, on a later outreach run; at most \
+{outreach.MAX_INVITES_PER_WEEK} requests a week). The user sees, edits \
+or declines every draft, at most {outreach.MAX_OUTREACH_PER_RUN} sent per run in \
+the chat (`outreach <list> --max` sends more from the terminal). status shows each list's \
+audience and goal, so a new search or outreach on a list can leave them out.
 
 How to work:
 - Call status before you propose a task, and whenever you need to know what's saved.

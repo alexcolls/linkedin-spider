@@ -1,7 +1,6 @@
 """Tests for the command line and its output of untrusted text."""
 
 import importlib
-import json
 import os
 import subprocess
 import sys
@@ -14,12 +13,11 @@ from typer.testing import CliRunner
 from linkedin_spider import __version__
 from linkedin_spider.cli import commands, display
 from linkedin_spider.cli.main import app
-from linkedin_spider.models import Profile
-from linkedin_spider.utils.export import load_urls
+from tests.test_people import person
 
 # core/__init__.py and cli/__init__.py replace these submodule names with instances
-scraper_module = importlib.import_module("linkedin_spider.core.scraper")
 main_module = importlib.import_module("linkedin_spider.cli.main")
+people = importlib.import_module("linkedin_spider.core.people")
 
 runner = CliRunner()
 URL = "https://www.linkedin.com/in/ana"
@@ -28,13 +26,6 @@ URL = "https://www.linkedin.com/in/ana"
 def write_urls(path="urls.txt"):
     Path(path).write_text(URL + "\n")
     return path
-
-
-@pytest.fixture
-def scrape_profiles(monkeypatch):
-    fake = MagicMock(return_value=[Profile(url=URL, name="Ana")])
-    monkeypatch.setattr(main_module.scraper, "scrape_profiles", fake)
-    return fake
 
 
 class TestVersion:
@@ -64,200 +55,106 @@ def test_importing_models_needs_no_browser_and_creates_nothing(tmp_path):
     assert list(tmp_path.iterdir()) == []
 
 
-class TestScrape:
-    def test_bad_format_fails_before_scraping(self, scrape_profiles):
+class TestPeopleCommands:
+    def test_urls_from_a_file_start_a_list(self):
         result = runner.invoke(
-            app, ["scrape", "--urls", write_urls(), "--format", "pdf"]
-        )
-
-        assert result.exit_code == 2
-        scrape_profiles.assert_not_called()
-
-    def test_missing_openpyxl_fails_before_scraping(self, scrape_profiles, monkeypatch):
-        monkeypatch.setitem(sys.modules, "openpyxl", None)
-
-        result = runner.invoke(
-            app, ["scrape", "--urls", write_urls(), "--format", "excel"]
-        )
-
-        assert result.exit_code == 1
-        scrape_profiles.assert_not_called()
-
-    def test_exports_then_finishes_the_session(self, scrape_profiles, monkeypatch):
-        finish = MagicMock()
-        monkeypatch.setattr(main_module.scraper, "finish_session", finish)
-
-        result = runner.invoke(
-            app, ["scrape", "--urls", write_urls(), "--format", "json"]
+            app, ["search", "doctors", "Doctors in Barcelona", "--urls", write_urls()]
         )
 
         assert result.exit_code == 0
-        assert len(list(Path("data").glob("profiles_*.json"))) == 1
-        finish.assert_called_once()
+        kept = people.load_list("doctors")
+        assert kept.audience == "Doctors in Barcelona"
+        assert list(kept.people) == [URL]
 
-    def test_failed_export_keeps_the_session(self, scrape_profiles, monkeypatch):
-        finish = MagicMock()
-        monkeypatch.setattr(main_module.scraper, "finish_session", finish)
+    def test_new_list_without_who_its_for_says_what_to_do(self):
+        result = runner.invoke(app, ["search", "doctors", "--urls", write_urls()])
+
+        assert result.exit_code == 1
+        assert "Say who the list is for" in result.output
+
+    def test_search_shows_the_plan_and_asks(self, monkeypatch):
+        plan = people.Queries(
+            summary="Doctors [/x]", queries=['site:linkedin.com/in "médico"']
+        )
+        monkeypatch.setattr(people, "plan_queries", lambda *a: plan)
+        search = MagicMock()
+        monkeypatch.setattr(people.google_scraper, "search", search)
+
+        result = runner.invoke(app, ["search", "doctors", "Doctors"], input="n\n")
+
+        assert result.exit_code == 0
+        assert "Doctors [/x]" in result.output
+        assert '"médico"' in result.output
+        assert "Nothing searched" in result.output
+        search.assert_not_called()
+        assert people.load_list("doctors").audience == "Doctors"
+
+    def test_scrape_without_a_list_fails(self):
+        result = runner.invoke(app, ["scrape", "nobody"])
+
+        assert result.exit_code == 1
+        assert "run search first" in result.output
+
+    def test_outreach_needs_your_profile(self):
+        result = runner.invoke(app, ["outreach", "doctors", "Feedback"])
+
+        assert result.exit_code == 1
+        assert "linkedin-spider me" in result.output
+
+    def test_people_lists_the_lists_then_one(self):
+        kept = people.PeopleList(audience="Doctors")
+        kept.people[URL] = people.Entry(
+            url=URL, status="read", fit=8, profile=person("Bob [/x] [red]Smith")
+        )
+        people.save_list("doctors", kept)
+
+        lists = runner.invoke(app, ["people"])
+        one = runner.invoke(app, ["people", "doctors"])
+
+        assert lists.exit_code == one.exit_code == 0
+        assert "doctors" in lists.output
+        assert "Bob [/x] [red]Smith" in one.output.replace("\n", "")
+
+
+class TestReviewingOutreach:
+    def test_shows_the_draft_and_the_default_is_no(self, monkeypatch):
+        asked = []
         monkeypatch.setattr(
-            main_module.exporter, "export", MagicMock(side_effect=OSError("disk full"))
+            commands.display,
+            "prompt",
+            lambda message, default=None: asked.append(default) or default,
         )
+        entry = people.Entry(url=URL, fit=8, profile=person("Ana [/x]"))
+        draft = commands.outreach.Draft(text="Hola [b]Ana", hook="Clínica", skip="")
 
-        result = runner.invoke(
-            app, ["scrape", "--urls", write_urls(), "--format", "csv"]
+        with display.console.capture() as captured:
+            answer = commands._review_outreach(entry, draft, "invite")
+
+        assert answer == "n" and asked == ["n"]
+        output = captured.get()
+        assert "Ana [/x]" in output and "Hola [b]Ana" in output
+        assert "connection request" in output
+
+    def test_a_request_without_a_note_only_asks_to_connect(self, monkeypatch):
+        asked = []
+        monkeypatch.setattr(
+            commands.display,
+            "prompt",
+            lambda message, default=None: asked.append((message, default)) or default,
         )
+        entry = people.Entry(url=URL, fit=8, profile=person("Ana [/x]"))
+        empty = commands.outreach.Draft(text="", hook="", skip="")
 
-        assert result.exit_code == 1
-        finish.assert_not_called()
+        with display.console.capture() as captured:
+            answer = commands._review_outreach(entry, empty, "invite")
 
-    def test_format_defaults_to_config(self, scrape_profiles, monkeypatch):
-        monkeypatch.setenv("DEFAULT_EXPORT_FORMAT", "json")
-
-        result = runner.invoke(app, ["scrape", "--urls", write_urls()])
-
-        assert result.exit_code == 0
-        assert len(list(Path("data").glob("profiles_*.json"))) == 1
-
-    def test_default_url_file_is_in_the_data_dir(self, scrape_profiles, monkeypatch):
-        monkeypatch.setenv("DATA_DIR", str(Path("custom").resolve()))
-        Path("custom").mkdir()
-        write_urls("custom/profile_urls.txt")
-
-        result = runner.invoke(app, ["scrape", "--dry-run"])
-
-        assert result.exit_code == 0
-        assert scrape_profiles.call_args.args[0] == [URL]
-
-    def test_missing_url_file_fails(self, scrape_profiles):
-        result = runner.invoke(app, ["scrape", "--urls", "nope.txt"])
-
-        assert result.exit_code == 1
-        scrape_profiles.assert_not_called()
-
-    def test_error_text_with_brackets_is_reported(self, scrape_profiles):
-        scrape_profiles.side_effect = RuntimeError("selenium said [/div]")
-
-        result = runner.invoke(app, ["scrape", "--urls", write_urls()])
-
-        assert result.exit_code == 1
-        assert "[/div]" in result.output
-
-    def test_debug_reaches_the_console(self, scrape_profiles):
-        logger = main_module.logger
-        level_before = logger.level
-        handlers_before = [(h, h.level) for h in logger.handlers]
-        try:
-            runner.invoke(
-                app, ["scrape", "--urls", write_urls(), "--debug", "--dry-run"]
-            )
-
-            assert logger.level == 10
-            assert all(h.level == 10 for h in logger.handlers)
-        finally:
-            logger.setLevel(level_before)
-            for handler, level in handlers_before:
-                handler.setLevel(level)
-
-
-class TestInterruptAndResume:
-    """The whole journey through the real CLI, with only the browser replaced."""
-
-    @pytest.fixture
-    def parse(self, monkeypatch):
-        browser = MagicMock()
-        browser.login_linkedin.return_value = True
-        monkeypatch.setattr(scraper_module, "browser", browser)
-        monkeypatch.setattr(main_module, "scraper", scraper_module.LinkedInScraper())
-
-        fake = MagicMock()
-        monkeypatch.setattr(scraper_module.profile_parser, "parse_profile", fake)
-        return fake
-
-    @staticmethod
-    def exported_names():
-        newest = max(
-            Path("data").glob("profiles_*.json"), key=lambda p: p.stat().st_mtime_ns
-        )
-        return [row["name"] for row in json.loads(newest.read_text("utf-8"))]
-
-    def test_ctrl_c_exports_then_resume_exports_everything(self, parse, monkeypatch):
-        urls = [f"https://www.linkedin.com/in/u{i}" for i in range(3)]
-        Path("urls.txt").write_text("\n".join(urls))
-        progress = Path("data/.progress_job.json")
-        args = ["--format", "json", "--session", "job", "--output", "first"]
-
-        # First run: one profile scraped, then Ctrl+C
-        parse.side_effect = [Profile(url=urls[0], name="First"), KeyboardInterrupt]
-        result = runner.invoke(app, ["scrape", "--urls", "urls.txt", *args])
-
-        assert result.exit_code == 0
-        assert [
-            row["name"]
-            for row in json.loads(next(Path("data").glob("first_*.json")).read_text())
-        ] == ["First"]
-        assert progress.exists()
-
-        # Resume: fresh process state, the rest get scraped, the export has everyone
-        monkeypatch.setattr(main_module, "scraper", scraper_module.LinkedInScraper())
-        parse.side_effect = [
-            Profile(url=urls[1], name="Second"),
-            Profile(url=urls[2], name="Third"),
-        ]
-        result = runner.invoke(app, ["scrape", "--resume", "job", "--format", "json"])
-
-        assert result.exit_code == 0
-        assert self.exported_names() == ["First", "Second", "Third"]
-        assert not progress.exists()
-
-
-class TestSearch:
-    def test_second_search_adds_to_the_url_file(self, monkeypatch):
-        fake = MagicMock(return_value=["https://www.linkedin.com/in/one"])
-        monkeypatch.setattr(main_module.scraper, "search_profiles", fake)
-
-        runner.invoke(app, ["search", "x"])
-        fake.return_value = ["https://www.linkedin.com/in/two"]
-        result = runner.invoke(app, ["search", "y"])
-
-        assert result.exit_code == 0
-        assert load_urls(Path("data/profile_urls.txt")) == [
-            "https://www.linkedin.com/in/one",
-            "https://www.linkedin.com/in/two",
-        ]
-
-
-class TestSessionsCommand:
-    def test_corrupt_session_is_reported_and_others_still_listed(self):
-        data = Path("data")
-        data.mkdir()
-        (data / ".progress_bad.json").write_text("{not json")
-        (data / ".progress_good.json").write_text(
-            '{"session_name": "good", "created_at": "2025-01-01T00:00:00",'
-            ' "updated_at": "2025-01-01T00:00:00", "total_urls": 0,'
-            ' "completed_urls": [], "failed_urls": [], "skipped_urls": [],'
-            ' "remaining_urls": []}'
-        )
-
-        result = runner.invoke(app, ["sessions"])
-
-        assert result.exit_code == 0
-        assert "good" in result.output
-        assert "Can't read progress file" in result.output
+        assert answer == "n"
+        assert asked == [("Connect? [y]es / [n]o, never contact them", "n")]
+        assert "without a note" in captured.get()
 
 
 class TestUntrustedText:
     NAME = "Bob [/x] [red]Smith"
-
-    def test_profiles_table_shows_brackets_literally(self):
-        with display.console.capture() as captured:
-            display.show_profiles_table([Profile(url=URL, name=self.NAME)])
-
-        assert self.NAME in captured.get()
-
-    def test_url_list_shows_brackets_literally(self):
-        with display.console.capture() as captured:
-            display.show_urls_list(["https://www.linkedin.com/in/[/x]"])
-
-        assert "[/x]" in captured.get().replace("\n", "")
 
     @pytest.mark.parametrize(
         "show", [display.success, display.error, display.warning, display.info]
@@ -277,19 +174,6 @@ class TestUntrustedText:
         output = captured.get()
         assert self.NAME in output
         assert "[y/N]" in output
-
-
-class TestConnectCommand:
-    def test_each_person_is_asked_and_the_default_is_no(self, monkeypatch):
-        answers = []
-        monkeypatch.setattr(
-            commands.display,
-            "confirm",
-            lambda message, default=False: answers.append((message, default)) or False,
-        )
-
-        assert commands._confirm_connection("Ana", URL) is False
-        assert answers == [(f"Send request to Ana ({URL})?", False)]
 
 
 class TestJobHunterCli:
@@ -511,3 +395,26 @@ class TestOneDataFolder:
         adopt_local_data()
 
         assert not config.data_dir.exists()
+
+
+def test_scrolling_stops_once_nothing_more_loads(monkeypatch):
+    import importlib
+    from unittest.mock import MagicMock
+
+    browser_module = importlib.import_module("linkedin_spider.core.browser")
+
+    manager = browser_module.BrowserManager()
+    manager.driver = MagicMock()
+    # Scrolling down, then at the bottom while more loads, then nothing more
+    manager.driver.execute_script.side_effect = [
+        [False, 1000],
+        [True, 2000],
+        [True, 3000],
+        [True, 3000],
+        [True, 3000],
+    ]
+    monkeypatch.setattr(browser_module.time, "sleep", lambda s: None)
+
+    manager.scroll_page(60)
+
+    assert manager.driver.execute_script.call_count == 4

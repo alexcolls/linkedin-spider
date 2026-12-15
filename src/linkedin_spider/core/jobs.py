@@ -15,8 +15,12 @@ from linkedin_spider import ai
 from linkedin_spider.core.browser import browser
 from linkedin_spider.core.profile_parser import SessionBlocked, raise_if_blocked
 from linkedin_spider.models import is_linkedin_url
-from linkedin_spider.utils import config, exporter, logger
-from linkedin_spider.utils.export import create_private_file, neutralize_formula
+from linkedin_spider.utils import config, logger
+from linkedin_spider.utils.export import (
+    create_private_file,
+    neutralize_formula,
+    timestamped,
+)
 
 # LinkedIn's logged-out job pages. Their markup is plain HTML with stable class names,
 # unlike the logged-in app, and reading them needs no login.
@@ -151,7 +155,7 @@ def load_jobs(path: Path) -> List[Job]:
 
 def write_jobs_csv(jobs: List[Job], filename: str = "jobs") -> Path:
     """Save jobs as a CSV only the owner can read, safe to open in a spreadsheet."""
-    path = create_private_file(exporter._generate_filename(filename, "csv"))
+    path = create_private_file(timestamped(filename, "csv"))
     with open(path, "w", encoding="utf-8", newline="") as f:
         writer = csv.DictWriter(f, fieldnames=CSV_COLUMNS, extrasaction="ignore")
         writer.writeheader()

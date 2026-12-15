@@ -1,120 +1,75 @@
 """Google Search scraper for finding LinkedIn profiles."""
 
 import time
-from typing import List, Optional
+from typing import Dict, Iterator, Optional
 
 from selenium.common.exceptions import NoSuchElementException
 from selenium.webdriver.common.by import By
 from selenium.webdriver.common.keys import Keys
 
 from linkedin_spider.core.browser import browser
-from linkedin_spider.models import is_profile_url, unique_profile_urls
+from linkedin_spider.models import is_profile_url, normalize_profile_url
 from linkedin_spider.utils import config, logger
+
+# Each LinkedIn profile link on a result page, with what its result shows: the
+# title ("Name - Headline - Employer | LinkedIn") and the snippet under it
+RESULTS_JS = """
+return [...document.querySelectorAll('a[href*="linkedin.com/in/"]')].map(a => {
+  const box = a.closest('div.g, div.MjjYud, [data-hveid]') || a;
+  return [a.href, box.innerText.replace(/\\s+/g, ' ').trim().slice(0, 300)];
+});
+"""
 
 
 class GoogleSearchScraper:
-    """Scrapes Google Search to find LinkedIn profile URLs."""
+    """Searches Google for LinkedIn profiles."""
 
-    def __init__(self):
-        """Initialize Google Search scraper."""
-        self.urls: List[str] = []
-
-    def build_search_query(self, keywords: List[str]) -> str:
+    def search(
+        self, query: str, max_pages: Optional[int] = None
+    ) -> Iterator[Dict[str, str]]:
         """
-        Build Google Search query for LinkedIn profiles.
+        Search Google, yielding the LinkedIn profiles on each result page.
 
         Args:
-            keywords: List of keywords to search for
+            query: The search, e.g. site:linkedin.com/in ("doctor" OR "médico") Barcelona
+            max_pages: Result pages to read at most. If None, uses config value.
 
-        Returns:
-            Formatted search query
+        Yields:
+            {canonical profile URL: what its result shows}, one dict per page.
+            Stops at the last page, or when Google can't be read (logged).
         """
-        # Start with site constraint
-        query = "site:linkedin.com/in/"
-
-        # Add keywords with AND operator
-        for keyword in keywords:
-            query += f' AND "{keyword}"'
-
-        return query
-
-    def search(self, keywords: List[str], max_pages: Optional[int] = None) -> List[str]:
-        """
-        Search Google for LinkedIn profiles matching keywords.
-
-        Args:
-            keywords: List of keywords to search for
-            max_pages: Maximum number of Google result pages to scrape.
-                      If None, uses config value.
-
-        Returns:
-            List of LinkedIn profile URLs
-        """
-        if not keywords:
-            logger.error("No keywords provided for search")
-            return []
-
         max_pages = max_pages or config.max_search_pages
-        self.urls = []
-
-        # Build search query
-        search_query = self.build_search_query(keywords)
-        logger.info(f"Searching Google: {search_query}")
+        logger.info(f"Searching Google: {query}")
 
         try:
-            # Navigate to Google
             browser.get("https://www.google.com")
             time.sleep(2)
 
             # Accept cookies if prompted
             try:
-                cookies_button = browser.driver.find_element(By.ID, "L2AGLb")
-                cookies_button.click()
+                browser.driver.find_element(By.ID, "L2AGLb").click()
                 time.sleep(1)
             except Exception:
                 pass  # No cookies prompt
 
-            # Find search input
             search_input = browser.driver.find_element(By.NAME, "q")
-            search_input.send_keys(search_query)
+            search_input.send_keys(query)
             search_input.send_keys(Keys.RETURN)
             time.sleep(3)
-
-            # Scrape result pages
-            pages_scraped = 0
-            while pages_scraped < max_pages:
-                page_urls = self._scrape_current_page()
-                self.urls.extend(page_urls)
-
-                logger.info(
-                    f"Page {pages_scraped + 1}: Found {len(page_urls)} URLs (Total: {len(self.urls)})"
-                )
-
-                pages_scraped += 1
-
-                # Try to go to next page
-                if not self._go_to_next_page():
-                    logger.info("No more result pages available")
-                    break
-
-                time.sleep(2)
-
-            # Remove duplicates
-            self.urls = unique_profile_urls(self.urls)
-            logger.info(f"✅ Total unique LinkedIn URLs found: {len(self.urls)}")
-
-            return self.urls
-
         except KeyboardInterrupt:
-            # Ctrl+C also kills chromedriver: keep what was found, drop the browser
-            browser.stop()
-            self.urls = unique_profile_urls(self.urls)
-            logger.warning(f"Search interrupted, keeping {len(self.urls)} URLs")
-            return self.urls
-
+            raise
         except Exception as e:
             logger.error(f"Google search failed: {e}")
-            return unique_profile_urls(self.urls)
+            return
+
+        for page in range(1, max_pages + 1):
+            results = self._scrape_current_page()
+            logger.info(f"Page {page}: {len(results)} profiles")
+            yield results
+
+            if page == max_pages or not self._go_to_next_page():
+                return
+            time.sleep(2)
 
     def _detect_captcha(self) -> bool:
         """
@@ -188,14 +143,9 @@ class GoogleSearchScraper:
         print("\n⚠️  Timeout waiting for CAPTCHA resolution")
         print("Attempting to continue...\n")
 
-    def _scrape_current_page(self) -> List[str]:
-        """
-        Scrape LinkedIn URLs from current Google results page.
-
-        Returns:
-            List of URLs found on current page
-        """
-        page_urls: List[str] = []
+    def _scrape_current_page(self) -> Dict[str, str]:
+        """The LinkedIn profiles on the current result page, and what each shows."""
+        found: Dict[str, str] = {}
 
         try:
             # Check for CAPTCHA first
@@ -204,28 +154,17 @@ class GoogleSearchScraper:
                 # After CAPTCHA, check again if we're still on a valid page
                 if self._detect_captcha():
                     logger.error("CAPTCHA still present. Aborting page scrape.")
-                    return page_urls
+                    return found
 
             # Google's class names change often, so match the links themselves
-            links = browser.driver.find_elements(
-                By.CSS_SELECTOR, 'a[href*="linkedin.com/in/"]'
-            )
-
-            for link in links:
-                try:
-                    url = link.get_attribute("href")
-
-                    if url and is_profile_url(url):
-                        page_urls.append(url)
-
-                except Exception as e:
-                    logger.debug(f"Error extracting URL from result: {e}")
-                    continue
+            for href, text in browser.driver.execute_script(RESULTS_JS) or []:
+                if href and is_profile_url(href):
+                    found.setdefault(normalize_profile_url(href), text)
 
         except Exception as e:
             logger.error(f"Error scraping current page: {e}")
 
-        return page_urls
+        return found
 
     def _go_to_next_page(self) -> bool:
         """
@@ -263,33 +202,6 @@ class GoogleSearchScraper:
         except Exception as e:
             logger.error(f"Error navigating to next page: {e}")
             return False
-
-    def interactive_keywords(self) -> List[str]:
-        """
-        Interactively collect keywords from user.
-
-        Returns:
-            List of keywords
-        """
-        keywords: List[str] = []
-
-        print("\n🔍 Enter search keywords (press Enter with empty input to finish):")
-
-        while True:
-            keyword = input("  Keyword: ").strip()
-
-            if not keyword:
-                if len(keywords) == 0:
-                    print("  ⚠️  You must enter at least one keyword")
-                    continue
-                else:
-                    break
-
-            keywords.append(keyword)
-            print(f"  ✓ Added: {keyword}")
-
-        print(f"\n📋 Your keywords: {', '.join(keywords)}")
-        return keywords
 
 
 # Global Google Search scraper instance

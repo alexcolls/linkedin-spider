@@ -1,89 +1,41 @@
 """Tests for exports, URL files and other files holding sensitive data."""
 
-import csv
 import json
 import pickle
-import sys
 from pathlib import Path
 
 import pytest
 
-from linkedin_spider.models import Profile
-from linkedin_spider.utils.export import Exporter, load_urls, save_urls
+from linkedin_spider.utils.export import load_urls, neutralize_formula, timestamped
 from linkedin_spider.utils.session import SessionManager
 from linkedin_spider.utils.vpn import VPNManager
 from tests.conftest import private
 
-URL = "https://www.linkedin.com/in/x"
 FORMULA = '=HYPERLINK("http://evil.example","click")'
-
-
-@pytest.fixture
-def exporter(tmp_path):
-    return Exporter(tmp_path / "out")
 
 
 class TestFormulaInjection:
     @pytest.mark.parametrize("payload", [FORMULA, "+1+1", "-1+1", "@SUM(A1)"])
-    def test_csv_neutralizes_formulas(self, exporter, payload):
-        path = exporter.export([Profile(url=URL, name=payload)], format="csv")
+    def test_formulas_are_neutralized(self, payload):
+        assert neutralize_formula(payload) == "'" + payload
 
-        with open(path, newline="", encoding="utf-8") as f:
-            assert next(csv.DictReader(f))["name"] == "'" + payload
-
-    def test_excel_never_writes_a_formula(self, exporter):
-        openpyxl = pytest.importorskip("openpyxl")
-
-        path = exporter.export([Profile(url=URL, name=FORMULA)], format="excel")
-
-        cell = openpyxl.load_workbook(path).active["B2"]
-        assert cell.data_type == "s"
-        assert cell.value == "'" + FORMULA
-
-    def test_json_keeps_the_original_text(self, exporter):
-        path = exporter.export([Profile(url=URL, name=FORMULA)], format="json")
-
-        assert json.loads(path.read_text(encoding="utf-8"))[0]["name"] == FORMULA
-
-    def test_ordinary_text_is_untouched(self, exporter):
-        path = exporter.export([Profile(url=URL, name="Ana García")], format="csv")
-
-        with open(path, newline="", encoding="utf-8") as f:
-            assert next(csv.DictReader(f))["name"] == "Ana García"
+    @pytest.mark.parametrize("value", ["Ana García", "", 3])
+    def test_ordinary_values_are_untouched(self, value):
+        assert neutralize_formula(value) == value
 
 
-class TestExporter:
-    @pytest.mark.parametrize("format", ["csv", "json", "excel"])
-    def test_exports_are_owner_only(self, exporter, format):
-        pytest.importorskip("openpyxl")
+class TestTimestampedNames:
+    def test_in_the_data_folder_with_a_timestamp(self):
+        path = timestamped("jobs", "csv")
 
-        path = exporter.export([Profile(url=URL, name="X")], format=format)
+        assert path.parent == Path("data").resolve()
+        assert path.name.startswith("jobs_") and path.suffix == ".csv"
+        assert not path.exists()
 
-        assert private(path)
+    def test_timestamp_can_be_turned_off(self, monkeypatch):
+        monkeypatch.setenv("TIMESTAMP_FILENAMES", "false")
 
-    def test_json_round_trip(self, exporter, sample_profiles):
-        path = exporter.export(sample_profiles, format="json")
-
-        loaded = [Profile.from_dict(d) for d in json.loads(path.read_text("utf-8"))]
-        assert loaded == sample_profiles
-
-    def test_nothing_to_export(self, exporter):
-        assert exporter.export([], format="csv") is None
-
-    def test_constructing_creates_nothing(self, tmp_path):
-        Exporter(tmp_path / "out")
-
-        assert not (tmp_path / "out").exists()
-
-    def test_unknown_format_is_rejected(self, exporter):
-        with pytest.raises(ValueError):
-            exporter.check_format("pdf")
-
-    def test_missing_openpyxl_is_caught_up_front(self, exporter, monkeypatch):
-        monkeypatch.setitem(sys.modules, "openpyxl", None)
-
-        with pytest.raises(ImportError):
-            exporter.check_format("excel")
+        assert timestamped("jobs", "csv").name == "jobs.csv"
 
 
 class TestUrlFiles:
@@ -100,17 +52,6 @@ class TestUrlFiles:
         assert load_urls(path) == [
             "https://www.linkedin.com/in/a",
             "https://www.linkedin.com/in/c",
-        ]
-
-    def test_save_merges_instead_of_overwriting(self, tmp_path):
-        path = tmp_path / "data" / "urls.txt"
-
-        assert save_urls(path, ["https://www.linkedin.com/in/a"]) == 1
-        assert save_urls(path, ["https://www.linkedin.com/in/b"]) == 2
-
-        assert load_urls(path) == [
-            "https://www.linkedin.com/in/a",
-            "https://www.linkedin.com/in/b",
         ]
 
 
