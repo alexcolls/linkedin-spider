@@ -30,4 +30,4 @@ Holds everything else ([full template](https://github.com/alexcolls/linkedin-spi
 | `apply.auto` | `false` | Automatic mode: no previews, questions or confirmations |
 | `messages.auto` | `false` | Send replies that commit you to nothing without showing them first |
 | `export.data_dir` | `data` | Where everything is saved; a relative path is inside `~/.local/share/linkedin-spider` |
-| `export.default_format` | `csv` | `csv`, `json` or `excel` |
+| `scraper.max_search_pages` | `5` | Google result pages read per search |
