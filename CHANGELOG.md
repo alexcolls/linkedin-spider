@@ -8,6 +8,59 @@ From 0.5.0, entries are written by python-semantic-release from Conventional Com
 
 <!-- version list -->
 
+## v0.10.0 (2026-12-15)
+
+### Bug Fixes
+
+- **browser**: Scroll the panels newer LinkedIn pages scroll, and stop once nothing loads
+  ([`2935e71`](https://github.com/alexcolls/linkedin-spider/commit/2935e71ad7cf8a38e380646e04b877ae31ff1db6))
+
+- **browser**: Stop a run when Chrome closes or stops answering
+  ([`464a8fb`](https://github.com/alexcolls/linkedin-spider/commit/464a8fb78555cfd388ce628b2eadb655c10e1ac3))
+
+- **jobs**: Run every search in a plan, each with its share of the results
+  ([`99c5090`](https://github.com/alexcolls/linkedin-spider/commit/99c5090431b1ce8ff4b73ab888db6a7b12b74ec3))
+
+### Documentation
+
+- Document CV themes
+  ([`7050631`](https://github.com/alexcolls/linkedin-spider/commit/70506313105ce0e218be8915e82edd6298d9158b))
+
+- Explain lists of people and outreach
+  ([`6a8b385`](https://github.com/alexcolls/linkedin-spider/commit/6a8b385366a2598b1be4713c9a622e80515c7d7b))
+
+- **web**: Document CV themes
+  ([`2801c2c`](https://github.com/alexcolls/linkedin-spider/commit/2801c2cc47e1e7ff65e0214199ec6e2c44260347))
+
+- **web**: Explain lists of people and outreach
+  ([`be07f99`](https://github.com/alexcolls/linkedin-spider/commit/be07f99fa40fd2a8d7ed002c93fbd7b2c9d08dca))
+
+### Features
+
+- **apply**: Skip jobs you can't take, and keep going through long runs
+  ([`8f7b08b`](https://github.com/alexcolls/linkedin-spider/commit/8f7b08ba8cab676e123ddf2416d7377212fb5106))
+
+- **cv**: Leave the photo out when a posting asks, and localize the location
+  ([`c01fde2`](https://github.com/alexcolls/linkedin-spider/commit/c01fde2740dc0c8b7c803b3fb2b9f5f63bdadb4d))
+
+- **cv**: Print CVs with linkedin-cv themes
+  ([`f90b066`](https://github.com/alexcolls/linkedin-spider/commit/f90b066142053115256fd571a8a84aac76d3143b))
+
+- **people**: Build organised lists of people and write each one a message
+  ([`5553a39`](https://github.com/alexcolls/linkedin-spider/commit/5553a39383c0f1060ba306899271f01693b6e761))
+
+### Performance Improvements
+
+- **cv**: Aim each shortening round at a word count
+  ([`10e497e`](https://github.com/alexcolls/linkedin-spider/commit/10e497e101115e7d08eb89b78882f52f41db7d85))
+
+### Breaking Changes
+
+- **people**: Search and scrape take a list name. profile_urls.txt, the CSV, JSON and Excel profile
+  exports, export.default_format, scrape --resume and --dry-run, and the sessions command are gone.
+  Add the profiles you had with: search <list> "who they are" --urls profile_urls.txt
+
+
 ## v0.9.0 (2026-12-15)
 
 ### Bug Fixes
