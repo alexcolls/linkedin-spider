@@ -353,6 +353,10 @@ def me(
 DESIGN_HELP = "Let the design agent restyle CVs (default: cv.design in config)"
 PHOTO_HELP = "Put your LinkedIn photo on CVs and letters (default: cv.photo)"
 REVIEW_HELP = "Have the review agent check CVs and letters (default: cv.review)"
+THEME_HELP = (
+    "Print CVs with this linkedin-cv theme instead of designing them, e.g. modern; "
+    "'' for our own design (default: cv.theme)"
+)
 
 
 @app.command()
@@ -376,11 +380,21 @@ def cv(
     auto: Optional[bool] = typer.Option(
         None, "--auto/--no-auto", help="Don't open each document for your approval"
     ),
+    theme: Optional[str] = typer.Option(None, "--theme", help=THEME_HELP),
 ):
     """Build a CV for each job: written, reviewed and designed by agents, then shown to you."""
     _run(
         lambda: commands.run_build_cvs(
-            jobs_file, pages, rebuild, docx, cover_letters, design, photo, review, auto
+            jobs_file,
+            pages,
+            rebuild,
+            docx,
+            cover_letters,
+            design,
+            photo,
+            review,
+            auto,
+            theme,
         )
     )
 
@@ -414,11 +428,20 @@ def apply(
     review: Optional[bool] = typer.Option(
         None, "--review/--no-review", help=REVIEW_HELP
     ),
+    theme: Optional[str] = typer.Option(None, "--theme", help=THEME_HELP),
 ):
     """Apply with Easy Apply: fills each form with the job's CV and letter, you confirm every Submit."""
     _run(
         lambda: commands.run_apply(
-            jobs_file, pages, cover_letters, external, auto, design, photo, review
+            jobs_file,
+            pages,
+            cover_letters,
+            external,
+            auto,
+            design,
+            photo,
+            review,
+            theme,
         )
     )
 

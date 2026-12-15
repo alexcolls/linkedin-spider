@@ -388,6 +388,7 @@ def apply_to_jobs(
     photo: Optional[bool] = None,
     review: Optional[bool] = None,
     page: Optional[ApplyPage] = None,
+    theme: Optional[str] = None,
     external_page: Optional[ApplyPage] = None,
 ) -> Dict[str, int]:
     """
@@ -469,6 +470,7 @@ def apply_to_jobs(
                         photo=photo,
                         review=review,
                         approve=shown,
+                        theme=theme,
                     )
 
                 cvs = {}

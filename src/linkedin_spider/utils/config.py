@@ -222,6 +222,11 @@ class Config:
         return self._switch("cv_photo", "photo", "cv", True)
 
     @property
+    def cv_theme(self) -> str:
+        """The linkedin-cv theme to print CVs with; empty for our own design."""
+        return str(self.get("cv_theme") or self.get("theme", "", "cv", env=False) or "")
+
+    @property
     def cv_review(self) -> bool:
         """Have the review agent check each CV and cover letter."""
         return self._switch("cv_review", "review", "cv", True)

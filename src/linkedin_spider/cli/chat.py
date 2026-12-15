@@ -426,6 +426,7 @@ def status_data() -> Dict[str, Any]:
             "cv_design": config.cv_design,
             "cv_review": config.cv_review,
             "cv_photo": config.cv_photo,
+            "cv_theme": config.cv_theme,
             "headless": config.headless,
         },
         "model": config.ai_model,

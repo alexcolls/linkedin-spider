@@ -3,6 +3,7 @@
 import importlib
 import json
 import zipfile
+import zlib
 from pathlib import Path
 from unittest.mock import MagicMock
 
@@ -120,6 +121,39 @@ class TestPdf:
         )
         assert m.pdf_page_count(b"<</Count 1 /Kids [3 0 R] /Type /Pages>>") == 1
 
+    def test_page_count_in_a_compressed_object_stream(self):
+        tree = zlib.compress(b"<</Type /Pages /Kids [3 0 R 4 0 R] /Count 2>>")
+        pdf = b"5 0 obj <</Type /ObjStm /Filter /FlateDecode>> stream\n" + tree
+
+        assert m.pdf_page_count(pdf + b"\nendstream") == 2
+
+    def test_theme_profile_maps_the_cv_and_its_links(self):
+        me = make_me()
+        me.contact.links = [
+            "linkedin.com/in/ana",
+            "github.com/ana",
+            "ana.dev",
+            "blog.ana.dev",
+        ]
+        cv = make_cv(
+            extra_sections=[
+                m.Section(title="Certificados", items=["AWS"], kind="certifications")
+            ]
+        )
+
+        profile, extra = m.theme_profile(cv, me, None)
+
+        assert profile["contact_info"]["linkedin"] == "https://www.linkedin.com/in/ana"
+        assert profile["contact_info"]["github"] == "https://github.com/ana"
+        assert profile["contact_info"]["website"] == "https://ana.dev"
+        assert extra == ["https://blog.ana.dev"]
+        assert profile["experience"][0]["description"] == "• Built APIs"
+        assert profile["certifications"] == [{"name": "AWS"}]
+        assert profile["lang"] == "en"
+        assert profile["labels"]["experience"] == "Experience"
+        assert profile["labels"]["certifications"] == "Certificados"
+        assert "contact" not in profile["labels"]  # left to the theme's English
+
     def test_unreadable_pdf_is_an_error(self):
         with pytest.raises(m.CVError):
             m.pdf_page_count(b"%PDF-1.7 compressed")
@@ -213,6 +247,24 @@ class TestBuildCv:
         assert m.build_cv(
             make_me(), JOB, max_pages=1, design=False, review=True, photo=False
         )
+
+    def test_a_theme_prints_it_in_place_of_the_designer(
+        self, claude, pages, monkeypatch
+    ):
+        replies, _ = claude
+        replies.append(make_cv())
+        pages.append(1)
+        monkeypatch.setattr(cv_module, "check_theme", lambda theme: None)
+        monkeypatch.setattr(cv_module, "theme_pdf", lambda *a: b"themed")
+        monkeypatch.setattr(
+            cv_module.agents, "design_cv", lambda *a: pytest.fail("designed")
+        )
+
+        path = m.build_cv(
+            make_me(), JOB, 1, design=True, review=False, photo=False, theme="modern"
+        )
+
+        assert path.read_bytes() == b"themed"
 
 
 class TestFiles:

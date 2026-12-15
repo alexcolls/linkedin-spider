@@ -47,6 +47,11 @@ cv:
   # Put your LinkedIn profile photo on CVs and cover letters (saved by `me`)
   photo: true
 
+  # Print CVs with a linkedin-cv theme instead of the design agent, e.g. modern,
+  # classic, minimal or midnight (`linkedin-cv --list-themes` lists them all).
+  # Needs: uv tool install git+https://github.com/alexcolls/linkedin-cv
+  theme: ""
+
   # A review agent checks each CV and cover letter against the job before you
   # see it, and sends changes back to the writer
   review: true

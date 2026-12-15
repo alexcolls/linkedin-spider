@@ -526,6 +526,7 @@ def run_build_cvs(
     photo: Optional[bool] = None,
     review: Optional[bool] = None,
     auto: Optional[bool] = None,
+    theme: Optional[str] = None,
 ) -> List[Path]:
     """
     Build a tailored CV (and cover letter) for each job that doesn't have one.
@@ -555,6 +556,7 @@ def run_build_cvs(
                     photo=photo,
                     review=review,
                     approve=shown,
+                    theme=theme,
                 )
                 display.success(str(cv_path))
             if need_cover:
@@ -659,6 +661,7 @@ def run_apply(
     design: Optional[bool] = None,
     photo: Optional[bool] = None,
     review: Optional[bool] = None,
+    theme: Optional[str] = None,
 ) -> Dict[str, int]:
     """Guided applications over a jobs file, or fully automatic ones."""
     me = _require_me()
@@ -706,6 +709,7 @@ def run_apply(
         design=design,
         photo=photo,
         review=review,
+        theme=theme,
     )
     display.success(
         ", ".join(f"{n} {status}" for status, n in counts.items() if n)
