@@ -256,7 +256,8 @@ hybrid there, when the notes keep the candidate remote outside where they live; 
 a work authorization the notes say they lack, when the posting rules out \
 sponsorship; fluency in a language they don't list. The job's listed location \
 isn't a requirement by itself: remote jobs list a city too, and hybrid work \
-offered as a perk isn't required. Skills, years of experience, degrees and \
+offered as an option next to fully remote work isn't required, but a hybrid \
+work model with office days is. Skills, years of experience, degrees and \
 seniority never count: the candidate weighs those. When unsure, it doesn't \
 count. Each one in under 15 words.
 
