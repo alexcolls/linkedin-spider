@@ -363,11 +363,23 @@ class TestAnswers:
             Field(label="Years of Rust?", kind="text", required=True),
         ]
 
-        run(FakePage(fields), jobs(1), ask_user=MagicMock(return_value=["Yes", "3"]))
+        run(FakePage(fields), jobs(1), ask_user=MagicMock(side_effect=[["Yes"], ["3"]]))
 
         assert yaml.safe_load(Path("data/answers.yaml").read_text()) == {
             "Years of Rust?": "3"
         }
+
+    def test_one_answer_left_empty_skips_the_rest(self, claude):
+        fields = [
+            Field(label="Years of Go?", kind="text", required=True),
+            Field(label="Years of Rust?", kind="text", required=True),
+        ]
+        ask_user = MagicMock(return_value=[""])
+
+        counts = run(FakePage(fields), jobs(1), ask_user=ask_user)
+
+        assert counts["skipped"] == 1
+        assert ask_user.call_count == 1
 
     def test_unknown_optional_answer_is_left_empty(self, claude):
         page = FakePage([Field(label="Cover letter?", kind="textarea")])

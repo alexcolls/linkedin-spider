@@ -429,10 +429,13 @@ class Answerer:
             for f in fields
         ]
         answers = {}
-        for f, reply in zip(fields, self.ask_user(questions), strict=True):
-            option = _match_option(f, reply.strip()) if reply.strip() else None
-            if option is not None:
-                answers[f.label] = option
+        for f, question in zip(fields, questions, strict=True):
+            reply = self.ask_user([question])[0].strip()
+            option = _match_option(f, reply) if reply else None
+            if option is None:
+                # The job can't be sent without it: the rest needn't be asked
+                break
+            answers[f.label] = option
 
         # Only what holds for any job: "Can you work in this job's location?"
         # has another answer for the next job
