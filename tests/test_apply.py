@@ -587,6 +587,22 @@ class TestStopping:
 
         browser.stop.assert_called_once()
 
+    def test_chrome_dying_on_submit_still_counts_the_application(self, claude):
+        page = FakePage()
+        sent = page.submit
+
+        def crash():
+            sent()
+            page.kind = "applied"  # What the job page shows from now on
+            raise apply_module.BROWSER_GONE[0]("gone")
+
+        page.submit = crash
+
+        counts = run(page, jobs(1))
+
+        assert counts["applied"] == 1
+        assert logged() == [("0", "applied")]
+
     def test_missing_cv_is_built_first(self, monkeypatch, claude):
         monkeypatch.setattr(apply_module, "find_cv", lambda job_id: None)
         monkeypatch.setattr(apply_module, "fetch_job", MagicMock())

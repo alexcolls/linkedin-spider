@@ -468,9 +468,12 @@ def apply_to_job(
     Go through one application form, stopping for confirmation before Submit.
 
     Returns:
-        "applied", "declined", "external" (no form this page can fill), or "skipped"
+        "applied", "declined", "external" (no form this page can fill),
+        "already_applied" or "skipped"
     """
     kind = page.open(job)
+    if kind == "applied":
+        return "already_applied"
     if kind != "easy":
         return "external" if kind == "external" else "skipped"
 
@@ -699,6 +702,8 @@ def apply_to_jobs(
                 workers.wait(f for f in cvs.values() if f is not None)
 
             for job in batch:
+                # Kept across a retry in a new browser
+                sent: Dict[str, Any] = {}
                 args = (
                     job,
                     cvs[job.job_id],
@@ -709,6 +714,7 @@ def apply_to_jobs(
                     external_page,
                     external,
                     write_letter if cover_letters else None,
+                    sent,
                 )
                 status, cv_path = _reopened(_apply_one, *args)
                 counts[status] += 1
@@ -818,14 +824,20 @@ def _apply_one(
     external_page: ApplyPage,
     external: bool,
     write_letter: Optional[Callable[[Job], Path]],
+    sent: Optional[Dict[str, Any]] = None,
 ) -> "tuple[str, Optional[Path]]":
-    """Apply to one job with its CV. Returns the outcome and the CV used."""
+    """
+    Apply to one job with its CV. Returns the outcome and the CV used.
+
+    sent gets the answers and documents you confirmed: pass the same one again
+    when Chrome died under the first try, so an application it sent counts.
+    """
     if cv_future is None:
         logger.info(f"No Easy Apply for {job.label or job.url}: left to you")
         return "external", None
 
     cv_path = None
-    sent: Dict[str, Any] = {}
+    sent = {} if sent is None else sent
 
     def confirm_and_keep(job: Job, answers: Dict[str, str], documents: List[Path]):
         if not confirm(job, answers, documents):
@@ -862,6 +874,10 @@ def _apply_one(
         _try_discard(page)
         return "skipped", cv_path
 
+    if status == "already_applied" and sent:
+        # Chrome went down on Submit, after the application went out
+        logger.info(f"✅ {job.label or job.url}: the application went through")
+        status = "applied"
     if status == "applied":
         record(job, sent.get("answers", {}), sent.get("documents", []))
     return status, cv_path
@@ -1144,6 +1160,8 @@ UPLOAD_WORDS = re.compile(r"(upload|subir|cargar)\b", re.I)
 DISCARD_WORDS = re.compile(r"(discard|descartar)\b", re.I)
 # "You reached today's Easy Apply limit", in the languages LinkedIn is shown in
 LIMIT_WORDS = re.compile(r"\blimit|\blímite", re.I)
+# A job page's application status once you've applied, in place of its Apply button
+APPLIED_WORDS = re.compile(r"application submitted|solicitud enviada", re.I)
 
 # The current form has no file input until its upload button is clicked, which
 # opens the system file picker. Catch that and hand the input to Selenium instead.
@@ -1269,6 +1287,9 @@ class LinkedInApplyPage:
                         return "easy"
                 if buttons:
                     return "external"
+                main = browser.driver.find_elements(By.TAG_NAME, "main")
+                if main and APPLIED_WORDS.search(main[0].text):
+                    return "applied"
             except StaleElementReferenceException:
                 pass
             if time.time() > deadline:
