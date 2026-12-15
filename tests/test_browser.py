@@ -49,6 +49,18 @@ class TestLogin:
 
         assert manager.login_linkedin() is False
 
+    def test_a_page_load_reopens_a_browser_that_died(self, manager, monkeypatch):
+        browser_module = importlib.import_module("linkedin_spider.core.browser")
+        dead = manager.driver
+        dead.get.side_effect = browser_module.InvalidSessionIdException("gone")
+        fresh = MagicMock()
+        monkeypatch.setattr(manager, "create_driver", lambda: fresh)
+
+        manager.get("https://www.linkedin.com/jobs/view/1/")
+
+        fresh.get.assert_called_once_with("https://www.linkedin.com/jobs/view/1/")
+        assert manager.driver is fresh
+
 
 class TestChromeProfile:
     @pytest.fixture

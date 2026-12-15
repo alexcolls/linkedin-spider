@@ -391,6 +391,13 @@ class BrowserManager:
 
         try:
             self.driver.get(url)
+        except BROWSER_GONE:
+            # Chrome died under the run (out of memory, say): a page load
+            # starts afresh anyway, and the profile keeps the login
+            logger.warning("The browser closed or stopped answering: opening it again")
+            self.stop()
+            self.start()
+            self.driver.get(url)
         except Exception as e:
             logger.error(f"Error navigating to {url}: {e}")
             raise
