@@ -26,7 +26,7 @@ fail() { printf '\033[0;31m✗ %s\033[0m\n' "$*" >&2; exit 1; }
 SCRIPT_DIR="$(dirname "${BASH_SOURCE[0]:-}")"
 if [[ -n "${BASH_SOURCE[0]:-}" && -f "$SCRIPT_DIR/pyproject.toml" ]]; then
     REPO="$(cd "$SCRIPT_DIR" && pwd)"
-    PACKAGE="${REPO}[excel]"
+    PACKAGE="${REPO}"
     info "Installing linkedin-spider from $REPO"
 else
     command -v curl >/dev/null 2>&1 || fail "curl is needed to find the latest release."
@@ -35,7 +35,7 @@ else
         || fail "Couldn't reach $GITHUB"
     [[ "$LATEST" == */releases/tag/* ]] || fail "No release found at $GITHUB/releases"
     TAG="${LATEST##*/}"
-    PACKAGE="linkedin-spider-package[excel] @ $GITHUB/archive/refs/tags/$TAG.zip"
+    PACKAGE="linkedin-spider-package @ $GITHUB/archive/refs/tags/$TAG.zip"
     info "Installing linkedin-spider $TAG from GitHub"
 fi
 

@@ -74,7 +74,7 @@ def update() -> None:
         return
 
     display.info(f"Updating linkedin-spider {__version__} → {new}")
-    package = f"linkedin-spider-package[excel] @ {GITHUB}/archive/refs/tags/{tag}.zip"
+    package = f"linkedin-spider-package @ {GITHUB}/archive/refs/tags/{tag}.zip"
     command = ["pipx", "install", "--force", package]
     if tool == "uv":
         command = ["uv", "tool", "install", "--force", "--python", ">=3.11.5", package]
