@@ -284,6 +284,14 @@ def apply(
         None, "--review/--no-review", help=REVIEW_HELP
     ),
     theme: Optional[str] = typer.Option(None, "--theme", help=THEME_HELP),
+    cv: Optional[Path] = typer.Option(
+        None,
+        "--cv",
+        exists=True,
+        dir_okay=False,
+        help="Send this CV to every job instead of writing one for each; cover "
+        "letters are then written only when a form requires one",
+    ),
 ):
     """Apply with Easy Apply: fills each form with the job's CV and letter, you confirm every Submit."""
     _run(
@@ -297,6 +305,7 @@ def apply(
             photo,
             review,
             theme,
+            cv,
         )
     )
 
