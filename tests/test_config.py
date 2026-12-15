@@ -18,7 +18,6 @@ def config_file(tmp_path):
         "  console: false\n"
         "export:\n"
         "  data_dir: custom_data\n"
-        "  default_format: json\n"
     )
     return path
 
@@ -31,7 +30,6 @@ def test_yaml_settings_are_honoured(config_file, monkeypatch):
     assert config.log_file == "custom/x.log"
     assert config.console_logging is False
     assert config.data_dir.name == "custom_data"
-    assert config.default_export_format == "json"
 
 
 def test_defaults_without_yaml(tmp_path, monkeypatch):
@@ -42,21 +40,21 @@ def test_defaults_without_yaml(tmp_path, monkeypatch):
     assert config.log_file == "logs/linkedin-spider.log"
     assert config.console_logging is True
     assert config.data_dir.name == "data"
-    assert config.default_export_format == "csv"
+    assert config.max_search_pages == 5
 
 
 def test_documented_env_vars_override_yaml(config_file, monkeypatch):
     monkeypatch.setenv("LOG_LEVEL", "ERROR")
     monkeypatch.setenv("LOG_FILE", "env.log")
     monkeypatch.setenv("DATA_DIR", "env_data")
-    monkeypatch.setenv("DEFAULT_EXPORT_FORMAT", "excel")
+    monkeypatch.setenv("MAX_SEARCH_PAGES", "2")
 
     config = Config(config_file)
 
     assert config.log_level == "ERROR"
     assert config.log_file == "env.log"
     assert config.data_dir.name == "env_data"
-    assert config.default_export_format == "excel"
+    assert config.max_search_pages == 2
 
 
 def test_generic_env_vars_are_ignored(config_file, monkeypatch):

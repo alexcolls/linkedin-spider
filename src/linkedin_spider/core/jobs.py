@@ -15,8 +15,12 @@ from linkedin_spider import ai
 from linkedin_spider.core.browser import browser
 from linkedin_spider.core.profile_parser import SessionBlocked, raise_if_blocked
 from linkedin_spider.models import is_linkedin_url
-from linkedin_spider.utils import config, exporter, logger
-from linkedin_spider.utils.export import create_private_file, neutralize_formula
+from linkedin_spider.utils import config, logger
+from linkedin_spider.utils.export import (
+    create_private_file,
+    neutralize_formula,
+    timestamped,
+)
 
 # LinkedIn's logged-out job pages. Their markup is plain HTML with stable class names,
 # unlike the logged-in app, and reading them needs no login.
@@ -151,7 +155,7 @@ def load_jobs(path: Path) -> List[Job]:
 
 def write_jobs_csv(jobs: List[Job], filename: str = "jobs") -> Path:
     """Save jobs as a CSV only the owner can read, safe to open in a spreadsheet."""
-    path = create_private_file(exporter._generate_filename(filename, "csv"))
+    path = create_private_file(timestamped(filename, "csv"))
     with open(path, "w", encoding="utf-8", newline="") as f:
         writer = csv.DictWriter(f, fieldnames=CSV_COLUMNS, extrasaction="ignore")
         writer.writeheader()
@@ -301,19 +305,26 @@ def parse_job_cards(html: str) -> List[Job]:
 def search_jobs(plan: SearchPlan) -> List[Job]:
     """
     Run each search in the plan, page by page, until max_results jobs are found.
+    Each search gets an even share of the places left, so all of them run.
 
     Stops early, keeping what it has, if interrupted or if LinkedIn blocks the
     session.
     """
     found: Dict[str, Job] = {}
     browser.start()
+    pages = 0
 
     try:
-        for search in plan.searches:
+        for i, search in enumerate(plan.searches):
             label = " in ".join(p for p in (search.keywords, search.location) if p)
             start = 0
+            left = plan.max_results - len(found)
+            quota = len(found) + -(-left // (len(plan.searches) - i))
 
-            while len(found) < plan.max_results:
+            while len(found) < quota:
+                if pages:
+                    browser.random_delay()
+                pages += 1
                 browser.get(build_search_url(plan, search, start))
                 raise_if_blocked(browser.current_url)
 
@@ -330,7 +341,6 @@ def search_jobs(plan: SearchPlan) -> List[Job]:
                     break
 
                 start += len(cards)
-                browser.random_delay()
 
     except SessionBlocked as e:
         logger.error(f"Stopped: {e}")

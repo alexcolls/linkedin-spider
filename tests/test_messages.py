@@ -128,6 +128,19 @@ class TestAutomatic:
 
         assert inbox == [] and len(done["skipped"]) == 3
 
+    def test_a_closed_browser_stops_the_run(self, monkeypatch, inbox):
+        opened = []
+
+        def closed(t):
+            opened.append(t.name)
+            raise msg.BROWSER_GONE[0]("browser has closed")
+
+        monkeypatch.setattr(msg, "read_conversation", closed)
+
+        done = msg.reply_to_messages(make_me(), review=lambda *_: "n")
+
+        assert opened == ["P1"] and done == {"sent": [], "skipped": [], "left": []}
+
     def test_stops_at_the_limit(self, monkeypatch, inbox):
         monkeypatch.setattr(msg, "MAX_REPLIES_PER_RUN", 2)
         drafts(monkeypatch, draft(), draft(), draft())

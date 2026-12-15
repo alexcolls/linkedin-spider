@@ -1,5 +1,6 @@
 """Browser management for LinkedIn Spider."""
 
+import json
 import os
 import random
 import threading
@@ -7,13 +8,20 @@ import time
 from pathlib import Path
 from typing import Any, Optional
 from urllib.parse import urlparse
+from urllib.request import urlopen
 
+import websocket
 from selenium import webdriver
-from selenium.common.exceptions import SessionNotCreatedException, TimeoutException
+from selenium.common.exceptions import (
+    InvalidSessionIdException,
+    SessionNotCreatedException,
+    TimeoutException,
+)
 from selenium.webdriver.chrome.options import Options
 from selenium.webdriver.common.by import By
 from selenium.webdriver.common.keys import Keys
 from selenium.webdriver.support.ui import WebDriverWait
+from urllib3.exceptions import HTTPError
 
 from linkedin_spider.utils import config, logger
 
@@ -44,6 +52,27 @@ return [...document.querySelectorAll('button')].find(b =>
 """
 
 
+# Scrolls the window and every scrolling panel a screen further. Returns whether
+# all are at the bottom, and their total height (it grows as more loads).
+SCROLL_JS = """
+const panels = [document.scrollingElement];
+for (const el of document.querySelectorAll('*'))
+  if (el.scrollHeight > el.clientHeight + 100 && /auto|scroll/.test(getComputedStyle(el).overflowY))
+    panels.push(el);
+let atBottom = true, height = 0;
+for (const el of panels) {
+  el.scrollTop += 1000;
+  height += el.scrollHeight;
+  if (el.scrollTop + el.clientHeight < el.scrollHeight - 10) atBottom = false;
+}
+return [atBottom, height];
+"""
+
+
+# Chrome closed under a run, or a command it never answered timed out
+BROWSER_GONE = (InvalidSessionIdException, HTTPError)
+
+
 def headless_chrome() -> webdriver.Chrome:
     """A plain, short-lived headless Chrome for printing PDFs and health checks."""
     options = Options()
@@ -53,6 +82,24 @@ def headless_chrome() -> webdriver.Chrome:
     if config.chrome_binary:
         options.binary_location = config.chrome_binary
     return webdriver.Chrome(options=options)
+
+
+def _close_chrome(debugger: str):
+    """
+    Close the Chrome at a DevTools address, if it's still open.
+
+    A Chrome that stopped answering chromedriver outlives quit(), and keeps
+    the profile locked so the next start fails.
+    """
+    # ponytail: a frozen Chrome doesn't answer DevTools either; kill it by pid if that shows up
+    try:
+        with urlopen(f"http://{debugger}/json/version", timeout=5) as response:
+            url = json.load(response)["webSocketDebuggerUrl"]
+        connection = websocket.create_connection(url, timeout=5, suppress_origin=True)
+        connection.send(json.dumps({"id": 1, "method": "Browser.close"}))
+        connection.close()
+    except Exception:
+        pass  # chromedriver closed it
 
 
 def is_logged_in_url(url: str) -> bool:
@@ -145,6 +192,9 @@ class BrowserManager:
 
         # Set page load timeout
         driver.set_page_load_timeout(60)
+        # A command Chrome never answers would otherwise wait forever. Chrome's
+        # executor is a connection, never a URL
+        driver.command_executor.client_config.timeout = 120  # type: ignore[union-attr]
 
         # Execute script to hide webdriver property
         driver.execute_script(
@@ -170,6 +220,9 @@ class BrowserManager:
     def stop(self):
         """Stop browser session."""
         if self.driver:
+            debugger = self.driver.capabilities.get("goog:chromeOptions", {}).get(
+                "debuggerAddress"
+            )
             try:
                 self.driver.quit()
                 logger.info("Browser closed")
@@ -178,6 +231,8 @@ class BrowserManager:
             finally:
                 self.driver = None
                 self.wait = None
+            if isinstance(debugger, str):
+                _close_chrome(debugger)
 
     def restart(self):
         """Restart browser session."""
@@ -281,25 +336,28 @@ class BrowserManager:
 
     def scroll_page(self, duration: int = 15):
         """
-        Scroll page to load dynamic content.
+        Scroll to the bottom to load what a page draws late: the window and any
+        panel that scrolls by itself, as LinkedIn's newer pages do. Stops early
+        once everything is at the bottom and nothing more loads.
 
         Args:
-            duration: How long to scroll (in seconds)
+            duration: The longest to scroll (in seconds)
         """
         if self.driver is None:
             return
 
-        start_time = time.time()
-        scroll_y = 1000
-
-        while time.time() - start_time < duration:
+        deadline = time.time() + duration
+        last_height = None
+        while time.time() < deadline:
             try:
-                self.driver.execute_script(f"window.scrollTo(0, {scroll_y})")
-                scroll_y += 1000
-                time.sleep(3)
+                at_bottom, height = self.driver.execute_script(SCROLL_JS)
             except Exception as e:
                 logger.debug(f"Scroll error: {e}")
                 break
+            if at_bottom and height == last_height:
+                break
+            last_height = height
+            time.sleep(2)
 
     def random_delay(
         self, min_seconds: Optional[int] = None, max_seconds: Optional[int] = None

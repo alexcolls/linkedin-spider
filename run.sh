@@ -16,4 +16,4 @@ command -v uv >/dev/null 2>&1 || {
     exit 1
 }
 
-exec uv run --project "$REPO" --extra excel linkedin-spider "$@"
+exec uv run --project "$REPO" linkedin-spider "$@"

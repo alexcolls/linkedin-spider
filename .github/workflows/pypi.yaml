@@ -44,7 +44,7 @@ jobs:
 
       - name: 🧪 Run tests
         run: |
-          uv sync --locked --extra excel
+          uv sync --locked
           uv run pytest -q
 
   # A job of its own, so the tests and their dependencies never hold write access

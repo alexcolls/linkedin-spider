@@ -13,7 +13,7 @@ You need [uv](https://docs.astral.sh/uv/) and Chrome or Chromium. uv fetches Pyt
 ```bash
 git clone https://github.com/<you>/linkedin-spider.git
 cd linkedin-spider
-uv sync --extra excel
+uv sync
 uv run linkedin-spider --help     # or ./run.sh from any folder
 ```
 
@@ -42,17 +42,19 @@ src/linkedin_spider/
 │   ├── cv.py             # Profile and photo capture, CVs, cover letters, PDF and Word output
 │   ├── agents.py         # Review and design agents for CVs and cover letters
 │   ├── apply.py          # Easy Apply and Greenhouse/Lever forms
-│   ├── scraper.py        # Profile scraping runs, resume, guided connect
+│   ├── messages.py       # Answering LinkedIn messages
+│   ├── people.py         # Lists of people: Google search, screening, reading profiles
+│   ├── outreach.py       # Personal messages and connection requests to a list
 │   ├── google_search.py  # Google Search for profile URLs
-│   └── profile_parser.py # Reading profile pages
+│   └── profile_parser.py # Login walls; the unsupported worker's profile parser
 ├── models/               # Profile model and URL checks
-└── utils/                # Config, export, logging, progress sessions
+└── utils/                # Config, private files, logging
 ```
 
 ## Conventions
 
 - **Tests:** every behaviour change comes with a test. Tests never touch the network, a real browser or Claude: they use fakes for the browser and for `ai.ask`, as the existing tests show. Each test runs in an empty temporary folder.
-- **Safety:** anything that reaches real people, such as applications or connection requests, needs a human confirmation and a per-run limit. Only LinkedIn URLs, plus Greenhouse and Lever forms when asked, are opened in the logged-in browser. Files with personal data are created readable only by their owner, and spreadsheet formulas are neutralised.
+- **Safety:** anything that reaches real people, such as applications, messages or connection requests, needs a human confirmation and a per-run limit. Only LinkedIn URLs, plus Greenhouse and Lever forms when asked, are opened in the logged-in browser. Files with personal data are created readable only by their owner, and spreadsheet formulas are neutralised.
 - **AI output:** facts come from the user's profile only, and are checked deterministically where possible (see `check_grounded`).
 - **Commits** follow [Conventional Commits](https://www.conventionalcommits.org): `feat(jobs): …`, `fix(browser): …`, `docs: …`, `test: …`, `refactor: …`. Mark breaking changes with `!` or a `BREAKING CHANGE:` footer.
 - **Branches:** work lands on `dev`, then goes to `stg` and `main` through pull requests from `dev`. Pull requests explain the why, and update `README.md` when users would notice the change. Don't edit `CHANGELOG.md` or the version: releases write them.

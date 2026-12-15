@@ -203,6 +203,23 @@ class TestSearching:
         assert len(jobs_module.search_jobs(plan(max_results=1))) == 1
         assert browser.get.call_count == 1
 
+    def test_every_search_in_the_plan_runs(self, browser):
+        other = CARDS_HTML.replace("4493814435", "4500000001").replace(
+            "4400000001", "4500000002"
+        )
+        type(browser).page_source = PropertyMock(side_effect=[CARDS_HTML, other])
+        searches = [
+            Search(keywords="python", location="Spain"),
+            Search(keywords="ai", location="Worldwide"),
+        ]
+
+        jobs = jobs_module.search_jobs(plan(searches=searches, max_results=3))
+
+        # The first search fills only its share, so the second one runs too
+        assert {j.search for j in jobs} == {"python in Spain", "ai in Worldwide"}
+        assert len(jobs) == 3
+        assert browser.random_delay.call_count == 1
+
     def test_login_wall_keeps_what_was_found(self, browser):
         urls = iter(
             [

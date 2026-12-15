@@ -6,7 +6,7 @@ import sys
 import threading
 import time
 from pathlib import Path
-from typing import Any, Callable, Dict, List, Optional
+from typing import Any, Callable, Dict, Optional
 
 from rich.align import Align
 from rich.color import Color, blend_rgb
@@ -19,7 +19,6 @@ from rich.table import Table
 from rich.text import Text
 
 from linkedin_spider.cli import spider3d
-from linkedin_spider.models import Profile
 
 console = Console()
 
@@ -164,10 +163,10 @@ def menu_panel(selected_index: int, t: float) -> Panel:
         t: Seconds into the animation
     """
     menu_items = [
-        ("1", "🔍  Search & Collect Profile URLs"),
-        ("2", "📊  Scrape Profile Data"),
-        ("3", "🤝  Auto-Connect to Profiles"),
-        ("4", "📁  View/Export Results"),
+        ("1", "🔍  Find People for a List"),
+        ("2", "📊  Read Their Profiles"),
+        ("3", "✉   Outreach"),  # no U+FE0F: terminals disagree on its width
+        ("4", "📁  Your Lists"),
         ("5", "💼  Find Jobs → CSV"),
         ("6", "📄  Build Tailored CVs"),
         ("7", "🚀  Guided Easy Apply"),
@@ -203,86 +202,14 @@ def menu_panel(selected_index: int, t: float) -> Panel:
     )
 
 
-def _cell(text: str, limit: Optional[int] = None) -> str:
+def cell(text: Optional[str], limit: Optional[int] = None) -> str:
     """Format scraped text for a table: it's untrusted, so it can't carry markup."""
+    text = " ".join((text or "").split())
     if not text:
         return "[dim]-[/dim]"
     if limit and len(text) > limit:
         text = text[:limit] + "..."
     return escape(text)
-
-
-def show_profiles_table(profiles: List[Profile], max_rows: Optional[int] = 20):
-    """
-    Display profiles in a formatted table.
-
-    Args:
-        profiles: List of profiles to display
-        max_rows: Maximum number of rows to display
-    """
-    if not profiles:
-        console.print("[yellow]No profiles to display[/yellow]")
-        return
-
-    table = Table(title=f"LinkedIn Profiles ({len(profiles)} total)")
-
-    table.add_column("#", style="dim", width=4)
-    table.add_column("Name", style="cyan", no_wrap=False)
-    table.add_column("Title", style="green", no_wrap=False)
-    table.add_column("Company", style="blue", no_wrap=False)
-    table.add_column("Location", style="magenta", no_wrap=False)
-    table.add_column("Followers", justify="right", style="yellow")
-
-    # Show limited rows
-    display_profiles = profiles[:max_rows] if max_rows else profiles
-
-    for i, profile in enumerate(display_profiles, 1):
-        table.add_row(
-            str(i),
-            _cell(profile.name),
-            _cell(profile.title, limit=50),
-            _cell(profile.company, limit=30),
-            _cell(profile.location),
-            str(profile.followers) if profile.followers > 0 else "[dim]-[/dim]",
-        )
-
-    console.print(table)
-
-    if max_rows and len(profiles) > max_rows:
-        console.print(
-            f"\n[dim]Showing {max_rows} of {len(profiles)} profiles. "
-            f"Export to see all.[/dim]"
-        )
-
-
-def show_urls_list(urls: List[str], max_rows: Optional[int] = 20):
-    """
-    Display URLs in a formatted list.
-
-    Args:
-        urls: List of URLs to display
-        max_rows: Maximum number of URLs to display
-    """
-    if not urls:
-        console.print("[yellow]No URLs to display[/yellow]")
-        return
-
-    table = Table(title=f"Profile URLs ({len(urls)} total)")
-    table.add_column("#", style="dim", width=4)
-    table.add_column("URL", style="cyan")
-
-    display_urls = urls[:max_rows] if max_rows else urls
-
-    for i, url in enumerate(display_urls, 1):
-        table.add_row(str(i), escape(url))
-
-    console.print(table)
-
-    if max_rows and len(urls) > max_rows:
-        console.print(
-            f"\n[dim]Showing {max_rows} of {len(urls)} URLs. "
-            f"Use scrape command to process all.[/dim]"
-        )
 
 
 def show_help():
@@ -292,21 +219,22 @@ def show_help():
         Panel(
             """[bold]LinkedIn Spider Help[/bold]
 
-[cyan]1. Search & Collect Profile URLs[/cyan]
-   Use Google Search to find LinkedIn profiles matching your keywords.
-   Example: Enter keywords like "Python Developer", "San Francisco"
+[cyan]1. Find People for a List[/cyan]
+   Say who you're looking for, e.g. "doctors in Barcelona who run a clinic".
+   Claude writes Google searches and screens the results into a list,
+   kept in data/people/<list>.json.
 
-[cyan]2. Scrape Profile Data[/cyan]
-   Extract detailed information from collected profile URLs.
-   Requires LinkedIn login credentials in .env file.
+[cyan]2. Read Their Profiles[/cyan]
+   Opens the likely matches on LinkedIn, best first. Claude keeps what
+   matters about each person and how well they fit. Needs a LinkedIn login.
 
-[cyan]3. Auto-Connect to Profiles[/cyan]
-   Go through collected profiles and send connection requests.
-   You confirm each person, and each run has a limit.
-   Requires LinkedIn login. Use responsibly!
+[cyan]3. Outreach[/cyan]
+   Say what you need from them. Claude writes each person a short message:
+   a message to your connections, a connection request with a note to
+   others. You send, change or decline each one, up to 10 per run.
 
-[cyan]4. View/Export Results[/cyan]
-   View scraped profiles or export them to CSV, JSON, or Excel.
+[cyan]4. Your Lists[/cyan]
+   Your lists, and who's in each: fit, role, and who was contacted.
 
 [cyan]5. Find Jobs → CSV[/cyan]
    Describe the job you want in your own words. Claude asks about anything

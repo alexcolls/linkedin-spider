@@ -33,6 +33,13 @@ LANGUAGE_RULE = (
     "doesn't speak well, even when the posting is in it."
 )
 
+# Nobody's pronouns are guessed from a name
+PRONOUN_RULE = (
+    "Never refer to the candidate with a pronoun such as he, she, they, his or "
+    'her: a CV leaves the subject out ("Designed and built…"), a letter speaks '
+    "in the first person."
+)
+
 
 class Review(BaseModel):
     approved: bool
@@ -56,6 +63,7 @@ details, nothing that could read as unethical or legally risky for the role, no 
 politics, religion or health.
 - It's written consistently in one language, without clichés, and that language \
 follows this rule: {LANGUAGE_RULE}
+- {PRONOUN_RULE}
 - Every fact is in the profile or the notes. Flag anything that isn't.
 - It follows the candidate's preferences, where they apply to this job.
 
@@ -72,7 +80,8 @@ the job posting and the letter.
 Approve it only if it's specific to this job and company, backs every claim with \
 something from the profile or notes, follows the preferences that apply, says nothing about the company beyond the posting, \
 stays under about 300 words, reads naturally, and has no clichés, flattery or \
-anything inappropriate to send. Its language must follow this rule: {LANGUAGE_RULE}
+anything inappropriate to send. Its language must follow this rule: {LANGUAGE_RULE} \
+{PRONOUN_RULE}
 
 Otherwise set approved to false and list at most 5 concrete changes, most \
 important first."""

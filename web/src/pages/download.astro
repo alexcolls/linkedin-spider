@@ -25,7 +25,7 @@ import { pypi, releases, repo, version } from '../site';
 			<ul class="needs">
 				<li><strong>Google Chrome or Chromium.</strong> The installer tells you if it’s missing.</li>
 				<li><strong>Python 3.11+.</strong> The installer sets it up if yours is missing or older.</li>
-				<li><strong>A LinkedIn account</strong>, to capture your own profile, scrape profiles and apply.</li>
+				<li><strong>A LinkedIn account</strong>, to capture your own profile, apply and reach people.</li>
 				<li>
 					<strong>Claude API access</strong> for the chat and the job hunter:
 					<code>linkedin-spider login</code> signs you in or saves an <a
@@ -40,11 +40,11 @@ import { pypi, releases, repo, version } from '../site';
 			<div class="ways">
 				<article>
 					<h3>With uv or pipx</h3>
-					<pre><code>uv tool install "linkedin-spider-package[excel]"
+					<pre><code>uv tool install linkedin-spider-package
 # or
-pipx install "linkedin-spider-package[excel]"</code></pre>
+pipx install linkedin-spider-package</code></pre>
 					<p>
-						<code>[excel]</code> adds Excel export. The package is <a href={pypi}
+						The package is <a href={pypi}
 							>linkedin-spider-package</a
 						> on PyPI; the command is <code>linkedin-spider</code>.
 					</p>

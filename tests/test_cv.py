@@ -3,6 +3,7 @@
 import importlib
 import json
 import zipfile
+import zlib
 from pathlib import Path
 from unittest.mock import MagicMock
 
@@ -120,6 +121,39 @@ class TestPdf:
         )
         assert m.pdf_page_count(b"<</Count 1 /Kids [3 0 R] /Type /Pages>>") == 1
 
+    def test_page_count_in_a_compressed_object_stream(self):
+        tree = zlib.compress(b"<</Type /Pages /Kids [3 0 R 4 0 R] /Count 2>>")
+        pdf = b"5 0 obj <</Type /ObjStm /Filter /FlateDecode>> stream\n" + tree
+
+        assert m.pdf_page_count(pdf + b"\nendstream") == 2
+
+    def test_theme_profile_maps_the_cv_and_its_links(self):
+        me = make_me()
+        me.contact.links = [
+            "linkedin.com/in/ana",
+            "github.com/ana",
+            "ana.dev",
+            "blog.ana.dev",
+        ]
+        cv = make_cv(
+            extra_sections=[
+                m.Section(title="Certificados", items=["AWS"], kind="certifications")
+            ]
+        )
+
+        profile, extra = m.theme_profile(cv, me, None)
+
+        assert profile["contact_info"]["linkedin"] == "https://www.linkedin.com/in/ana"
+        assert profile["contact_info"]["github"] == "https://github.com/ana"
+        assert profile["contact_info"]["website"] == "https://ana.dev"
+        assert extra == ["https://blog.ana.dev"]
+        assert profile["experience"][0]["description"] == "• Built APIs"
+        assert profile["certifications"] == [{"name": "AWS"}]
+        assert profile["lang"] == "en"
+        assert profile["labels"]["experience"] == "Experience"
+        assert profile["labels"]["certifications"] == "Certificados"
+        assert "contact" not in profile["labels"]  # left to the theme's English
+
     def test_unreadable_pdf_is_an_error(self):
         with pytest.raises(m.CVError):
             m.pdf_page_count(b"%PDF-1.7 compressed")
@@ -144,6 +178,27 @@ class TestPdf:
             assert "Español (Nativo)" in text
         # The checked facts are still the profile's own words
         assert m.check_grounded(cv, make_me()) == []
+
+    def test_the_header_location_is_in_the_documents_language(self):
+        cv = make_cv(language="es", location="Barcelona, España")
+        letter = m.CoverLetter(
+            language="es",
+            greeting="Hola,",
+            paragraphs=["Texto"],
+            closing="Saludos,",
+            location="Barcelona, España",
+        )
+
+        m.write_docx(cv, make_me(), Path("cv.docx"))
+        with zipfile.ZipFile("cv.docx") as docx:
+            word = docx.read("word/document.xml").decode()
+
+        for text in (
+            m.render_html(cv, make_me()),
+            m.render_cover_html(letter, make_me()),
+            word,
+        ):
+            assert "Barcelona, España ·" in text
 
     def test_html_escapes_everything(self):
         html = m.render_html(make_cv(), make_me())
@@ -186,7 +241,9 @@ class TestBuildCv:
         )
 
         assert 'language "German"' in feedback[0]
-        assert "3 pages" in feedback[1]
+        words = len(m.cv_text(make_cv()).split())
+        assert f"3 pages and must fit 2. It has about {words} words" in feedback[1]
+        assert f"to about {words * 2 * 9 // 30} words" in feedback[1]
         assert path.name == "42-acme-corp-backend-engineer.pdf"
         assert path.read_bytes() == b"pdf"
         assert private(path)
@@ -213,6 +270,43 @@ class TestBuildCv:
         assert m.build_cv(
             make_me(), JOB, max_pages=1, design=False, review=True, photo=False
         )
+
+    def test_a_theme_prints_it_in_place_of_the_designer(
+        self, claude, pages, monkeypatch
+    ):
+        replies, _ = claude
+        replies.append(make_cv())
+        pages.append(1)
+        monkeypatch.setattr(cv_module, "check_theme", lambda theme: None)
+        monkeypatch.setattr(cv_module, "theme_pdf", lambda *a: b"themed")
+        monkeypatch.setattr(
+            cv_module.agents, "design_cv", lambda *a: pytest.fail("designed")
+        )
+
+        path = m.build_cv(
+            make_me(), JOB, 1, design=True, review=False, photo=False, theme="modern"
+        )
+
+        assert path.read_bytes() == b"themed"
+
+    def test_the_reviewer_reads_the_cv_without_the_postings_keywords(
+        self, claude, pages, monkeypatch
+    ):
+        replies, _ = claude
+        seen = []
+        monkeypatch.setattr(
+            cv_module.agents,
+            "review_cv",
+            lambda cv_json, *a: (
+                seen.append(cv_json) or agents.Review(approved=True, issues=[])
+            ),
+        )
+        replies.append(make_cv(keywords=["Python 3"]))
+        pages.append(1)
+
+        m.build_cv(make_me(), JOB, max_pages=1, design=False, review=True, photo=False)
+
+        assert seen and "keywords" not in seen[0]
 
 
 class TestFiles:
@@ -316,13 +410,18 @@ class TestCaptureMe:
         monkeypatch.setattr(cv_module, "browser", page)
         monkeypatch.setattr(cv_module.time, "sleep", lambda _: None)
         monkeypatch.setattr(cv_module.ai, "client", lambda: None)
-        monkeypatch.setattr(cv_module.ai, "ask", lambda *a, **k: make_me())
+        ask = MagicMock(return_value=make_me())
+        monkeypatch.setattr(cv_module.ai, "ask", ask)
 
         me = m.capture_me()
 
         assert visited[1] == "https://www.linkedin.com/in/ana-garcia/"
         assert all("/in/ana-garcia/" in url for url in visited[1:])
         assert me.contact.links == ["https://www.linkedin.com/in/ana-garcia"]
+        # Contact details come from the profile's Contact info dialog
+        contact_page = "https://www.linkedin.com/in/ana-garcia/overlay/contact-info/"
+        assert visited[-1] == contact_page
+        assert f'<page url="{contact_page}">' in ask.call_args.args[2][0]["content"]
 
     def test_no_claude_access_stops_before_the_browser(self, monkeypatch):
         import anthropic
@@ -514,6 +613,32 @@ class TestYourApproval:
             )
         assert m.find_cv("42") is None
 
+    def test_a_cv_never_approved_is_written_again(self, monkeypatch, printer):
+        Claude(monkeypatch, TailoredCV=[make_cv()])
+
+        def stopped(*_):
+            raise KeyboardInterrupt  # The run stopped before you answered
+
+        with pytest.raises(KeyboardInterrupt):
+            m.build_cv(
+                make_me(), JOB, design=False, review=False, photo=False, approve=stopped
+            )
+        assert m.find_cv("42") is None
+
+    def test_an_approved_cv_is_kept(self, monkeypatch, printer):
+        Claude(monkeypatch, TailoredCV=[make_cv()])
+
+        path = m.build_cv(
+            make_me(),
+            JOB,
+            design=False,
+            review=False,
+            photo=False,
+            approve=lambda *_: "y",
+        )
+
+        assert m.find_cv("42") == path
+
 
 class TestPhoto:
     def test_only_linkedin_photos_are_downloaded(self, monkeypatch):
@@ -540,6 +665,23 @@ class TestPhoto:
         assert m.load_photo().startswith("data:image/png;base64,")
         assert 'class="photo"' in m.render_html(
             make_cv(), make_me(), photo=m.load_photo()
+        )
+
+    def test_a_posting_that_asks_for_no_photo_gets_none(self):
+        photo = "data:image/png;base64,AAAA"
+        letter = m.CoverLetter(
+            language="en",
+            greeting="Hi,",
+            paragraphs=["Text"],
+            closing="Bye,",
+            photo=False,
+        )
+
+        assert 'class="photo"' not in m.render_html(
+            make_cv(photo=False), make_me(), photo=photo
+        )
+        assert 'class="photo"' not in m.render_cover_html(
+            letter, make_me(), photo=photo
         )
 
 
