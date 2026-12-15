@@ -26,7 +26,7 @@ from selenium.webdriver.common.keys import Keys
 from linkedin_spider import ai
 from linkedin_spider.core.applications import applications
 from linkedin_spider.core.apply import AskUser
-from linkedin_spider.core.browser import browser
+from linkedin_spider.core.browser import BROWSER_GONE, browser
 from linkedin_spider.core.cv import Me, load_notes
 from linkedin_spider.core.jobs import Question
 from linkedin_spider.core.profile_parser import SessionBlocked, raise_if_blocked
@@ -526,6 +526,13 @@ def reply_to_messages(
                 send_reply(text)
         except (SessionBlocked, ai.AIError, KeyboardInterrupt):
             raise
+        except BROWSER_GONE:
+            # Every conversation left would fail the same way
+            browser.stop()
+            logger.error(
+                "Stopped: the browser closed or stopped answering. Run inbox again to go on."
+            )
+            break
         except Exception as e:
             logger.error(f"Skipped the conversation with {thread.name}: {e}")
             continue

@@ -57,6 +57,7 @@ Three CVs are written at once while the browser reads the postings one by one, a
 | `--docx` | Also save a Word version of each CV |
 | `--rebuild` | Write new ones for jobs that already have them |
 | `--no-review`, `--no-design`, `--no-photo` | Skip the reviewer, the designer or the photo |
+| `--theme modern` | Print with a [linkedin-cv](https://github.com/alexcolls/linkedin-cv) theme in place of the designer (install it with `uv tool install git+https://github.com/alexcolls/linkedin-cv`; `linkedin-cv --list-themes` lists them). Headings and labels follow the CV's language |
 | `--auto` | Don't open each document for your approval |
 
 Next: [apply](/docs/apply/).

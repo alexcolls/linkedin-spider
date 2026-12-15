@@ -17,7 +17,7 @@ LinkedIn Spider is a command-line tool that runs on your machine (macOS, Linux o
 
 - **Chat:** say what you're after. It sets up the steps as a task, and runs it in the background once you confirm.
 - **Job hunter:** describe the job you want in plain words. It finds the open positions, ranks them, writes a CV and cover letter for each one from your own LinkedIn profile, and fills in the applications. You confirm every one before it's sent, unless you turn on automatic mode.
-- **Profiles:** find LinkedIn profiles through Google Search, collect their public details, and export them to CSV, JSON or Excel.
+- **People:** describe who you need, such as doctors who run a clinic in Barcelona. It finds them, keeps an organised list per audience, and writes each one a short message of their own about what you need. You send, change or decline each one.
 
 > The package is published on PyPI as **`linkedin-spider-package`**, because `linkedin-spider` was taken. The command is `linkedin-spider`.
 
@@ -28,7 +28,7 @@ LinkedIn Spider is a command-line tool that runs on your machine (macOS, Linux o
 - [Installation](#installation)
 - [Quick start](#quick-start)
 - [Job hunter](#job-hunter)
-- [Profiles](#profiles)
+- [People and outreach](#people-and-outreach)
 - [Commands](#commands)
 - [Configuration](#configuration)
 - [Your files](#your-files)
@@ -47,8 +47,8 @@ LinkedIn Spider is a command-line tool that runs on your machine (macOS, Linux o
 | 🧠 **CVs that learn** | Add facts LinkedIn doesn't show in your notes. The changes you ask for are remembered for every later CV, a CV for a similar job is the starting point for the next, and key terms from the posting are checked the way applicant tracking systems search. |
 | 🚀 **Guided applications** | Fills LinkedIn Easy Apply forms, and Greenhouse or Lever forms on company sites, with the job's CV and your answers. CVs are written several at a time while the browser keeps its usual pace. Nothing is sent until you say yes, unless you turn on automatic mode. |
 | 📬 **Follow-up** | Every application is kept with what it sent. Check where each one stands on LinkedIn, and answer the messages waiting on you: Claude drafts, asks what it can't answer and remembers your choices, you send. |
-| 🔍 **Profile search & scraping** | Finds profiles through Google Search and collects their public details, with resume, dry run and progress tracking. |
-| 🤝 **Guided connect** | Sends connection requests one person at a time, with your confirmation and a per-run limit. |
+| 🔍 **Smarter people search** | Describe who you need. Claude writes the Google searches, screens the results, then reads each likely match's profile and keeps what matters, with how well they fit. One organised file per audience, such as `doctors.json`. |
+| ✉️ **Personal outreach** | Claude writes each person a short message about what you need, opening with something specific from their profile. Your connections get a message, everyone else a connection request with a note. You send, change or decline each one, and nobody is contacted twice. |
 | 🔐 **Private by default** | Credentials stay in a local `.env`; every file with personal data is readable only by you. |
 
 ## Requirements
@@ -56,7 +56,7 @@ LinkedIn Spider is a command-line tool that runs on your machine (macOS, Linux o
 - **macOS, Linux or Windows**
 - **Google Chrome or Chromium**
 - **Python 3.11.5+**: the installer sets it up if yours is missing or older
-- **A LinkedIn account**, to scrape profiles, capture your own profile and apply
+- **A LinkedIn account**, to read profiles, capture your own, apply and write to people
 - **Claude API access** for the chat and the job hunter: `linkedin-spider login` signs you in with your browser (needs the [`ant` CLI](https://platform.claude.com/docs/en/cli-sdks-libraries/cli/quickstart)) or saves an [Anthropic API key](https://platform.claude.com/keys/api-keys) for you
 
 ## Installation
@@ -75,7 +75,7 @@ curl -fsSL https://linkedin-spider.com/install.sh | bash
 powershell -ExecutionPolicy ByPass -c "irm https://linkedin-spider.com/install.ps1 | iex"
 ```
 
-The installer gets [uv](https://docs.astral.sh/uv/) if you don't have it (or uses [pipx](https://pipx.pypa.io) if you do, on macOS and Linux). uv fetches Python 3.11.5+ if needed. The installer then installs the latest [release](https://github.com/alexcolls/linkedin-spider/releases) of the `linkedin-spider` command, with Excel export, into an isolated environment of its own, and tells you if Chrome is missing. If the command isn't found afterwards, open a new terminal.
+The installer gets [uv](https://docs.astral.sh/uv/) if you don't have it (or uses [pipx](https://pipx.pypa.io) if you do, on macOS and Linux). uv fetches Python 3.11.5+ if needed. The installer then installs the latest [release](https://github.com/alexcolls/linkedin-spider/releases) of the `linkedin-spider` command into an isolated environment of its own, and tells you if Chrome is missing. If the command isn't found afterwards, open a new terminal.
 
 **Upgrades** are automatic: each time it starts, `linkedin-spider` installs the latest release if there is one and carries on with it (on Windows it tells you to run the same line again). **Uninstall** with `uv tool uninstall linkedin-spider-package` (or `pipx uninstall linkedin-spider-package`). Your work folders are never touched.
 
@@ -83,12 +83,10 @@ The installer gets [uv](https://docs.astral.sh/uv/) if you don't have it (or use
 <summary><b>With uv or pipx yourself</b></summary>
 
 ```bash
-uv tool install "linkedin-spider-package[excel]"
+uv tool install linkedin-spider-package
 # or
-pipx install "linkedin-spider-package[excel]"
+pipx install linkedin-spider-package
 ```
-
-`[excel]` adds Excel export.
 
 </details>
 
@@ -203,6 +201,7 @@ Three CVs are written at once while the browser reads the postings one by one, a
 | `--docx` | Also save a Word version of each CV |
 | `--rebuild` | Write new ones for jobs that already have them |
 | `--no-review`, `--no-design`, `--no-photo` | Skip the reviewer, the designer or the photo |
+| `--theme modern` | Print with a [linkedin-cv](https://github.com/alexcolls/linkedin-cv) theme in place of the designer (install it with `uv tool install git+https://github.com/alexcolls/linkedin-cv`; `linkedin-cv --list-themes` lists them). Headings and labels follow the CV's language |
 | `--auto` | Don't open each document for your approval |
 
 ### 3. Apply
@@ -242,17 +241,24 @@ When Claude can't answer something on its own, such as a date, a salary or an of
 
 **Cost:** with the default model, a CV or a cover letter costs a few cents. The reviewer and designer add a few calls per document; `--no-review` and `--no-design` spend less. Planning and ranking a search, or answering a form, cost less.
 
-## Profiles
+## People and outreach
+
+Build a list of the people you need, then write to them:
 
 ```bash
-linkedin-spider search "Python Developer" "Barcelona" --max-pages 5   # → data/profile_urls.txt
-linkedin-spider scrape --format csv                                    # → data/profiles_<timestamp>.csv
+linkedin-spider search doctors "Doctors in Barcelona who run their own private clinic"
+linkedin-spider scrape doctors
+linkedin-spider outreach doctors "I'm building appointment software for small clinics and want 15 minutes of feedback"
+linkedin-spider people doctors     # who's in the list, how well each fits, who was contacted
 ```
 
-- **Resume:** every profile is saved the moment it's scraped. If a run stops (Ctrl+C, a login wall, five failures in a row), `linkedin-spider sessions` lists it and `scrape --resume <session>` carries on and retries the failures.
-- **Dry run:** `scrape --dry-run` shows what would be scraped, without opening a browser.
+- **search:** Claude turns your description into several Google searches, with synonyms and the local languages ("médico", "metge" as well as "doctor"), and shows them for you to confirm. It then screens what Google shows about each result, so only likely matches are opened on LinkedIn. A later `search doctors` tries new searches. `--urls file.txt` adds profiles you found yourself instead.
+- **scrape:** opens the likely matches on LinkedIn, best first, up to 50 per run (`--max`). For each one, Claude keeps their role, employer, location, a short About, experience, education, specific facts worth mentioning, their connection degree and how well they fit the list. Run it again to carry on: a run that stops (Ctrl+C, a login wall, five failures in a row) loses nothing.
+- **outreach:** for each person who fits well (`--min-fit`, default 6), Claude drafts a message from your profile (`me.json`), your notes and what you said you need. It opens with something specific from their profile, says who you are in a clause, and makes one easy ask, in their language when you speak it well. Your connections get a message of up to 400 characters, and everyone else a connection request with a note of up to 200. Say yes to send it, no to never contact them, or type what to change: changes are kept with the list and followed by its later drafts. A run sends at most 10 (`--max` up to 100), and nobody is contacted twice, from any list.
+- **LinkedIn's limits:** free accounts get a few notes on connection requests a month, and about 100 requests a week. Once the notes are used up, requests go without one: you see who each one is for and say yes or no. When they accept, the next outreach run writes them a message first, for you to approve like any other (it looks among your 80 or so newest connections, so run it every week or two). Requests stop at 100 in 7 days, counted across your lists, or sooner if LinkedIn says you've hit its limit. Your connections still get messages.
 - **CAPTCHAs:** when Google shows one, solve it in the browser window and the search continues by itself.
-- **Guided connect:** menu option 3 asks before each connection request, up to 10 per run.
+
+Each list is one file, `data/people/<list>.json`, saved after every change: who it's for and what you need, the searches run, and for each person what was found, read and sent.
 
 ## Commands
 
@@ -270,9 +276,10 @@ Run `linkedin-spider` with no command for the chat (`/menu` there opens the clas
 | `applications [--check]` | List your applications and where each stands |
 | `inbox [--list]` | Draft replies to the LinkedIn messages waiting on you, and send them; `--list` shows what's answered and pending |
 | `notes` | Edit your notes: facts beyond your LinkedIn profile |
-| `search <keywords>…` | Find profile URLs through Google Search |
-| `scrape` | Collect profile details from a URL file |
-| `sessions` | List or clean up scraping sessions |
+| `search <list> ["who"]` | Find people for a list through Google; `--urls` adds them from a file |
+| `scrape <list>` | Read the profiles a list found, best fit first |
+| `outreach <list> ["what you need"]` | Write to the people in a list: you send, change or decline each one; `--max` sends more than 10 |
+| `people [list]` | Show your lists, or the people in one |
 | `version` | Show the version |
 
 ## Configuration
@@ -295,11 +302,12 @@ Both files are read from the folder you run the command in, and `linkedin-spider
 | `browser.binary` | | Chrome or Chromium to use, e.g. `/usr/bin/chromium` |
 | `ai.model` | `claude-opus-5-5` | Claude model; `claude-sonnet-5-5` costs about half |
 | `cv.review` / `cv.design` / `cv.photo` | `true` | The review agent, the design agent, your photo on CVs and letters |
+| `cv.theme` | | A [linkedin-cv](https://github.com/alexcolls/linkedin-cv) theme to print CVs with in place of the designer, e.g. `modern` |
 | `apply.cover_letters` | `true` | Write a cover letter when a form has a place for one |
 | `apply.auto` | `false` | Automatic mode: no previews, questions or confirmations |
 | `messages.auto` | `false` | Send replies that commit you to nothing without showing them first |
 | `export.data_dir` | `data` | Where everything is saved; a relative path is inside `~/.local/share/linkedin-spider` |
-| `export.default_format` | `csv` | `csv`, `json` or `excel` |
+| `scraper.max_search_pages` | `5` | Google result pages read per search |
 
 ## Your files
 
@@ -320,8 +328,7 @@ Everything is saved in `~/.local/share/linkedin-spider/data/` (under `$XDG_DATA_
 | `messages.csv` | Every LinkedIn conversation answered, skipped or left for you |
 | `conversations.json` | Each LinkedIn conversation: what was said, your answers, what was sent and what's pending |
 | `messages-memory.md` | Choices you told it to remember for replies. Edit freely. |
-| `profile_urls.txt`, `profiles_<timestamp>.*` | Profile search and scrape results |
-| `.progress_<session>.json` | Scraping sessions you can resume |
+| `people/<list>.json` | A list of people: who it's for, what you need from them, and each person found, read and contacted |
 
 Logs go to `logs/linkedin-spider.log`.
 
@@ -354,7 +361,7 @@ Run `linkedin-spider login` (or `/login` in the chat). It signs you in with your
 <details>
 <summary><b>LinkedIn login fails or a run stops at a login wall</b></summary>
 
-Use a visible browser (`browser.headless: false`), so you can complete 2FA or a security check in the window. A scraping run that stops is saved: resume it with `scrape --resume <session>`.
+Use a visible browser (`browser.headless: false`), so you can complete 2FA or a security check in the window. A `scrape` that stops keeps what it read: run it again to carry on.
 </details>
 
 <details>
@@ -367,7 +374,7 @@ Set LinkedIn's language to English or Spanish. If LinkedIn changed its layout, [
 
 - **LinkedIn's terms** prohibit automated access, and using this tool can get your account restricted. You're responsible for how you use it. Keep the delays.
 - **Personal data:** scraped profiles are personal data. Laws such as GDPR and CCPA may apply to collecting, storing and using them, even when the profile is public.
-- **Applications and connection requests reach real people.** Read each CV and the answers before you confirm, and only send what you'd send by hand. Automatic mode skips that check, so only turn it on once you trust what it sends.
+- **Applications, messages and connection requests reach real people.** Read each CV, answer and message before you confirm, and only send what you'd send by hand. Outreach is for people your request is relevant to, not bulk messaging. Respect a no, and don't write again to someone who didn't answer. Automatic mode skips that check, so only turn it on once you trust what it sends.
 - **AI-written documents** are drafted from your profile and checked against it, but you're responsible for what you send. Keep `data/me.json` accurate.
 
 ## Contributing

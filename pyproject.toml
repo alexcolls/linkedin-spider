@@ -40,7 +40,9 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-excel = ["openpyxl>=3.1.5,<4"]
+# Excel export is gone. Kept empty so installers from older versions, which ask
+# for [excel], still find it.
+excel = []
 
 [project.urls]
 Homepage = "https://linkedin-spider.com"
@@ -97,10 +99,6 @@ exclude = ["linkedin_spider/core/worker\\.py", "linkedin_spider/db/", "linkedin_
 [[tool.mypy.overrides]]
 module = "linkedin_spider.core.worker"
 follow_imports = "skip"
-
-[[tool.mypy.overrides]]
-module = "openpyxl"
-ignore_missing_imports = true
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
