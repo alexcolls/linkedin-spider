@@ -8,6 +8,31 @@ From 0.5.0, entries are written by python-semantic-release from Conventional Com
 
 <!-- version list -->
 
+## v0.11.0 (2026-12-15)
+
+### Bug Fixes
+
+- **apply**: Ask for missing answers one at a time
+  ([`182bce4`](https://github.com/alexcolls/linkedin-spider/commit/182bce49e8a5b5c1682bdde1255a95377113fbf1))
+
+- **apply**: Count a hybrid work model with office days as a requirement
+  ([`c87d6d3`](https://github.com/alexcolls/linkedin-spider/commit/c87d6d3c2a2a3d77bacbee3248f2125220fcf297))
+
+- **apply**: Count an application sent when Chrome died on Submit
+  ([`9f79b8d`](https://github.com/alexcolls/linkedin-spider/commit/9f79b8d448dd40558a3fe66a8d9d02b7bd6f7c2b))
+
+- **apply**: Wait for each form step and its dialogs to finish drawing
+  ([`ccfa713`](https://github.com/alexcolls/linkedin-spider/commit/ccfa713ae745cf917736cd92211dc3b760eb2c33))
+
+- **browser**: Reopen Chrome when it dies under a page load
+  ([`099fab1`](https://github.com/alexcolls/linkedin-spider/commit/099fab1f7de486ab1a78eed333400ff79948ece0))
+
+### Features
+
+- **apply**: Send one CV to every job with --cv
+  ([`144ef8a`](https://github.com/alexcolls/linkedin-spider/commit/144ef8a36a91c1babd1ea4a6c21a5509c225c530))
+
+
 ## v0.10.0 (2026-12-15)
 
 ### Bug Fixes
