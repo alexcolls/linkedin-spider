@@ -241,7 +241,9 @@ class TestBuildCv:
         )
 
         assert 'language "German"' in feedback[0]
-        assert "3 pages" in feedback[1] and "66%" in feedback[1]
+        words = len(m.cv_text(make_cv()).split())
+        assert f"3 pages and must fit 2. It has about {words} words" in feedback[1]
+        assert f"to about {words * 2 * 9 // 30} words" in feedback[1]
         assert path.name == "42-acme-corp-backend-engineer.pdf"
         assert path.read_bytes() == b"pdf"
         assert private(path)

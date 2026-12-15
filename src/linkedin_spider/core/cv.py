@@ -489,20 +489,23 @@ def check_grounded(cv: TailoredCV, me: Me) -> List[str]:
     return problems
 
 
+def cv_text(cv: TailoredCV) -> str:
+    """The words the CV itself was written with, apart from names and dates."""
+    return " ".join(
+        [
+            cv.headline,
+            cv.summary,
+            *cv.skills,
+            *(part for r in cv.experience for part in (r.title, *r.bullets)),
+            *(part for e in cv.education for part in (e.degree, e.field)),
+            *(item for section in cv.extra_sections for item in section.items),
+        ]
+    )
+
+
 def missing_keywords(cv: TailoredCV) -> List[str]:
     """The posting's key terms the CV never uses, as a tracking system would search."""
-    text = _norm(
-        " ".join(
-            [
-                cv.headline,
-                cv.summary,
-                *cv.skills,
-                *(part for r in cv.experience for part in (r.title, *r.bullets)),
-                *(part for e in cv.education for part in (e.degree, e.field)),
-                *(item for section in cv.extra_sections for item in section.items),
-            ]
-        )
-    )
+    text = _norm(cv_text(cv))
     # Whole words only: "Go" isn't in "Google"
     return [
         k
@@ -1053,10 +1056,14 @@ def build_cv(
             )
             pages = pdf_page_count(plain)
             if pages > max_pages:
-                # A target, not just "shorter": vague cuts took several rounds
+                # A word count to aim for, not just "shorter": vague cuts took
+                # several rounds. 90% of the share that fits, as layouts have
+                # parts that don't shrink with the text.
+                words = len(cv_text(cv).split())
                 feedback = (
-                    f"That came out at {pages} pages and must fit {max_pages}: cut it to "
-                    f"about {100 * max_pages // pages}% of its length or less. Use fewer "
+                    f"That came out at {pages} pages and must fit {max_pages}. It has "
+                    f"about {words} words: cut it to about "
+                    f"{words * max_pages * 9 // (pages * 10)} words or fewer. Use fewer "
                     "bullets for older or less relevant roles, a shorter summary, and "
                     "drop the least relevant sections."
                 )
