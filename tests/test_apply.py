@@ -833,6 +833,18 @@ class TestSubmitGuard:
             apply_module.LinkedInApplyPage().next()
         submit.click.assert_not_called()
 
+    def test_a_covered_button_is_clicked_by_script(self, browser, monkeypatch):
+        from selenium.common.exceptions import ElementClickInterceptedException
+
+        monkeypatch.setattr(apply_module.time, "sleep", lambda seconds: None)
+        button = self.button("Continue to next step")
+        button.click.side_effect = ElementClickInterceptedException("covered")
+        browser.driver.find_element.return_value.find_elements.return_value = [button]
+
+        apply_module.LinkedInApplyPage().next()
+
+        browser.driver.execute_script.assert_called_with("arguments[0].click()", button)
+
     def test_discard_closes_the_visible_dialog_and_waits_for_its_question(
         self, browser, monkeypatch
     ):

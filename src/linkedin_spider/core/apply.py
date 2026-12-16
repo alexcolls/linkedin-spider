@@ -17,6 +17,7 @@ from urllib.parse import urlparse
 import yaml
 from pydantic import BaseModel
 from selenium.common.exceptions import (
+    ElementClickInterceptedException,
     NoSuchElementException,
     StaleElementReferenceException,
     TimeoutException,
@@ -1242,6 +1243,15 @@ def is_submit_button(button: Any) -> bool:
     ) is not None or bool(SUBMIT_WORDS.search(words))
 
 
+def _click(element: Any) -> None:
+    """Click like a person, or by script when something is drawn over the element."""
+    try:
+        element.click()
+    except ElementClickInterceptedException:
+        # A sticky footer, or a dialog still drawing in, covers it
+        browser.driver.execute_script("arguments[0].click()", element)
+
+
 class LinkedInApplyPage:
     """Drives the Easy Apply modal in the logged-in browser."""
 
@@ -1294,7 +1304,7 @@ class LinkedInApplyPage:
                         By.CSS_SELECTOR, EASY_APPLY_ICONS
                     )
                     if easy:
-                        button.click()
+                        _click(button)
                         for _ in range(15):
                             time.sleep(1)
                             if self._form_ready():
@@ -1357,7 +1367,7 @@ class LinkedInApplyPage:
             if document is None:
                 continue
             browser.driver.execute_script(CAPTURE_FILE_INPUT_JS)
-            button.click()
+            _click(button)
             time.sleep(1)
             file_input = browser.driver.execute_script(
                 "return window.__spiderFileInput || null"
@@ -1402,20 +1412,20 @@ class LinkedInApplyPage:
                 f"No Next or Review button on this step ({dialog.text[:80]!r}, "
                 f"buttons: {', '.join(filter(None, shown)) or 'none'})"
             )
-        buttons[0].click()
+        _click(buttons[0])
         time.sleep(2)
 
     def submit(self) -> None:
         buttons = self._submit_buttons()
         if not buttons:
             raise RuntimeError("No submit button on this step")
-        buttons[0].click()
+        _click(buttons[0])
         time.sleep(3)
         logger.info("✅ Application submitted")
         # Close the "application sent" dialog
         for button in browser.driver.find_elements(By.CSS_SELECTOR, DISMISS_BUTTON):
             if button.is_displayed():
-                button.click()
+                _click(button)
                 break
 
     def discard(self) -> None:
@@ -1426,14 +1436,14 @@ class LinkedInApplyPage:
         ]
         if not dismiss:
             return
-        dismiss[0].click()
+        _click(dismiss[0])
         # The "discard this application?" question fades in, when it's asked
         for _ in range(5):
             time.sleep(1)
             finish_animations()
             discard = visible_buttons(browser.driver, DISCARD_BUTTON, DISCARD_WORDS)
             if discard:
-                discard[0].click()
+                _click(discard[0])
                 time.sleep(1)
                 return
 
@@ -1445,7 +1455,7 @@ class LinkedInApplyPage:
 
         driver = browser.driver
         main, before = driver.current_window_handle, set(driver.window_handles)
-        buttons[0].click()
+        _click(buttons[0])
         try:
             WebDriverWait(driver, 10).until(
                 lambda d: len(d.window_handles) > len(before)
@@ -1532,7 +1542,7 @@ class ExternalApplyPage:
         if not buttons:
             raise RuntimeError("No submit button on the form")
         url = browser.current_url
-        buttons[0].click()
+        _click(buttons[0])
 
         # A CAPTCHA may show up now: in a visible browser, solve it while this waits
         deadline = time.time() + (15 if config.headless else 180)
