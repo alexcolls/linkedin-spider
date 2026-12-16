@@ -17,6 +17,7 @@ from urllib.parse import urlparse
 import yaml
 from pydantic import BaseModel
 from selenium.common.exceptions import (
+    ElementClickInterceptedException,
     NoSuchElementException,
     StaleElementReferenceException,
     TimeoutException,
@@ -165,7 +166,10 @@ def _norm(text: str) -> str:
 
 def is_cover_letter(text: str) -> bool:
     """Whether a field or button is about a cover letter."""
-    return bool(re.search(r"cover|carta de presentaci", text, re.I))
+    # "cover" alone is in "recovery" and "coverage"; ids say "coverLetter"
+    return bool(
+        re.search(r"cover(ing)?[\s_-]*(letter|note)|carta de presentaci", text, re.I)
+    )
 
 
 class EasyApplyLimit(SessionBlocked):
@@ -226,6 +230,8 @@ class FormAnswer(BaseModel):
 
 class FormAnswers(BaseModel):
     answers: List[FormAnswer]
+    # What the questions show the job needs and the candidate can't meet
+    blockers: List[str]
 
 
 class JobSpecific(BaseModel):
@@ -321,7 +327,12 @@ personal questions. Never guess; the candidate will be asked instead.
 what a system was designed to do isn't what it did, one of something isn't \
 several, and one fact isn't the result of another unless the profile says so. \
 Follow the corrections the candidate made to earlier CVs and letters \
-(<preferences>) too."""
+(<preferences>) too.
+
+`blockers`: what the questions show this job needs and the notes rule out: \
+office or on-site days, commuting to a place, living in or moving to it. A \
+general question, such as whether they'd ever relocate, doesn't count. When \
+unsure, it doesn't count. Each one in under 15 words."""
 
 
 class Answerer:
@@ -356,13 +367,17 @@ class Answerer:
         ]
 
         for f in fields:
-            # LinkedIn refills a letter typed for another job: this job's goes in
+            # LinkedIn refills a letter typed for another job: this job's goes
+            # in, or with none for this job, the old one comes out
             if self.documents and not f.options and is_cover_letter(f.label):
                 text = self.documents.letter_text(f.required)
-                if text:
+                if text or not f.required:
                     if f.value != text:
                         answers[f.label] = text
                     continue
+                # Required, and no letter to give it
+                unknown.append(f)
+                continue
             if f.value:
                 continue
             known = saved.get(_norm(f.label))
@@ -406,6 +421,11 @@ class Answerer:
                 }
             ],
         )
+        # Forms ask what the posting left out, such as a hybrid work model
+        if result.blockers:
+            raise CVError(
+                f"it requires what you can't meet: {'; '.join(result.blockers)}"
+            )
 
         by_label = {_norm(f.label): f for f in fields}
         answers = {}
@@ -1238,6 +1258,15 @@ def is_submit_button(button: Any) -> bool:
     ) is not None or bool(SUBMIT_WORDS.search(words))
 
 
+def _click(element: Any) -> None:
+    """Click like a person, or by script when something is drawn over the element."""
+    try:
+        element.click()
+    except ElementClickInterceptedException:
+        # A sticky footer, or a dialog still drawing in, covers it
+        browser.driver.execute_script("arguments[0].click()", element)
+
+
 class LinkedInApplyPage:
     """Drives the Easy Apply modal in the logged-in browser."""
 
@@ -1290,7 +1319,7 @@ class LinkedInApplyPage:
                         By.CSS_SELECTOR, EASY_APPLY_ICONS
                     )
                     if easy:
-                        button.click()
+                        _click(button)
                         for _ in range(15):
                             time.sleep(1)
                             if self._form_ready():
@@ -1353,7 +1382,7 @@ class LinkedInApplyPage:
             if document is None:
                 continue
             browser.driver.execute_script(CAPTURE_FILE_INPUT_JS)
-            button.click()
+            _click(button)
             time.sleep(1)
             file_input = browser.driver.execute_script(
                 "return window.__spiderFileInput || null"
@@ -1398,20 +1427,20 @@ class LinkedInApplyPage:
                 f"No Next or Review button on this step ({dialog.text[:80]!r}, "
                 f"buttons: {', '.join(filter(None, shown)) or 'none'})"
             )
-        buttons[0].click()
+        _click(buttons[0])
         time.sleep(2)
 
     def submit(self) -> None:
         buttons = self._submit_buttons()
         if not buttons:
             raise RuntimeError("No submit button on this step")
-        buttons[0].click()
+        _click(buttons[0])
         time.sleep(3)
         logger.info("✅ Application submitted")
         # Close the "application sent" dialog
         for button in browser.driver.find_elements(By.CSS_SELECTOR, DISMISS_BUTTON):
             if button.is_displayed():
-                button.click()
+                _click(button)
                 break
 
     def discard(self) -> None:
@@ -1422,14 +1451,14 @@ class LinkedInApplyPage:
         ]
         if not dismiss:
             return
-        dismiss[0].click()
+        _click(dismiss[0])
         # The "discard this application?" question fades in, when it's asked
         for _ in range(5):
             time.sleep(1)
             finish_animations()
             discard = visible_buttons(browser.driver, DISCARD_BUTTON, DISCARD_WORDS)
             if discard:
-                discard[0].click()
+                _click(discard[0])
                 time.sleep(1)
                 return
 
@@ -1441,7 +1470,7 @@ class LinkedInApplyPage:
 
         driver = browser.driver
         main, before = driver.current_window_handle, set(driver.window_handles)
-        buttons[0].click()
+        _click(buttons[0])
         try:
             WebDriverWait(driver, 10).until(
                 lambda d: len(d.window_handles) > len(before)
@@ -1528,7 +1557,7 @@ class ExternalApplyPage:
         if not buttons:
             raise RuntimeError("No submit button on the form")
         url = browser.current_url
-        buttons[0].click()
+        _click(buttons[0])
 
         # A CAPTCHA may show up now: in a visible browser, solve it while this waits
         deadline = time.time() + (15 if config.headless else 180)
