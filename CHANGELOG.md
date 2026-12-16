@@ -8,6 +8,26 @@ From 0.5.0, entries are written by python-semantic-release from Conventional Com
 
 <!-- version list -->
 
+## v0.11.1 (2026-12-16)
+
+### Bug Fixes
+
+- **ai**: Share one Claude client between worker threads
+  ([`61b5ef6`](https://github.com/alexcolls/linkedin-spider/commit/61b5ef6b6cdeff2c89de63690694a21f753597f5))
+
+- **apply**: Clear a cover letter LinkedIn kept from another job
+  ([`1a38fe3`](https://github.com/alexcolls/linkedin-spider/commit/1a38fe3a28973de566dcd37a7b010279c490ef35))
+
+- **apply**: Click buttons that a sticky footer or dialog covers
+  ([`c8e179f`](https://github.com/alexcolls/linkedin-spider/commit/c8e179f6b9ad0ad410c52e801f792edc640f0eda))
+
+- **apply**: Skip a job whose form shows it needs office days
+  ([`7fde858`](https://github.com/alexcolls/linkedin-spider/commit/7fde858660613508922c1ef521fcbfb2944bc276))
+
+- **apply**: Stop taking "recovery" and "coverage" for a cover letter
+  ([`856b22d`](https://github.com/alexcolls/linkedin-spider/commit/856b22d6dbe3c78d398e75ccedd97bfb1818e70d))
+
+
 ## v0.11.0 (2026-12-15)
 
 ### Bug Fixes
