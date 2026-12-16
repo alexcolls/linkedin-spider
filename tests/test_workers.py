@@ -83,3 +83,27 @@ def test_stopping_a_task_stops_the_wait():
                 workers.wait([future])
     finally:
         browser.cancelled.clear()
+
+
+def test_workers_starting_together_share_one_claude_client(monkeypatch):
+    # Each client refreshes an expired sign-in on its own: a second one would
+    # spend the same single-use refresh token and fail
+    import anthropic
+
+    made = []
+
+    def slow_client(**kwargs):
+        time.sleep(0.05)
+        made.append(kwargs)
+        return SimpleNamespace()
+
+    monkeypatch.setattr(anthropic, "Anthropic", slow_client)
+    monkeypatch.setattr(ai, "_client", None)
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "sk-ant-test")
+    threads = [threading.Thread(target=ai.client) for _ in range(4)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+
+    assert len(made) == 1

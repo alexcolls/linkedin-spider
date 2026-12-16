@@ -116,7 +116,8 @@ def claude(monkeypatch):
             return schema(questions=[q for q in asked if "this job" in q])
         calls.append(asked)
         return FormAnswers(
-            answers=[FormAnswer(question=q, answer=known.get(q)) for q in asked]
+            answers=[FormAnswer(question=q, answer=known.get(q)) for q in asked],
+            blockers=[],
         )
 
     monkeypatch.setattr(apply_module.ai, "ask", ask)
@@ -325,7 +326,7 @@ class TestAnswers:
             if schema is apply_module.JobSpecific:
                 return schema(questions=[])
             sent.append(messages[0]["content"])
-            return FormAnswers(answers=[])
+            return FormAnswers(answers=[], blockers=[])
 
         monkeypatch.setattr(apply_module.ai, "ask", ask)
         job = Job(job_id="0", title="Engineer", company="Co", location="Barcelona")
@@ -348,7 +349,7 @@ class TestAnswers:
             if schema is apply_module.JobSpecific:
                 return schema(questions=[])
             systems.append(system)
-            return FormAnswers(answers=[])
+            return FormAnswers(answers=[], blockers=[])
 
         monkeypatch.setattr(apply_module.ai, "ask", ask)
         field = Field(label="Describe a project", kind="textarea", required=True)
@@ -356,6 +357,26 @@ class TestAnswers:
         run(FakePage([field]), jobs(1), ask_user=MagicMock(return_value=["Text"]))
 
         assert "designed to handle millions" in systems[0]
+
+    def test_a_question_showing_office_days_skips_the_job(self, monkeypatch):
+        office = "This role is hybrid. Fine with the office 2 days a week?"
+
+        def ask(schema, system, messages, **kwargs):
+            return FormAnswers(
+                answers=[FormAnswer(question=office, answer="No")],
+                blockers=["Hybrid, 2 office days a week"],
+            )
+
+        monkeypatch.setattr(apply_module.ai, "ask", ask)
+        field = Field(label=office, kind="radio", options=["Yes", "No"], required=True)
+        page = FakePage([field])
+        confirm = MagicMock()
+
+        counts = run(page, jobs(1), confirm)
+
+        assert counts["skipped"] == 1
+        confirm.assert_not_called()
+        assert page.discarded == ["0"] and page.submitted == []
 
     def test_answers_about_one_job_are_not_saved(self, claude):
         fields = [
@@ -684,6 +705,21 @@ class TestCoverLetters:
         monkeypatch.setattr(apply_module, "find_cover_letter", lambda job_id: path)
         return path
 
+    def test_cover_letter_fields_are_told_from_questions_saying_cover(self):
+        for text in [
+            "Cover letter",
+            "upload-cover-letter",
+            "coverLetter",
+            "Covering letter",
+            "Carta de presentación",
+        ]:
+            assert apply_module.is_cover_letter(text), text
+        for text in [
+            "Describe one improvement. Include evidence, such as recovery time.",
+            "What test coverage do you aim for?",
+        ]:
+            assert not apply_module.is_cover_letter(text), text
+
     def test_existing_letter_is_attached_and_used_for_text_boxes(self, claude, letter):
         page = FakePage(
             [Field(label="Cover letter", kind="textarea")], takes_letter=True
@@ -703,6 +739,22 @@ class TestCoverLetters:
         run(page, jobs(1))
 
         assert page.filled == {"Cover letter": "Dear team, ..."}
+
+    def test_a_letter_kept_from_another_job_is_cleared_when_this_one_has_none(
+        self, monkeypatch, claude
+    ):
+        monkeypatch.setattr(apply_module, "fetch_job", MagicMock())
+        build = MagicMock()
+        monkeypatch.setattr(apply_module, "build_cover_letter", build)
+        old = "Dear Runware team, I would like to lead your serverless platform."
+        page = FakePage([Field(label="Cover letter", kind="textarea", value=old)])
+        confirm = MagicMock(return_value=True)
+
+        run(page, jobs(1), confirm, cover_letters=True, cv=Path("My CV.pdf"))
+
+        build.assert_not_called()
+        assert page.filled == {"Cover letter": ""}
+        assert confirm.call_args.args[1] == {"Cover letter": ""}
 
     def test_missing_letter_is_written_when_asked(self, monkeypatch, claude):
         monkeypatch.setattr(apply_module, "fetch_job", MagicMock())
@@ -816,6 +868,18 @@ class TestSubmitGuard:
         with pytest.raises(RuntimeError):
             apply_module.LinkedInApplyPage().next()
         submit.click.assert_not_called()
+
+    def test_a_covered_button_is_clicked_by_script(self, browser, monkeypatch):
+        from selenium.common.exceptions import ElementClickInterceptedException
+
+        monkeypatch.setattr(apply_module.time, "sleep", lambda seconds: None)
+        button = self.button("Continue to next step")
+        button.click.side_effect = ElementClickInterceptedException("covered")
+        browser.driver.find_element.return_value.find_elements.return_value = [button]
+
+        apply_module.LinkedInApplyPage().next()
+
+        browser.driver.execute_script.assert_called_with("arguments[0].click()", button)
 
     def test_discard_closes_the_visible_dialog_and_waits_for_its_question(
         self, browser, monkeypatch
