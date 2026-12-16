@@ -166,7 +166,10 @@ def _norm(text: str) -> str:
 
 def is_cover_letter(text: str) -> bool:
     """Whether a field or button is about a cover letter."""
-    return bool(re.search(r"cover|carta de presentaci", text, re.I))
+    # "cover" alone is in "recovery" and "coverage"; ids say "coverLetter"
+    return bool(
+        re.search(r"cover(ing)?[\s_-]*(letter|note)|carta de presentaci", text, re.I)
+    )
 
 
 class EasyApplyLimit(SessionBlocked):

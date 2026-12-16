@@ -705,6 +705,21 @@ class TestCoverLetters:
         monkeypatch.setattr(apply_module, "find_cover_letter", lambda job_id: path)
         return path
 
+    def test_cover_letter_fields_are_told_from_questions_saying_cover(self):
+        for text in [
+            "Cover letter",
+            "upload-cover-letter",
+            "coverLetter",
+            "Covering letter",
+            "Carta de presentación",
+        ]:
+            assert apply_module.is_cover_letter(text), text
+        for text in [
+            "Describe one improvement. Include evidence, such as recovery time.",
+            "What test coverage do you aim for?",
+        ]:
+            assert not apply_module.is_cover_letter(text), text
+
     def test_existing_letter_is_attached_and_used_for_text_boxes(self, claude, letter):
         page = FakePage(
             [Field(label="Cover letter", kind="textarea")], takes_letter=True
