@@ -356,13 +356,17 @@ class Answerer:
         ]
 
         for f in fields:
-            # LinkedIn refills a letter typed for another job: this job's goes in
+            # LinkedIn refills a letter typed for another job: this job's goes
+            # in, or with none for this job, the old one comes out
             if self.documents and not f.options and is_cover_letter(f.label):
                 text = self.documents.letter_text(f.required)
-                if text:
+                if text or not f.required:
                     if f.value != text:
                         answers[f.label] = text
                     continue
+                # Required, and no letter to give it
+                unknown.append(f)
+                continue
             if f.value:
                 continue
             known = saved.get(_norm(f.label))

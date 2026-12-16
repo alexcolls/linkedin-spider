@@ -704,6 +704,22 @@ class TestCoverLetters:
 
         assert page.filled == {"Cover letter": "Dear team, ..."}
 
+    def test_a_letter_kept_from_another_job_is_cleared_when_this_one_has_none(
+        self, monkeypatch, claude
+    ):
+        monkeypatch.setattr(apply_module, "fetch_job", MagicMock())
+        build = MagicMock()
+        monkeypatch.setattr(apply_module, "build_cover_letter", build)
+        old = "Dear Runware team, I would like to lead your serverless platform."
+        page = FakePage([Field(label="Cover letter", kind="textarea", value=old)])
+        confirm = MagicMock(return_value=True)
+
+        run(page, jobs(1), confirm, cover_letters=True, cv=Path("My CV.pdf"))
+
+        build.assert_not_called()
+        assert page.filled == {"Cover letter": ""}
+        assert confirm.call_args.args[1] == {"Cover letter": ""}
+
     def test_missing_letter_is_written_when_asked(self, monkeypatch, claude):
         monkeypatch.setattr(apply_module, "fetch_job", MagicMock())
         build = MagicMock(return_value=Path("letter.pdf"))
