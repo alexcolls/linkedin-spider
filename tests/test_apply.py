@@ -116,7 +116,8 @@ def claude(monkeypatch):
             return schema(questions=[q for q in asked if "this job" in q])
         calls.append(asked)
         return FormAnswers(
-            answers=[FormAnswer(question=q, answer=known.get(q)) for q in asked]
+            answers=[FormAnswer(question=q, answer=known.get(q)) for q in asked],
+            blockers=[],
         )
 
     monkeypatch.setattr(apply_module.ai, "ask", ask)
@@ -325,7 +326,7 @@ class TestAnswers:
             if schema is apply_module.JobSpecific:
                 return schema(questions=[])
             sent.append(messages[0]["content"])
-            return FormAnswers(answers=[])
+            return FormAnswers(answers=[], blockers=[])
 
         monkeypatch.setattr(apply_module.ai, "ask", ask)
         job = Job(job_id="0", title="Engineer", company="Co", location="Barcelona")
@@ -348,7 +349,7 @@ class TestAnswers:
             if schema is apply_module.JobSpecific:
                 return schema(questions=[])
             systems.append(system)
-            return FormAnswers(answers=[])
+            return FormAnswers(answers=[], blockers=[])
 
         monkeypatch.setattr(apply_module.ai, "ask", ask)
         field = Field(label="Describe a project", kind="textarea", required=True)
@@ -356,6 +357,26 @@ class TestAnswers:
         run(FakePage([field]), jobs(1), ask_user=MagicMock(return_value=["Text"]))
 
         assert "designed to handle millions" in systems[0]
+
+    def test_a_question_showing_office_days_skips_the_job(self, monkeypatch):
+        office = "This role is hybrid. Fine with the office 2 days a week?"
+
+        def ask(schema, system, messages, **kwargs):
+            return FormAnswers(
+                answers=[FormAnswer(question=office, answer="No")],
+                blockers=["Hybrid, 2 office days a week"],
+            )
+
+        monkeypatch.setattr(apply_module.ai, "ask", ask)
+        field = Field(label=office, kind="radio", options=["Yes", "No"], required=True)
+        page = FakePage([field])
+        confirm = MagicMock()
+
+        counts = run(page, jobs(1), confirm)
+
+        assert counts["skipped"] == 1
+        confirm.assert_not_called()
+        assert page.discarded == ["0"] and page.submitted == []
 
     def test_answers_about_one_job_are_not_saved(self, claude):
         fields = [

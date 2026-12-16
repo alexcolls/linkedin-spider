@@ -227,6 +227,8 @@ class FormAnswer(BaseModel):
 
 class FormAnswers(BaseModel):
     answers: List[FormAnswer]
+    # What the questions show the job needs and the candidate can't meet
+    blockers: List[str]
 
 
 class JobSpecific(BaseModel):
@@ -322,7 +324,12 @@ personal questions. Never guess; the candidate will be asked instead.
 what a system was designed to do isn't what it did, one of something isn't \
 several, and one fact isn't the result of another unless the profile says so. \
 Follow the corrections the candidate made to earlier CVs and letters \
-(<preferences>) too."""
+(<preferences>) too.
+
+`blockers`: what the questions show this job needs and the notes rule out: \
+office or on-site days, commuting to a place, living in or moving to it. A \
+general question, such as whether they'd ever relocate, doesn't count. When \
+unsure, it doesn't count. Each one in under 15 words."""
 
 
 class Answerer:
@@ -411,6 +418,11 @@ class Answerer:
                 }
             ],
         )
+        # Forms ask what the posting left out, such as a hybrid work model
+        if result.blockers:
+            raise CVError(
+                f"it requires what you can't meet: {'; '.join(result.blockers)}"
+            )
 
         by_label = {_norm(f.label): f for f in fields}
         answers = {}
