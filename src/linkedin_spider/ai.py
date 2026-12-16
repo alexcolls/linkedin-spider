@@ -11,6 +11,9 @@ from linkedin_spider.utils import config
 T = TypeVar("T", bound=BaseModel)
 
 _client: Any = None
+# Worker threads start together: each client would refresh an expired sign-in
+# itself, and all but the first would spend an already used refresh token
+_client_lock = threading.Lock()
 
 # A worker thread's stop signal (see core/workers.py)
 _thread = threading.local()
@@ -29,11 +32,12 @@ def client() -> Any:
     import anthropic
 
     global _client
-    if _client is None:
-        # Passing the key itself skips the SDK's profile discovery and its
-        # "key takes precedence" notice when an `ant` profile also exists
-        key = config.anthropic_api_key
-        _client = anthropic.Anthropic(api_key=key) if key else anthropic.Anthropic()
+    with _client_lock:
+        if _client is None:
+            # Passing the key itself skips the SDK's profile discovery and its
+            # "key takes precedence" notice when an `ant` profile also exists
+            key = config.anthropic_api_key
+            _client = anthropic.Anthropic(api_key=key) if key else anthropic.Anthropic()
     return _client
 
 
