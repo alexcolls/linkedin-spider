@@ -507,9 +507,18 @@ def apply_to_job(
     error_rounds = 0
     last_step: List[Any] = []
 
+    why = f"still going after {MAX_STEPS} steps"
     for _ in range(MAX_STEPS):
         fields = page.fields()
         errored = [f for f in fields if f.error]
+        logger.debug(
+            "Form step: "
+            + "; ".join(
+                f"{f.label} [{f.kind}{', required' if f.required else ''}]"
+                f" = {f.value!r}{f' ({f.error})' if f.error else ''}"
+                for f in fields
+            )
+        )
 
         step = [(f.label, f.kind) for f in fields]
         if not errored and step and step == last_step:
@@ -526,6 +535,9 @@ def apply_to_job(
             # The form rejected answers on this step: the user decides, once
             error_rounds += 1
             if error_rounds > 2:
+                why = "it kept rejecting " + "; ".join(
+                    f"{f.label} ({f.error})" for f in errored
+                )
                 break
             # An answer the page dropped when it redrew: give it again, once
             lost = {
@@ -582,7 +594,7 @@ def apply_to_job(
 
         page.next()
 
-    logger.warning(f"Couldn't get through the form for {job.label or job.url}")
+    logger.warning(f"Couldn't get through the form for {job.label or job.url}: {why}")
     page.discard()
     return "skipped"
 
