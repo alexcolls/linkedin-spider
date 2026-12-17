@@ -81,12 +81,14 @@ class Field:
     """One question on an application form."""
 
     label: str
-    kind: str  # text, textarea, select, radio or checkbox
+    kind: str  # text, textarea, select, radio, checkbox or date
     options: List[str] = field(default_factory=list)
     value: str = ""
     required: bool = False
     error: str = ""
     element: Any = None
+    # How a date field wants its date written, such as MM/DD/YYYY
+    format: str = ""
 
 
 class Documents:
@@ -320,6 +322,8 @@ played a part. If the profile doesn't show it, answer null.
 - The candidate found this job on LinkedIn: that's how they heard about it.
 - Being based in, or allowed to work in, the job's location: compare it with the \
 profile's location and the notes.
+- A date is written the way its question shows, such as MM/DD/YYYY. A start \
+date counts the notice period from today.
 - Anything the profile, notes and saved answers don't settle is null: salary, \
 notice period, start date, visa, work permit, relocation, demographic or \
 personal questions. Never guess; the candidate will be asked instead.
@@ -408,16 +412,19 @@ class Answerer:
         questions = "\n".join(
             f"- {f.label}"
             + (f" (options: {' | '.join(f.options)})" if f.options else "")
+            + (f" (a date: {f.format})" if f.format else "")
             for f in fields
         )
         where = f" ({self.job.location})" if self.job.location else ""
+        today = date.today().isoformat()
         result = ai.ask(
             FormAnswers,
             system,
             [
                 {
                     "role": "user",
-                    "content": f"Job: {self.job.label}{where}\n\nQuestions:\n{questions}",
+                    "content": f"Today: {today}\nJob: {self.job.label}{where}"
+                    f"\n\nQuestions:\n{questions}",
                 }
             ],
         )
@@ -448,7 +455,9 @@ class Answerer:
         )
         questions = [
             Question(
-                question=f.label + (f"\n  ({f.error})" if f.error else ""),
+                question=f.label
+                + (f" ({f.format})" if f.format else "")
+                + (f"\n  ({f.error})" if f.error else ""),
                 options=f.options,
             )
             for f in fields
@@ -472,6 +481,8 @@ class Answerer:
                 effort="low",
             )
             skip = {_norm(q) for q in specific.questions}
+            # A date goes out of date: it's asked again next time
+            skip |= {_norm(f.label) for f in fields if f.format}
             for label, answer in answers.items():
                 if _norm(label) not in skip:
                     save_answer(label, answer)
@@ -1102,13 +1113,21 @@ def collect_fields(root: Any) -> List[Field]:
             value = chosen if chosen in options else ""
         else:
             value = element.get_attribute("value") or ""
+        kind = tag if tag in ("select", "textarea") else "text"
+        # LinkedIn's date picker takes a typed date in its language's order
+        date_format = (
+            browser.driver.execute_script(DATE_FORMAT_JS, element)
+            if element.get_attribute("data-testid") == "date-picker-input"
+            else ""
+        )
 
         found.append(
             Field(
                 label=_clean_label(raw_label),
-                kind=tag if tag in ("select", "textarea") else "text",
+                kind="date" if date_format else kind,
                 options=options,
                 value=value,
+                format=date_format,
                 required=bool(element.get_attribute("required"))
                 or element.get_attribute("aria-required") == "true"
                 or raw_label.rstrip().endswith("*"),
@@ -1118,6 +1137,16 @@ def collect_fields(root: Any) -> List[Field]:
         )
 
     return [f for f in found if f.label]
+
+
+# How a date is written in the field's language: 31 December 2026 as numbers,
+# then each part named
+DATE_FORMAT_JS = """
+return new Date(2026, 11, 31)
+  .toLocaleDateString(arguments[0].lang || navigator.language,
+    {year: 'numeric', month: '2-digit', day: '2-digit'})
+  .replace('2026', 'YYYY').replace('12', 'MM').replace('31', 'DD');
+"""
 
 
 # Puts text in at once, as pasting does, through the setter React watches

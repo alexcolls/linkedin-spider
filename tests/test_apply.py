@@ -61,12 +61,9 @@ class FakePage:
 
     def fields(self):
         return [
-            Field(
-                label=f.label,
-                kind=f.kind,
-                options=f.options,
+            replace(
+                f,
                 value=self.filled.get(f.label, f.value),
-                required=f.required,
                 error=f.error if self.errors_left < self.errors else "",
             )
             for f in self.steps[self.step]
@@ -390,6 +387,23 @@ class TestAnswers:
         assert yaml.safe_load(Path("data/answers.yaml").read_text()) == {
             "Years of Rust?": "3"
         }
+
+    def test_a_date_is_asked_in_its_format_and_not_saved(self, claude):
+        _, calls = claude
+        field = Field(
+            label="Start date?", kind="date", required=True, format="MM/DD/YYYY"
+        )
+        ask_user = MagicMock(return_value=["12/31/2026"])
+        page = FakePage([field])
+
+        run(page, jobs(1), ask_user=ask_user)
+
+        assert calls == [["Start date? (a date: MM/DD/YYYY)"]]
+        assert ask_user.call_args.args[0][0].question == "Start date? (MM/DD/YYYY)"
+        assert page.filled["Start date?"] == "12/31/2026"
+        # Next week it's a date in the past
+        saved = Path("data/answers.yaml")
+        assert not saved.exists() or "Start date?" not in saved.read_text()
 
     def test_one_answer_left_empty_skips_the_rest(self, claude):
         fields = [
@@ -1210,6 +1224,21 @@ def test_an_option_ending_in_a_non_breaking_space_is_picked(chrome, browser):
 
     assert select.options == ["Engineering & Dev", "Sales"]
     assert select.element.get_attribute("value") == "1"
+
+
+def test_linkedin_date_picker_gives_its_format(chrome, browser):
+    browser.driver = chrome
+    page = (
+        "<label for='a'>Start date*</label><input id='a' required lang='en-US'"
+        " data-testid='date-picker-input'><label for='b'>Fecha de inicio</label>"
+        "<input id='b' lang='es-ES' data-testid='date-picker-input'>"
+    )
+    chrome.get("data:text/html;charset=utf-8," + quote(page))
+
+    us, es = apply_module.collect_fields(chrome.find_element(By.TAG_NAME, "body"))
+
+    assert (us.kind, us.format) == ("date", "MM/DD/YYYY")
+    assert (es.kind, es.format) == ("date", "DD/MM/YYYY")
 
 
 # What LinkedIn shows instead of the form once a day's applications are used up

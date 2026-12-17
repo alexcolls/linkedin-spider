@@ -8,6 +8,156 @@ From 0.5.0, entries are written by python-semantic-release from Conventional Com
 
 <!-- version list -->
 
+## v0.12.0 (2026-12-17)
+
+### Bug Fixes
+
+- **apply**: Get past LinkedIn's job search safety reminder
+  ([`64209ef`](https://github.com/alexcolls/linkedin-spider/commit/64209ef7eff83960e85f6c17b80ad0f2db06b6ad))
+
+- **apply**: Let Claude answer a step that shows errors from the start
+  ([`4d656db`](https://github.com/alexcolls/linkedin-spider/commit/4d656db31b044554193296635bca0c74142f7387))
+
+- **apply**: Pick an option that ends in a non-breaking space
+  ([`e4a7b5f`](https://github.com/alexcolls/linkedin-spider/commit/e4a7b5fc9ad0fc1b8eede19db1b949e9d9927331))
+
+- **apply**: Read a question that has a note under it
+  ([`9cc96a9`](https://github.com/alexcolls/linkedin-spider/commit/9cc96a9b10bab9a1d7fd283123e4489ab82c60a3))
+
+- **apply**: Stop taking a section heading for a question's label
+  ([`50dc2de`](https://github.com/alexcolls/linkedin-spider/commit/50dc2de26b16aa6fbf8995fc222172655db497bb))
+
+### Features
+
+- **apply**: Say why a form couldn't be finished
+  ([`4c7b900`](https://github.com/alexcolls/linkedin-spider/commit/4c7b90007bfb42409e8ddcba49dbf25a97723d03))
+
+
+## v0.11.1 (2026-12-16)
+
+### Bug Fixes
+
+- **ai**: Share one Claude client between worker threads
+  ([`61b5ef6`](https://github.com/alexcolls/linkedin-spider/commit/61b5ef6b6cdeff2c89de63690694a21f753597f5))
+
+- **apply**: Clear a cover letter LinkedIn kept from another job
+  ([`1a38fe3`](https://github.com/alexcolls/linkedin-spider/commit/1a38fe3a28973de566dcd37a7b010279c490ef35))
+
+- **apply**: Click buttons that a sticky footer or dialog covers
+  ([`c8e179f`](https://github.com/alexcolls/linkedin-spider/commit/c8e179f6b9ad0ad410c52e801f792edc640f0eda))
+
+- **apply**: Skip a job whose form shows it needs office days
+  ([`7fde858`](https://github.com/alexcolls/linkedin-spider/commit/7fde858660613508922c1ef521fcbfb2944bc276))
+
+- **apply**: Stop taking "recovery" and "coverage" for a cover letter
+  ([`856b22d`](https://github.com/alexcolls/linkedin-spider/commit/856b22d6dbe3c78d398e75ccedd97bfb1818e70d))
+
+
+## v0.11.0 (2026-12-15)
+
+### Bug Fixes
+
+- **apply**: Ask for missing answers one at a time
+  ([`182bce4`](https://github.com/alexcolls/linkedin-spider/commit/182bce49e8a5b5c1682bdde1255a95377113fbf1))
+
+- **apply**: Count a hybrid work model with office days as a requirement
+  ([`c87d6d3`](https://github.com/alexcolls/linkedin-spider/commit/c87d6d3c2a2a3d77bacbee3248f2125220fcf297))
+
+- **apply**: Count an application sent when Chrome died on Submit
+  ([`9f79b8d`](https://github.com/alexcolls/linkedin-spider/commit/9f79b8d448dd40558a3fe66a8d9d02b7bd6f7c2b))
+
+- **apply**: Wait for each form step and its dialogs to finish drawing
+  ([`ccfa713`](https://github.com/alexcolls/linkedin-spider/commit/ccfa713ae745cf917736cd92211dc3b760eb2c33))
+
+- **browser**: Reopen Chrome when it dies under a page load
+  ([`099fab1`](https://github.com/alexcolls/linkedin-spider/commit/099fab1f7de486ab1a78eed333400ff79948ece0))
+
+### Features
+
+- **apply**: Send one CV to every job with --cv
+  ([`144ef8a`](https://github.com/alexcolls/linkedin-spider/commit/144ef8a36a91c1babd1ea4a6c21a5509c225c530))
+
+
+## v0.10.0 (2026-12-15)
+
+### Bug Fixes
+
+- **browser**: Scroll the panels newer LinkedIn pages scroll, and stop once nothing loads
+  ([`2935e71`](https://github.com/alexcolls/linkedin-spider/commit/2935e71ad7cf8a38e380646e04b877ae31ff1db6))
+
+- **browser**: Stop a run when Chrome closes or stops answering
+  ([`464a8fb`](https://github.com/alexcolls/linkedin-spider/commit/464a8fb78555cfd388ce628b2eadb655c10e1ac3))
+
+- **jobs**: Run every search in a plan, each with its share of the results
+  ([`99c5090`](https://github.com/alexcolls/linkedin-spider/commit/99c5090431b1ce8ff4b73ab888db6a7b12b74ec3))
+
+### Documentation
+
+- Document CV themes
+  ([`7050631`](https://github.com/alexcolls/linkedin-spider/commit/70506313105ce0e218be8915e82edd6298d9158b))
+
+- Explain lists of people and outreach
+  ([`6a8b385`](https://github.com/alexcolls/linkedin-spider/commit/6a8b385366a2598b1be4713c9a622e80515c7d7b))
+
+- **web**: Document CV themes
+  ([`2801c2c`](https://github.com/alexcolls/linkedin-spider/commit/2801c2cc47e1e7ff65e0214199ec6e2c44260347))
+
+- **web**: Explain lists of people and outreach
+  ([`be07f99`](https://github.com/alexcolls/linkedin-spider/commit/be07f99fa40fd2a8d7ed002c93fbd7b2c9d08dca))
+
+### Features
+
+- **apply**: Skip jobs you can't take, and keep going through long runs
+  ([`8f7b08b`](https://github.com/alexcolls/linkedin-spider/commit/8f7b08ba8cab676e123ddf2416d7377212fb5106))
+
+- **cv**: Leave the photo out when a posting asks, and localize the location
+  ([`c01fde2`](https://github.com/alexcolls/linkedin-spider/commit/c01fde2740dc0c8b7c803b3fb2b9f5f63bdadb4d))
+
+- **cv**: Print CVs with linkedin-cv themes
+  ([`f90b066`](https://github.com/alexcolls/linkedin-spider/commit/f90b066142053115256fd571a8a84aac76d3143b))
+
+- **people**: Build organised lists of people and write each one a message
+  ([`5553a39`](https://github.com/alexcolls/linkedin-spider/commit/5553a39383c0f1060ba306899271f01693b6e761))
+
+### Performance Improvements
+
+- **cv**: Aim each shortening round at a word count
+  ([`10e497e`](https://github.com/alexcolls/linkedin-spider/commit/10e497e101115e7d08eb89b78882f52f41db7d85))
+
+### Breaking Changes
+
+- **people**: Search and scrape take a list name. profile_urls.txt, the CSV, JSON and Excel profile
+  exports, export.default_format, scrape --resume and --dry-run, and the sessions command are gone.
+  Add the profiles you had with: search <list> "who they are" --urls profile_urls.txt
+
+
+## v0.9.0 (2026-12-15)
+
+### Bug Fixes
+
+- **messages**: Don't guess people's pronouns in reply summaries
+  ([`46ceacc`](https://github.com/alexcolls/linkedin-spider/commit/46ceaccaa523f835c78fccb4d7869d9b13b81686))
+
+### Documentation
+
+- Explain how inbox asks, remembers your choices and keeps conversations
+  ([`0f37b79`](https://github.com/alexcolls/linkedin-spider/commit/0f37b79a44455db5f654bdc2b767fca21002ce42))
+
+- Use uv for development setup, checks and manual publishing
+  ([`87d4148`](https://github.com/alexcolls/linkedin-spider/commit/87d41481bba1d5e0d834188c99dee0c83f529d75))
+
+- **web**: Explain how inbox asks, remembers your choices and keeps conversations
+  ([`6893a7c`](https://github.com/alexcolls/linkedin-spider/commit/6893a7c08381ca6825675588a98ba72c0e6957ed))
+
+### Features
+
+- **messages**: Ask what Claude can't answer, remember your choices and keep each conversation
+  ([`b764566`](https://github.com/alexcolls/linkedin-spider/commit/b7645662e043e24fb4bd6e8f63f0b84341b02493))
+
+- **messages**: Go through the whole inbox, not only its top 20
+  ([`780d925`](https://github.com/alexcolls/linkedin-spider/commit/780d925f9e5dc5b3a4d6c039805b11650e6958e6))
+
+
 ## v0.8.0 (2026-12-13)
 
 ### Documentation
