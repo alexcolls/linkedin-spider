@@ -507,12 +507,25 @@ def apply_to_job(
     error_rounds = 0
     last_step: List[Any] = []
 
+    why = f"still going after {MAX_STEPS} steps"
     for _ in range(MAX_STEPS):
         fields = page.fields()
         errored = [f for f in fields if f.error]
+        logger.debug(
+            "Form step: "
+            + "; ".join(
+                f"{f.label} [{f.kind}{', required' if f.required else ''}]"
+                f" = {f.value!r}{f' ({f.error})' if f.error else ''}"
+                for f in fields
+            )
+        )
 
         step = [(f.label, f.kind) for f in fields]
-        if not errored and step and step == last_step:
+        if step != last_step:
+            # A new step: errors it shows before anything is filled, like
+            # "This field is required", aren't about our answers
+            errored = []
+        elif not errored and step:
             # Next didn't move on, without saying why: the empty required
             # questions are what's holding it
             errored = [
@@ -526,6 +539,9 @@ def apply_to_job(
             # The form rejected answers on this step: the user decides, once
             error_rounds += 1
             if error_rounds > 2:
+                why = "it kept rejecting " + "; ".join(
+                    f"{f.label} ({f.error})" for f in errored
+                )
                 break
             # An answer the page dropped when it redrew: give it again, once
             lost = {
@@ -582,7 +598,7 @@ def apply_to_job(
 
         page.next()
 
-    logger.warning(f"Couldn't get through the form for {job.label or job.url}")
+    logger.warning(f"Couldn't get through the form for {job.label or job.url}: {why}")
     page.discard()
     return "skipped"
 
@@ -948,8 +964,13 @@ const box = el.closest(
   'fieldset, [role="radiogroup"], [role="group"], .application-question');
 if (group) {
   if (box) {
-    // LinkedIn's current form puts the question in the paragraph before the group
-    const before = box.previousElementSibling;
+    // LinkedIn's current form puts the question in the paragraph before the
+    // group, sometimes with a note between them
+    let before = box.previousElementSibling;
+    while (before && before.tagName !== 'P'
+        && !before.querySelector('input, select, textarea')) {
+      before = before.previousElementSibling;
+    }
     label = text(box.querySelector('legend, .application-label'))
       || (before && before.tagName === 'P' ? text(before) : '')
       || byIds(box.getAttribute('aria-labelledby')) || box.getAttribute('aria-label')
@@ -979,7 +1000,10 @@ if (group) {
   // A required marker shown next to the field but not in its label
   const before = el.closest('div') && el.closest('div').parentElement
     && el.closest('div').parentElement.previousElementSibling;
-  if (before && before.tagName === 'P' && text(before).endsWith('*')) label = text(before);
+  // (only when it repeats the question: a heading like "**Questions**" ends in * too)
+  const bare = s => s.replace(/^[*\\s]+|[*✱\\s]+$/g, '').toLowerCase();
+  if (before && before.tagName === 'P' && text(before).endsWith('*')
+      && (!label || bare(text(before)).includes(bare(label)))) label = text(before);
 }
 // Errors: LinkedIn's old error class, the new helper text, or aria-invalid
 let error = '';
@@ -1116,7 +1140,13 @@ def fill_field(field: Field, value: str) -> None:
                 # The input is often hidden behind its label
                 browser.driver.execute_script("arguments[0].click()", element)
     elif field.kind == "select":
-        Select(field.element).select_by_visible_text(value)
+        # Options can end in a non-breaking space that exact matching misses
+        select = Select(field.element)
+        texts = [_norm(o.text) for o in select.options]
+        if _norm(value) in texts:
+            select.select_by_index(texts.index(_norm(value)))
+        else:
+            select.select_by_visible_text(value)
     else:
         field.element.clear()
         field.element.send_keys(value)
@@ -1171,6 +1201,7 @@ APPLY_BUTTONS = (
 )
 EASY_APPLY_ICONS = "[data-test-icon*='linkedin-bug'], [data-test-icon*='inbug']"
 DIALOG = "dialog[open], .jobs-easy-apply-modal, div[role='dialog']"
+SAFETY_TIPS = "[data-sdui-screen*='PreApplySafetyTips']"
 NEXT_BUTTON = (
     "button[data-view-name='continue-unify'], button[data-view-name='review-unify'], "
     "button[data-easy-apply-next-button], "
@@ -1288,6 +1319,26 @@ class LinkedInApplyPage:
         except (NoSuchElementException, StaleElementReferenceException):
             return False
 
+    def _skip_safety_tips(self) -> bool:
+        """Get past the job search safety reminder some jobs show before the form."""
+        try:
+            dialog = self._dialog()
+            if not dialog.find_elements(By.CSS_SELECTOR, SAFETY_TIPS):
+                return False
+            # "Continue applying" links back to the job, which opens the form;
+            # the "Review job post" button next to it would close it
+            links = [
+                a
+                for a in dialog.find_elements(By.CSS_SELECTOR, "a[href*='/jobs/view/']")
+                if a.is_displayed()
+            ]
+            if not links:
+                return False
+            _click(links[0])
+            return True
+        except (NoSuchElementException, StaleElementReferenceException):
+            return False
+
     def _limit_reached(self) -> bool:
         """Whether LinkedIn shows its daily Easy Apply limit instead of a form."""
         try:
@@ -1322,6 +1373,8 @@ class LinkedInApplyPage:
                         _click(button)
                         for _ in range(15):
                             time.sleep(1)
+                            if self._skip_safety_tips():
+                                continue
                             if self._form_ready():
                                 break
                             if self._limit_reached():

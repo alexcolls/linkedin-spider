@@ -2,6 +2,7 @@
 
 import csv
 import importlib
+from dataclasses import replace
 from pathlib import Path
 from unittest.mock import MagicMock
 from urllib.parse import quote
@@ -487,6 +488,33 @@ class TestRejectedAnswers:
         assert counts["applied"] == 1
         assert "Enter a valid phone" in ask_user.call_args.args[0][0].question
         assert page.filled["Phone"] == "+34 600 000 000"
+
+    def test_errors_a_step_shows_before_it_is_filled_go_to_claude(self, claude):
+        known, _ = claude
+        known["LinkedIn profile"] = "https://www.linkedin.com/in/ana"
+        field = Field(
+            label="LinkedIn profile",
+            kind="text",
+            required=True,
+            error="This field is required",
+        )
+        ask_user = MagicMock()
+
+        class ErrorsFromTheStart(FakePage):
+            def fields(self):
+                # The page marks the empty field before anything is typed
+                return [
+                    replace(f, error="" if f.value else field.error)
+                    for f in super().fields()
+                ]
+
+        page = ErrorsFromTheStart([field], [])
+
+        counts = run(page, jobs(1), ask_user=ask_user)
+
+        assert counts["applied"] == 1
+        ask_user.assert_not_called()
+        assert page.filled["LinkedIn profile"] == "https://www.linkedin.com/in/ana"
 
     def test_answers_rejected_again_and_again_give_up(self, claude):
         page = FakePage([self.FIELD], [], errors=10)
@@ -1133,6 +1161,57 @@ def test_linkedin_options_are_read_from_beside_them(chrome, browser):
     assert [i.is_selected() for _, i in boxes.element] == [False, True, False]
 
 
+def test_a_question_with_a_note_under_it_is_read(chrome, browser):
+    browser.driver = chrome
+    page = (
+        "<div><p>Were you referred by a client?*</p><div><p>(<em>Note: customers"
+        " don't count</em>)</p></div>" + LINKEDIN_RADIOS.split("\n", 1)[1]
+    )
+    chrome.get("data:text/html;charset=utf-8," + quote(page))
+
+    radios = apply_module.collect_fields(chrome.find_element(By.TAG_NAME, "body"))[0]
+
+    assert radios.label == "Were you referred by a client?"
+    assert radios.options == ["Yes", "No"]
+    assert radios.required
+
+
+def test_a_heading_before_a_question_is_not_its_label(chrome, browser):
+    browser.driver = chrome
+    page = (
+        "<div><p>**Technical Questions**</p><div><label for='s'><div>Years in the"
+        " role?*</div></label><div><select id='s' required><option value=''>Select"
+        " an option</option><option value='1'>2-4 years</option></select></div>"
+        "</div></div><div><p>Years of Python*</p><div><div><input id='y'"
+        " aria-label='Years of Python'></div></div></div>"
+    )
+    chrome.get("data:text/html;charset=utf-8," + quote(page))
+
+    select, years = apply_module.collect_fields(
+        chrome.find_element(By.TAG_NAME, "body")
+    )
+
+    assert select.label == "Years in the role?"
+    # A required marker beside the field, in a paragraph repeating its question
+    assert years.label == "Years of Python" and years.required
+
+
+def test_an_option_ending_in_a_non_breaking_space_is_picked(chrome, browser):
+    browser.driver = chrome
+    page = (
+        "<label for='s'>Role category*</label><select id='s'><option value=''>"
+        "Select an option</option><option value='1'>Engineering &amp; Dev&nbsp;"
+        "</option><option value='2'>Sales&nbsp;</option></select>"
+    )
+    chrome.get("data:text/html;charset=utf-8," + quote(page))
+
+    (select,) = apply_module.collect_fields(chrome.find_element(By.TAG_NAME, "body"))
+    apply_module.fill_field(select, select.options[0])
+
+    assert select.options == ["Engineering & Dev", "Sales"]
+    assert select.element.get_attribute("value") == "1"
+
+
 # What LinkedIn shows instead of the form once a day's applications are used up
 LIMIT_REACHED = """
 <main><a href="#" aria-label="Easy Apply to this job" data-view-name="job-apply-button"
@@ -1149,6 +1228,32 @@ def test_the_daily_easy_apply_limit_stops_the_run(chrome, browser, monkeypatch):
 
     with pytest.raises(apply_module.EasyApplyLimit):
         apply_module.LinkedInApplyPage().open(jobs(1)[0])
+
+
+# LinkedIn's safety reminder before some forms: "Continue applying" goes on to
+# the form, "Review job post" closes it
+SAFETY_TIPS = """
+<main><a href="#" aria-label="Easy Apply to this job" data-view-name="job-apply-button"
+   onclick="document.getElementById('tips').show(); return false">Easy Apply</a></main>
+<dialog id="tips"><div data-sdui-screen="com.linkedin.jobs.PreApplySafetyTipsModal">
+<h2>Job search safety reminder</h2><button>Review job post</button>
+<a href="/jobs/view/0/?applicantTrackingSystemName=LinkedIn"
+   onclick="document.getElementById('tips').close();
+            document.getElementById('form').show(); return false">Continue applying</a>
+</div></dialog>
+<dialog id="form"><label for="e">Email</label><input id="e"><button>Next</button></dialog>
+"""
+
+
+def test_the_safety_reminder_is_passed_on_to_the_form(chrome, browser, monkeypatch):
+    monkeypatch.setattr(apply_module.time, "sleep", lambda seconds: None)
+    browser.driver = chrome
+    browser.current_url = "https://www.linkedin.com/jobs/view/0/"
+    chrome.get("data:text/html;charset=utf-8," + quote(SAFETY_TIPS))
+    page = apply_module.LinkedInApplyPage()
+
+    assert page.open(jobs(1)[0]) == "easy"
+    assert [f.label for f in page.fields()] == ["Email"]
 
 
 # A text box that loses every fifth key, as busy pages do
