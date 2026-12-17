@@ -1210,6 +1210,32 @@ def test_the_daily_easy_apply_limit_stops_the_run(chrome, browser, monkeypatch):
         apply_module.LinkedInApplyPage().open(jobs(1)[0])
 
 
+# LinkedIn's safety reminder before some forms: "Continue applying" goes on to
+# the form, "Review job post" closes it
+SAFETY_TIPS = """
+<main><a href="#" aria-label="Easy Apply to this job" data-view-name="job-apply-button"
+   onclick="document.getElementById('tips').show(); return false">Easy Apply</a></main>
+<dialog id="tips"><div data-sdui-screen="com.linkedin.jobs.PreApplySafetyTipsModal">
+<h2>Job search safety reminder</h2><button>Review job post</button>
+<a href="/jobs/view/0/?applicantTrackingSystemName=LinkedIn"
+   onclick="document.getElementById('tips').close();
+            document.getElementById('form').show(); return false">Continue applying</a>
+</div></dialog>
+<dialog id="form"><label for="e">Email</label><input id="e"><button>Next</button></dialog>
+"""
+
+
+def test_the_safety_reminder_is_passed_on_to_the_form(chrome, browser, monkeypatch):
+    monkeypatch.setattr(apply_module.time, "sleep", lambda seconds: None)
+    browser.driver = chrome
+    browser.current_url = "https://www.linkedin.com/jobs/view/0/"
+    chrome.get("data:text/html;charset=utf-8," + quote(SAFETY_TIPS))
+    page = apply_module.LinkedInApplyPage()
+
+    assert page.open(jobs(1)[0]) == "easy"
+    assert [f.label for f in page.fields()] == ["Email"]
+
+
 # A text box that loses every fifth key, as busy pages do
 DROPPING_KEYS = """
 <textarea id="t"></textarea>

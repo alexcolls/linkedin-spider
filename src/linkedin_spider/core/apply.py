@@ -1198,6 +1198,7 @@ APPLY_BUTTONS = (
 )
 EASY_APPLY_ICONS = "[data-test-icon*='linkedin-bug'], [data-test-icon*='inbug']"
 DIALOG = "dialog[open], .jobs-easy-apply-modal, div[role='dialog']"
+SAFETY_TIPS = "[data-sdui-screen*='PreApplySafetyTips']"
 NEXT_BUTTON = (
     "button[data-view-name='continue-unify'], button[data-view-name='review-unify'], "
     "button[data-easy-apply-next-button], "
@@ -1315,6 +1316,26 @@ class LinkedInApplyPage:
         except (NoSuchElementException, StaleElementReferenceException):
             return False
 
+    def _skip_safety_tips(self) -> bool:
+        """Get past the job search safety reminder some jobs show before the form."""
+        try:
+            dialog = self._dialog()
+            if not dialog.find_elements(By.CSS_SELECTOR, SAFETY_TIPS):
+                return False
+            # "Continue applying" links back to the job, which opens the form;
+            # the "Review job post" button next to it would close it
+            links = [
+                a
+                for a in dialog.find_elements(By.CSS_SELECTOR, "a[href*='/jobs/view/']")
+                if a.is_displayed()
+            ]
+            if not links:
+                return False
+            _click(links[0])
+            return True
+        except (NoSuchElementException, StaleElementReferenceException):
+            return False
+
     def _limit_reached(self) -> bool:
         """Whether LinkedIn shows its daily Easy Apply limit instead of a form."""
         try:
@@ -1349,6 +1370,8 @@ class LinkedInApplyPage:
                         _click(button)
                         for _ in range(15):
                             time.sleep(1)
+                            if self._skip_safety_tips():
+                                continue
                             if self._form_ready():
                                 break
                             if self._limit_reached():
