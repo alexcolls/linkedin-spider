@@ -1176,6 +1176,26 @@ def test_a_question_with_a_note_under_it_is_read(chrome, browser):
     assert radios.required
 
 
+def test_a_heading_before_a_question_is_not_its_label(chrome, browser):
+    browser.driver = chrome
+    page = (
+        "<div><p>**Technical Questions**</p><div><label for='s'><div>Years in the"
+        " role?*</div></label><div><select id='s' required><option value=''>Select"
+        " an option</option><option value='1'>2-4 years</option></select></div>"
+        "</div></div><div><p>Years of Python*</p><div><div><input id='y'"
+        " aria-label='Years of Python'></div></div></div>"
+    )
+    chrome.get("data:text/html;charset=utf-8," + quote(page))
+
+    select, years = apply_module.collect_fields(
+        chrome.find_element(By.TAG_NAME, "body")
+    )
+
+    assert select.label == "Years in the role?"
+    # A required marker beside the field, in a paragraph repeating its question
+    assert years.label == "Years of Python" and years.required
+
+
 def test_an_option_ending_in_a_non_breaking_space_is_picked(chrome, browser):
     browser.driver = chrome
     page = (

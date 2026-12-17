@@ -1000,7 +1000,10 @@ if (group) {
   // A required marker shown next to the field but not in its label
   const before = el.closest('div') && el.closest('div').parentElement
     && el.closest('div').parentElement.previousElementSibling;
-  if (before && before.tagName === 'P' && text(before).endsWith('*')) label = text(before);
+  // (only when it repeats the question: a heading like "**Questions**" ends in * too)
+  const bare = s => s.replace(/^[*\\s]+|[*✱\\s]+$/g, '').toLowerCase();
+  if (before && before.tagName === 'P' && text(before).endsWith('*')
+      && (!label || bare(text(before)).includes(bare(label)))) label = text(before);
 }
 // Errors: LinkedIn's old error class, the new helper text, or aria-invalid
 let error = '';
