@@ -1137,7 +1137,13 @@ def fill_field(field: Field, value: str) -> None:
                 # The input is often hidden behind its label
                 browser.driver.execute_script("arguments[0].click()", element)
     elif field.kind == "select":
-        Select(field.element).select_by_visible_text(value)
+        # Options can end in a non-breaking space that exact matching misses
+        select = Select(field.element)
+        texts = [_norm(o.text) for o in select.options]
+        if _norm(value) in texts:
+            select.select_by_index(texts.index(_norm(value)))
+        else:
+            select.select_by_visible_text(value)
     else:
         field.element.clear()
         field.element.send_keys(value)

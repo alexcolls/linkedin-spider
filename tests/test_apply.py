@@ -1176,6 +1176,22 @@ def test_a_question_with_a_note_under_it_is_read(chrome, browser):
     assert radios.required
 
 
+def test_an_option_ending_in_a_non_breaking_space_is_picked(chrome, browser):
+    browser.driver = chrome
+    page = (
+        "<label for='s'>Role category*</label><select id='s'><option value=''>"
+        "Select an option</option><option value='1'>Engineering &amp; Dev&nbsp;"
+        "</option><option value='2'>Sales&nbsp;</option></select>"
+    )
+    chrome.get("data:text/html;charset=utf-8," + quote(page))
+
+    (select,) = apply_module.collect_fields(chrome.find_element(By.TAG_NAME, "body"))
+    apply_module.fill_field(select, select.options[0])
+
+    assert select.options == ["Engineering & Dev", "Sales"]
+    assert select.element.get_attribute("value") == "1"
+
+
 # What LinkedIn shows instead of the form once a day's applications are used up
 LIMIT_REACHED = """
 <main><a href="#" aria-label="Easy Apply to this job" data-view-name="job-apply-button"
