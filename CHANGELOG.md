@@ -8,6 +8,31 @@ From 0.5.0, entries are written by python-semantic-release from Conventional Com
 
 <!-- version list -->
 
+## v0.12.0 (2026-12-17)
+
+### Bug Fixes
+
+- **apply**: Get past LinkedIn's job search safety reminder
+  ([`64209ef`](https://github.com/alexcolls/linkedin-spider/commit/64209ef7eff83960e85f6c17b80ad0f2db06b6ad))
+
+- **apply**: Let Claude answer a step that shows errors from the start
+  ([`4d656db`](https://github.com/alexcolls/linkedin-spider/commit/4d656db31b044554193296635bca0c74142f7387))
+
+- **apply**: Pick an option that ends in a non-breaking space
+  ([`e4a7b5f`](https://github.com/alexcolls/linkedin-spider/commit/e4a7b5fc9ad0fc1b8eede19db1b949e9d9927331))
+
+- **apply**: Read a question that has a note under it
+  ([`9cc96a9`](https://github.com/alexcolls/linkedin-spider/commit/9cc96a9b10bab9a1d7fd283123e4489ab82c60a3))
+
+- **apply**: Stop taking a section heading for a question's label
+  ([`50dc2de`](https://github.com/alexcolls/linkedin-spider/commit/50dc2de26b16aa6fbf8995fc222172655db497bb))
+
+### Features
+
+- **apply**: Say why a form couldn't be finished
+  ([`4c7b900`](https://github.com/alexcolls/linkedin-spider/commit/4c7b90007bfb42409e8ddcba49dbf25a97723d03))
+
+
 ## v0.11.1 (2026-12-16)
 
 ### Bug Fixes
