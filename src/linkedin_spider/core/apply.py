@@ -521,7 +521,11 @@ def apply_to_job(
         )
 
         step = [(f.label, f.kind) for f in fields]
-        if not errored and step and step == last_step:
+        if step != last_step:
+            # A new step: errors it shows before anything is filled, like
+            # "This field is required", aren't about our answers
+            errored = []
+        elif not errored and step:
             # Next didn't move on, without saying why: the empty required
             # questions are what's holding it
             errored = [

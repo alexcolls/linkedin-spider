@@ -2,6 +2,7 @@
 
 import csv
 import importlib
+from dataclasses import replace
 from pathlib import Path
 from unittest.mock import MagicMock
 from urllib.parse import quote
@@ -487,6 +488,33 @@ class TestRejectedAnswers:
         assert counts["applied"] == 1
         assert "Enter a valid phone" in ask_user.call_args.args[0][0].question
         assert page.filled["Phone"] == "+34 600 000 000"
+
+    def test_errors_a_step_shows_before_it_is_filled_go_to_claude(self, claude):
+        known, _ = claude
+        known["LinkedIn profile"] = "https://www.linkedin.com/in/ana"
+        field = Field(
+            label="LinkedIn profile",
+            kind="text",
+            required=True,
+            error="This field is required",
+        )
+        ask_user = MagicMock()
+
+        class ErrorsFromTheStart(FakePage):
+            def fields(self):
+                # The page marks the empty field before anything is typed
+                return [
+                    replace(f, error="" if f.value else field.error)
+                    for f in super().fields()
+                ]
+
+        page = ErrorsFromTheStart([field], [])
+
+        counts = run(page, jobs(1), ask_user=ask_user)
+
+        assert counts["applied"] == 1
+        ask_user.assert_not_called()
+        assert page.filled["LinkedIn profile"] == "https://www.linkedin.com/in/ana"
 
     def test_answers_rejected_again_and_again_give_up(self, claude):
         page = FakePage([self.FIELD], [], errors=10)
