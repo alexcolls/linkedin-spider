@@ -960,8 +960,13 @@ const box = el.closest(
   'fieldset, [role="radiogroup"], [role="group"], .application-question');
 if (group) {
   if (box) {
-    // LinkedIn's current form puts the question in the paragraph before the group
-    const before = box.previousElementSibling;
+    // LinkedIn's current form puts the question in the paragraph before the
+    // group, sometimes with a note between them
+    let before = box.previousElementSibling;
+    while (before && before.tagName !== 'P'
+        && !before.querySelector('input, select, textarea')) {
+      before = before.previousElementSibling;
+    }
     label = text(box.querySelector('legend, .application-label'))
       || (before && before.tagName === 'P' ? text(before) : '')
       || byIds(box.getAttribute('aria-labelledby')) || box.getAttribute('aria-label')

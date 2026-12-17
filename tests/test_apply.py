@@ -1133,6 +1133,21 @@ def test_linkedin_options_are_read_from_beside_them(chrome, browser):
     assert [i.is_selected() for _, i in boxes.element] == [False, True, False]
 
 
+def test_a_question_with_a_note_under_it_is_read(chrome, browser):
+    browser.driver = chrome
+    page = (
+        "<div><p>Were you referred by a client?*</p><div><p>(<em>Note: customers"
+        " don't count</em>)</p></div>" + LINKEDIN_RADIOS.split("\n", 1)[1]
+    )
+    chrome.get("data:text/html;charset=utf-8," + quote(page))
+
+    radios = apply_module.collect_fields(chrome.find_element(By.TAG_NAME, "body"))[0]
+
+    assert radios.label == "Were you referred by a client?"
+    assert radios.options == ["Yes", "No"]
+    assert radios.required
+
+
 # What LinkedIn shows instead of the form once a day's applications are used up
 LIMIT_REACHED = """
 <main><a href="#" aria-label="Easy Apply to this job" data-view-name="job-apply-button"
