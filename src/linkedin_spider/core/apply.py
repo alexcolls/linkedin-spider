@@ -412,13 +412,14 @@ class Answerer:
             f"<saved_answers>\n{yaml.safe_dump(saved, allow_unicode=True)}"
             "</saved_answers>"
         )
-        questions = "\n".join(
-            f"- {f.label}"
+        asked = [
+            f.label
             + (f" (options: {' | '.join(f.options)})" if f.options else "")
             + (f" (a date: {f.format})" if f.format else "")
             + (f" (rejected: {f.value!r}, {f.error})" if f.value and f.error else "")
             for f in fields
-        )
+        ]
+        questions = "\n".join(f"- {question}" for question in asked)
         where = f" ({self.job.location})" if self.job.location else ""
         today = date.today().isoformat()
         result = ai.ask(
@@ -438,7 +439,9 @@ class Answerer:
                 f"it requires what you can't meet: {'; '.join(result.blockers)}"
             )
 
-        by_label = {_norm(f.label): f for f in fields}
+        # Claude may copy a question with what's in brackets after it, or without
+        by_label = {_norm(q): f for q, f in zip(asked, fields, strict=True)}
+        by_label.update({_norm(f.label): f for f in fields})
         answers = {}
         for item in result.answers:
             f = by_label.get(_norm(item.question))

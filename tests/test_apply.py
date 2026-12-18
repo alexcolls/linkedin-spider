@@ -485,6 +485,22 @@ class TestAnswers:
         assert page.filled == {}
         assert confirm.call_args.args[1] == {"Email": "ana@example.com"}
 
+    @pytest.mark.parametrize("copied", ["Start?", "Start? (a date: MM/DD/YYYY)"])
+    def test_a_question_copied_with_its_hint_is_the_same_one(self, monkeypatch, copied):
+        monkeypatch.setattr(
+            apply_module.ai,
+            "ask",
+            lambda *a, **k: FormAnswers(
+                answers=[FormAnswer(question=copied, answer="01/01/2027")], blockers=[]
+            ),
+        )
+        ask_user = MagicMock()
+        answerer = apply_module.Answerer(make_me(), Job(job_id="1"), ask_user)
+        start = Field(label="Start?", kind="date", required=True, format="MM/DD/YYYY")
+
+        assert answerer.answer([start]) == {"Start?": "01/01/2027"}
+        ask_user.assert_not_called()
+
 
 class TestRejectedAnswers:
     FIELD = Field(
