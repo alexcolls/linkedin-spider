@@ -13,7 +13,7 @@ For each job, the CV is attached and every question answered. A cover letter is 
 
 1. from `data/answers.yaml`, answers you've given before;
 2. otherwise by Claude, from your profile only, e.g. years of experience with a skill. Salary, notice period, visas and other personal questions are never guessed;
-3. otherwise you're asked, and your answer is saved for next time.
+3. otherwise you're asked, and your answer is saved for next time. Leave it empty and the job waits: the run ends by asking what its waiting jobs need in a few general questions, or run `linkedin-spider questions` any time. Your answers go in your notes, and the next run tries those jobs again.
 
 ## Before every Submit
 
