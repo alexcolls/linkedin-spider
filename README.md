@@ -214,7 +214,7 @@ For each job, the CV is attached and every question answered. A cover letter is 
 
 1. from `data/answers.yaml`, answers you've given before;
 2. otherwise by Claude, from your profile only, e.g. years of experience with a skill. Salary, notice period, visas and other personal questions are never guessed;
-3. otherwise you're asked, and your answer is saved for next time.
+3. otherwise you're asked, and your answer is saved for next time. Leave it empty and the job waits: the run ends by asking what its waiting jobs need in a few general questions, or run `linkedin-spider questions` any time. Your answers go in your notes, and the next run tries those jobs again.
 
 Before every Submit you see the answers and documents; press **v** to open the CV and cover letter that will be sent. Nothing is sent until you say yes. A run stops after 10 submitted applications.
 
@@ -276,6 +276,7 @@ Run `linkedin-spider` with no command for the chat (`/menu` there opens the clas
 | `applications [--check]` | List your applications and where each stands |
 | `inbox [--list]` | Draft replies to the LinkedIn messages waiting on you, and send them; `--list` shows what's answered and pending |
 | `notes` | Edit your notes: facts beyond your LinkedIn profile |
+| `questions` | Answer once what your waiting applications ask, kept in your notes |
 | `search <list> ["who"]` | Find people for a list through Google; `--urls` adds them from a file |
 | `scrape <list>` | Read the profiles a list found, best fit first |
 | `outreach <list> ["what you need"]` | Write to the people in a list: you send, change or decline each one; `--max` sends more than 10 |

@@ -344,6 +344,12 @@ def notes():
     _run(commands.run_notes)
 
 
+@app.command()
+def questions():
+    """Answer once what your waiting applications ask; it's kept in your notes."""
+    _run(commands.run_questions)
+
+
 LIST_HELP = "The list, e.g. doctors: kept in data/people/<list>.json"
 
 
