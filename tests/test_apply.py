@@ -105,7 +105,7 @@ def claude(monkeypatch):
 
     def ask(schema, system, messages, effort="medium"):
         asked = [
-            line[2:].split(" (options")[0]
+            line[2:].split(" (options")[0].split(" (rejected")[0]
             for line in messages[0]["content"].splitlines()
             if line.startswith("- ")
         ]
@@ -485,6 +485,40 @@ class TestAnswers:
         assert page.filled == {}
         assert confirm.call_args.args[1] == {"Email": "ana@example.com"}
 
+    @pytest.mark.parametrize("copied", ["Start?", "Start? (a date: MM/DD/YYYY)"])
+    def test_a_question_copied_with_its_hint_is_the_same_one(self, monkeypatch, copied):
+        monkeypatch.setattr(
+            apply_module.ai,
+            "ask",
+            lambda *a, **k: FormAnswers(
+                answers=[FormAnswer(question=copied, answer="01/01/2027")], blockers=[]
+            ),
+        )
+        ask_user = MagicMock()
+        answerer = apply_module.Answerer(make_me(), Job(job_id="1"), ask_user)
+        start = Field(label="Start?", kind="date", required=True, format="MM/DD/YYYY")
+
+        assert answerer.answer([start]) == {"Start?": "01/01/2027"}
+        ask_user.assert_not_called()
+
+    def test_claude_sees_the_posting_for_its_pay(self, monkeypatch):
+        seen = []
+
+        def ask(schema, system, messages, effort="medium"):
+            seen.append(messages[0]["content"])
+            return FormAnswers(
+                answers=[FormAnswer(question="Salary?", answer="90000")], blockers=[]
+            )
+
+        monkeypatch.setattr(apply_module.ai, "ask", ask)
+        job = Job(job_id="1", title="Engineer", description="Pay: CHF 90k to 110k")
+        answerer = apply_module.Answerer(make_me(), job, MagicMock())
+
+        answers = answerer.answer([Field(label="Salary?", kind="text", required=True)])
+
+        assert answers == {"Salary?": "90000"}
+        assert "<posting>\nPay: CHF 90k to 110k\n</posting>" in seen[0]
+
 
 class TestRejectedAnswers:
     FIELD = Field(
@@ -502,6 +536,33 @@ class TestRejectedAnswers:
         assert counts["applied"] == 1
         assert "Enter a valid phone" in ask_user.call_args.args[0][0].question
         assert page.filled["Phone"] == "+34 600 000 000"
+
+    def test_claude_writes_a_rejected_answer_another_way(self, claude, monkeypatch):
+        field = Field(
+            label="Notice period?", kind="text", required=True, error="Invalid input"
+        )
+        asked = []
+
+        def ask(schema, system, messages, effort="medium"):
+            asked.append(messages[0]["content"].splitlines()[-1])
+            answer = "14" if "rejected" in asked[-1] else "2 weeks"
+            return FormAnswers(
+                answers=[FormAnswer(question="Notice period?", answer=answer)],
+                blockers=[],
+            )
+
+        monkeypatch.setattr(apply_module.ai, "ask", ask)
+        ask_user = MagicMock()
+        page = FakePage([field], [], errors=1)
+
+        counts = run(page, jobs(1), ask_user=ask_user)
+
+        assert counts["applied"] == 1
+        assert page.filled["Notice period?"] == "14"
+        assert asked[1] == "- Notice period? (rejected: '2 weeks', Invalid input)"
+        ask_user.assert_not_called()
+        # Only good for this form: the next one may take words
+        assert not Path("data/answers.yaml").exists()
 
     def test_errors_a_step_shows_before_it_is_filled_go_to_claude(self, claude):
         known, _ = claude

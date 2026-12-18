@@ -17,6 +17,7 @@ Run `linkedin-spider` with no command for [the chat](/docs/chat/) (`/menu` there
 | `applications [--check]` | [List your applications](/docs/apply/#follow-up) and where each stands |
 | `inbox [--list]` | [Draft replies](/docs/apply/#follow-up) to the LinkedIn messages waiting on you, and send them; `--list` shows what's answered and pending |
 | `notes` | [Edit your notes](/docs/cv/#your-notes): facts beyond your LinkedIn profile |
+| `questions` | [Answer once](/docs/apply/#how-questions-are-answered) what your waiting applications ask, kept in your notes |
 | `search <list> ["who"]` | [Find people for a list](/docs/profiles/) through Google; `--urls` adds them from a file |
 | `scrape <list>` | Read the profiles a list found, best fit first |
 | `outreach <list> ["what you need"]` | Write to the people in a list: you send, change or decline each one; `--max` sends more than 10 |
