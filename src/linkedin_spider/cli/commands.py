@@ -16,7 +16,7 @@ from rich.table import Table
 
 from linkedin_spider import ai
 from linkedin_spider.cli import display
-from linkedin_spider.core import browser, messages, outreach, people
+from linkedin_spider.core import browser, messages, outreach, people, questions
 from linkedin_spider.core.applications import (
     applications,
     applied_job_ids,
@@ -772,7 +772,46 @@ def run_apply(
         or "Nothing done"
     )
     display.info(f"Every outcome is logged in {config.data_dir / 'applications.csv'}")
+
+    job_ids = [job.job_id for job in jobs]
+    waiting = questions.waiting_jobs(job_ids)
+    if waiting and auto:
+        display.info(
+            f"{len(waiting)} of these jobs wait on questions for you: "
+            "run `linkedin-spider questions` to answer them once"
+        )
+    elif waiting:
+        try:
+            run_questions(job_ids)
+        except ai.AIError as e:
+            # The applications went out all the same
+            display.warning(f"No questions for now: {e}")
     return counts
+
+
+def run_questions(job_ids: Optional[List[str]] = None) -> int:
+    """Ask what waiting applications need to know, once, and keep it in your notes."""
+    me = _require_me()
+    waiting = questions.waiting_jobs(job_ids)
+    if waiting:
+        display.info(f"Reading what {len(waiting)} waiting applications asked...")
+    to_ask = questions.open_questions(me, waiting)
+    if not to_ask:
+        display.info("No application is waiting on an answer from you")
+        return 0
+
+    display.info(
+        f"{len(to_ask)} questions your profile and notes don't answer. "
+        "Press Enter to leave one out."
+    )
+    # One at a time: what you've answered is kept if you stop halfway
+    kept = sum(questions.keep_answer(q, ask_user([q])[0]) for q in to_ask)
+    if kept:
+        display.success(
+            f"{kept} answers kept in {notes_path()}. The next apply run tries "
+            "those jobs again."
+        )
+    return kept
 
 
 def _pick_jobs_file() -> Optional[Path]:

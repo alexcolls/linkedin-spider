@@ -262,6 +262,9 @@ those to LinkedIn and run `linkedin-spider me --refresh`.
 """
 
 
+ANSWERS_HEADING = "## Answers to application questions"
+
+
 def notes_path() -> Path:
     return config.data_dir / "notes.md"
 
@@ -275,6 +278,19 @@ def load_notes() -> str:
     path = notes_path()
     text = path.read_text(encoding="utf-8") if path.exists() else ""
     return re.sub(r"<!--.*?-->", "", text, flags=re.DOTALL).strip()
+
+
+def add_note(fact: str) -> None:
+    """Add one fact to your notes, under a heading of its own."""
+    path = notes_path()
+    text = path.read_text(encoding="utf-8") if path.exists() else NOTES_TEMPLATE
+    if ANSWERS_HEADING not in text.splitlines():
+        text = f"{text.rstrip()}\n\n{ANSWERS_HEADING}\n"
+    before, after = text.split(f"{ANSWERS_HEADING}\n", 1)
+    create_private_file(path).write_text(
+        f"{before}{ANSWERS_HEADING}\n- {' '.join(fact.split())}\n{after}",
+        encoding="utf-8",
+    )
 
 
 def load_preferences() -> str:

@@ -850,7 +850,7 @@ def _waits_on_you(job: Job, saved: Set[str]) -> bool:
         return False
     logger.info(
         f"Left for later: {job.label or job.url} asks {'; '.join(left['questions'])}."
-        " Add the answer to your notes (linkedin-spider notes) to apply."
+        " Answer it once with `linkedin-spider questions` to apply."
     )
     return True
 

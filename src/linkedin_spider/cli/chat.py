@@ -63,6 +63,8 @@ class Step(BaseModel):
     - build_cvs: pages, docx, cover_letters, auto. For the newest jobs CSV.
     - apply: pages, cover_letters, external, auto. For the newest jobs CSV.
     - check_applications: none. Updates each application's status from LinkedIn.
+    - questions: none. Asks the user, once, what the forms of waiting applications
+      asked and their profile and notes don't say, and keeps it in their notes.
     - messages: auto. Drafts replies to the LinkedIn messages waiting on the user,
       asks them what it can't answer and remembers their choices.
     - search_profiles: list_name (required), request (who the list is for;
@@ -81,6 +83,7 @@ class Step(BaseModel):
         "build_cvs",
         "apply",
         "check_applications",
+        "questions",
         "messages",
         "search_profiles",
         "scrape_profiles",
@@ -157,6 +160,10 @@ def _check_applications(step: Step) -> str:
     return f"{len(rows)} applications: " + _counts(Counter(r["status"] for r in rows))
 
 
+def _questions(step: Step) -> str:
+    return f"{commands.run_questions()} answers kept in the user's notes"
+
+
 def _messages(step: Step) -> str:
     done = commands.run_inbox(step.auto)
     text = _counts({action: len(lines) for action, lines in done.items()})
@@ -199,6 +206,7 @@ RUNNERS: Dict[str, Callable[[Step], str]] = {
     "build_cvs": _build_cvs,
     "apply": _apply,
     "check_applications": _check_applications,
+    "questions": _questions,
     "messages": _messages,
     "search_profiles": _search_profiles,
     "scrape_profiles": _scrape_profiles,
@@ -537,6 +545,11 @@ jobs in the newest jobs CSV, building missing CVs on the way. The user confirms 
 every Submit unless auto is on. At most {MAX_APPLICATIONS_PER_RUN} applications per run.
 - check_applications: reads where each application stands on LinkedIn (viewed, \
 resume downloaded, rejected...) and remembers jobs applied to elsewhere.
+- questions: jobs are skipped when their form asks what the user's profile and \
+notes don't say. This asks the user those things once, in a few general \
+questions, and keeps the answers in their notes; the next apply tries the jobs \
+again. An apply run the user confirms ends with it; suggest it after an \
+automatic one that skipped jobs.
 - messages: drafts replies to the LinkedIn messages waiting on the user, from \
 their profile, notes, applications and the choices they asked it to remember. \
 What it can't answer it asks the user, and it remembers the choices that hold \
