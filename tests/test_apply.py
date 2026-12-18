@@ -105,7 +105,7 @@ def claude(monkeypatch):
 
     def ask(schema, system, messages, effort="medium"):
         asked = [
-            line[2:].split(" (options")[0]
+            line[2:].split(" (options")[0].split(" (rejected")[0]
             for line in messages[0]["content"].splitlines()
             if line.startswith("- ")
         ]
@@ -502,6 +502,33 @@ class TestRejectedAnswers:
         assert counts["applied"] == 1
         assert "Enter a valid phone" in ask_user.call_args.args[0][0].question
         assert page.filled["Phone"] == "+34 600 000 000"
+
+    def test_claude_writes_a_rejected_answer_another_way(self, claude, monkeypatch):
+        field = Field(
+            label="Notice period?", kind="text", required=True, error="Invalid input"
+        )
+        asked = []
+
+        def ask(schema, system, messages, effort="medium"):
+            asked.append(messages[0]["content"].splitlines()[-1])
+            answer = "14" if "rejected" in asked[-1] else "2 weeks"
+            return FormAnswers(
+                answers=[FormAnswer(question="Notice period?", answer=answer)],
+                blockers=[],
+            )
+
+        monkeypatch.setattr(apply_module.ai, "ask", ask)
+        ask_user = MagicMock()
+        page = FakePage([field], [], errors=1)
+
+        counts = run(page, jobs(1), ask_user=ask_user)
+
+        assert counts["applied"] == 1
+        assert page.filled["Notice period?"] == "14"
+        assert asked[1] == "- Notice period? (rejected: '2 weeks', Invalid input)"
+        ask_user.assert_not_called()
+        # Only good for this form: the next one may take words
+        assert not Path("data/answers.yaml").exists()
 
     def test_errors_a_step_shows_before_it_is_filled_go_to_claude(self, claude):
         known, _ = claude

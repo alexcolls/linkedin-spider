@@ -324,6 +324,9 @@ played a part. If the profile doesn't show it, answer null.
 profile's location and the notes.
 - A date is written the way its question shows, such as MM/DD/YYYY. A start \
 date counts the notice period from today.
+- A question marked "rejected": the form didn't take how that answer was \
+written. Say the same thing the way it wants. Where the error doesn't say how, \
+it wants a whole number: round years down, and give a notice period in days.
 - Anything the profile, notes and saved answers don't settle is null: salary, \
 notice period, start date, visa, work permit, relocation, demographic or \
 personal questions. Never guess; the candidate will be asked instead.
@@ -413,6 +416,7 @@ class Answerer:
             f"- {f.label}"
             + (f" (options: {' | '.join(f.options)})" if f.options else "")
             + (f" (a date: {f.format})" if f.format else "")
+            + (f" (rejected: {f.value!r}, {f.error})" if f.value and f.error else "")
             for f in fields
         )
         where = f" ({self.job.location})" if self.job.location else ""
@@ -442,6 +446,21 @@ class Answerer:
                 option = _match_option(f, item.answer)
                 if option is not None:
                     answers[f.label] = option
+        return answers
+
+    def correct(self, fields: List[Field]) -> Dict[str, str]:
+        """New answers for the ones the form rejected: Claude's, or else the user's."""
+        rejected = {f.label: f.value for f in fields if f.value}
+        answers: Dict[str, str] = {}
+        if rejected:
+            saved = {_norm(k): v for k, v in load_answers().items()}
+            again = self._ask_claude([f for f in fields if f.value], saved)
+            answers = {
+                label: answer
+                for label, answer in again.items()
+                if _norm(answer) != _norm(rejected[label])
+            }
+        answers.update(self.ask_person([f for f in fields if f.label not in answers]))
         return answers
 
     def ask_person(self, fields: List[Field]) -> Dict[str, str]:
@@ -547,9 +566,10 @@ def apply_to_job(
         last_step = step
 
         if errored:
-            # The form rejected answers on this step: the user decides, once
+            # The form rejected answers on this step: Claude writes them another
+            # way, once, and then the user decides
             error_rounds += 1
-            if error_rounds > 2:
+            if error_rounds > 3:
                 why = "it kept rejecting " + "; ".join(
                     f"{f.label} ({f.error})" for f in errored
                 )
@@ -562,7 +582,8 @@ def apply_to_job(
             }
             given_again.update(lost)
             rest = [f for f in errored if f.label not in lost]
-            answers = {**lost, **(answerer.ask_person(rest) if rest else {})}
+            decide = answerer.correct if error_rounds == 1 else answerer.ask_person
+            answers = {**lost, **(decide(rest) if rest else {})}
         else:
             error_rounds = 0
             answers = answerer.answer(fields)
