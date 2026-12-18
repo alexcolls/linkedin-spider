@@ -501,6 +501,24 @@ class TestAnswers:
         assert answerer.answer([start]) == {"Start?": "01/01/2027"}
         ask_user.assert_not_called()
 
+    def test_claude_sees_the_posting_for_its_pay(self, monkeypatch):
+        seen = []
+
+        def ask(schema, system, messages, effort="medium"):
+            seen.append(messages[0]["content"])
+            return FormAnswers(
+                answers=[FormAnswer(question="Salary?", answer="90000")], blockers=[]
+            )
+
+        monkeypatch.setattr(apply_module.ai, "ask", ask)
+        job = Job(job_id="1", title="Engineer", description="Pay: CHF 90k to 110k")
+        answerer = apply_module.Answerer(make_me(), job, MagicMock())
+
+        answers = answerer.answer([Field(label="Salary?", kind="text", required=True)])
+
+        assert answers == {"Salary?": "90000"}
+        assert "<posting>\nPay: CHF 90k to 110k\n</posting>" in seen[0]
+
 
 class TestRejectedAnswers:
     FIELD = Field(
