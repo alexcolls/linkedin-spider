@@ -8,6 +8,14 @@ From 0.5.0, entries are written by python-semantic-release from Conventional Com
 
 <!-- version list -->
 
+## v0.12.1 (2026-12-17)
+
+### Bug Fixes
+
+- **apply**: Answer LinkedIn's date picker in its own format
+  ([`09ff876`](https://github.com/alexcolls/linkedin-spider/commit/09ff8769a3c68840fbff1f7d66e143608959b76f))
+
+
 ## v0.12.0 (2026-12-17)
 
 ### Bug Fixes
