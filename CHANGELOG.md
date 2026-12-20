@@ -8,6 +8,33 @@ From 0.5.0, entries are written by python-semantic-release from Conventional Com
 
 <!-- version list -->
 
+## v0.13.0 (2026-12-18)
+
+### Bug Fixes
+
+- **apply**: Let Claude rewrite an answer the form rejected
+  ([`8d213e5`](https://github.com/alexcolls/linkedin-spider/commit/8d213e5e639c2fc94084e60a8d7ca4947edfab10))
+
+- **apply**: Recognise a question Claude copies with its hint
+  ([`9897955`](https://github.com/alexcolls/linkedin-spider/commit/989795515f10b6117ec48cb779c02b8912cd7acc))
+
+### Documentation
+
+- Explain the questions command
+  ([`4ab02cb`](https://github.com/alexcolls/linkedin-spider/commit/4ab02cb4a274dd452dbf9858bf82829fab8f93b2))
+
+- **web**: Explain the questions command
+  ([`f5a0f38`](https://github.com/alexcolls/linkedin-spider/commit/f5a0f386a132ee534a7ce35567de41cb0dc2e755))
+
+### Features
+
+- Ask once what waiting applications need to know
+  ([`7801f22`](https://github.com/alexcolls/linkedin-spider/commit/7801f22d85bea3fc529cfa9b5d082e684cd069cf))
+
+- **apply**: Set a salary your notes' way, from the job's country and pay
+  ([`6aff2ef`](https://github.com/alexcolls/linkedin-spider/commit/6aff2efe907ae3ed746603247efea5183a90c3bc))
+
+
 ## v0.12.1 (2026-12-17)
 
 ### Bug Fixes

@@ -166,12 +166,13 @@ def _norm(text: str) -> str:
     return " ".join(text.split()).casefold()
 
 
+# "cover" alone is in "recovery" and "coverage"; ids say "coverLetter"
+COVER_LETTER = r"(cover(ing)?[\s_-]*(letter|note)|carta de presentaci\w*)"
+
+
 def is_cover_letter(text: str) -> bool:
     """Whether a field or button is about a cover letter."""
-    # "cover" alone is in "recovery" and "coverage"; ids say "coverLetter"
-    return bool(
-        re.search(r"cover(ing)?[\s_-]*(letter|note)|carta de presentaci", text, re.I)
-    )
+    return bool(re.search(COVER_LETTER, text, re.I))
 
 
 class EasyApplyLimit(SessionBlocked):
@@ -542,8 +543,13 @@ def apply_to_job(
     kind = page.open(job)
     if kind == "applied":
         return "already_applied"
+    if kind == "external":
+        return "external"
     if kind != "easy":
-        return "external" if kind == "external" else "skipped"
+        logger.info(
+            f"Skipped {job.label or job.url}: no Apply button, it may be closed"
+        )
+        return "skipped"
 
     page.upload(documents)
     filled: Dict[str, str] = {}
@@ -966,17 +972,33 @@ def _apply_one(
         _try_discard(page)
         return "skipped", cv_path
     except Exception as e:
-        logger.error(f"Failed on {job.label or job.url}: {e}")
         _try_discard(page)
-        return "skipped", cv_path
+        if not (sent and _went_out(page, job)):
+            logger.error(f"Failed on {job.label or job.url}: {e}")
+            return "skipped", cv_path
+        status = "already_applied"
 
     if status == "already_applied" and sent:
-        # Chrome went down on Submit, after the application went out
+        # Chrome went down on Submit after the application went out, or you
+        # pressed Submit in the browser window yourself
         logger.info(f"✅ {job.label or job.url}: the application went through")
         status = "applied"
     if status == "applied":
         record(job, sent.get("answers", {}), sent.get("documents", []))
     return status, cv_path
+
+
+def _went_out(page: ApplyPage, job: Job) -> bool:
+    """Whether the job page shows an application whose Submit failed here."""
+    try:
+        if page.open(job) == "applied":
+            return True
+    except (SessionBlocked, *BROWSER_GONE):
+        raise
+    except Exception as e:
+        logger.debug(f"Couldn't check {job.label or job.url}: {e}")
+    _try_discard(page)
+    return False
 
 
 def _try_discard(page: ApplyPage):
@@ -1493,7 +1515,9 @@ class LinkedInApplyPage:
         uploaded = False
         for button in visible_buttons(dialog, UPLOAD_BUTTONS, UPLOAD_WORDS):
             if is_cover_letter(button.text):
-                document = documents.letter()
+                # The star is on the heading over the button: "Cover letter*"
+                starred = re.search(rf"{COVER_LETTER}\s*\*", dialog.text, re.I)
+                document = documents.letter(required=bool(starred))
             else:
                 document = None if uploaded else documents.cv
             if document is None:
