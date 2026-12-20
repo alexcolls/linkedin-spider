@@ -656,6 +656,21 @@ class TestStopping:
         assert counts["applied"] == 2
         assert browser.start.call_count == 2
 
+    @pytest.mark.parametrize("went_out", [True, False])
+    def test_a_failed_submit_is_checked_on_the_job_page(self, claude, went_out):
+        class SubmittedByHand(FakePage):
+            def submit(self):
+                # Pressing Submit in the browser window leaves no button to click
+                self.kind = "applied" if went_out else "easy"
+                raise RuntimeError("No submit button on this step")
+
+        page = SubmittedByHand()
+
+        run(page, jobs(1))
+
+        assert page.opened == ["0", "0"]
+        assert logged() == [("0", "applied" if went_out else "skipped")]
+
     def test_after_the_daily_limit_no_cvs_are_written_until_tomorrow(
         self, monkeypatch, claude
     ):

@@ -972,17 +972,33 @@ def _apply_one(
         _try_discard(page)
         return "skipped", cv_path
     except Exception as e:
-        logger.error(f"Failed on {job.label or job.url}: {e}")
         _try_discard(page)
-        return "skipped", cv_path
+        if not (sent and _went_out(page, job)):
+            logger.error(f"Failed on {job.label or job.url}: {e}")
+            return "skipped", cv_path
+        status = "already_applied"
 
     if status == "already_applied" and sent:
-        # Chrome went down on Submit, after the application went out
+        # Chrome went down on Submit after the application went out, or you
+        # pressed Submit in the browser window yourself
         logger.info(f"✅ {job.label or job.url}: the application went through")
         status = "applied"
     if status == "applied":
         record(job, sent.get("answers", {}), sent.get("documents", []))
     return status, cv_path
+
+
+def _went_out(page: ApplyPage, job: Job) -> bool:
+    """Whether the job page shows an application whose Submit failed here."""
+    try:
+        if page.open(job) == "applied":
+            return True
+    except (SessionBlocked, *BROWSER_GONE):
+        raise
+    except Exception as e:
+        logger.debug(f"Couldn't check {job.label or job.url}: {e}")
+    _try_discard(page)
+    return False
 
 
 def _try_discard(page: ApplyPage):
