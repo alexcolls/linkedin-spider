@@ -940,6 +940,26 @@ class TestCoverLetters:
         build.assert_called_once()
         assert required.filled == {"Cover letter": "Dear team, ..."}
 
+    @pytest.mark.parametrize("heading, written", [("*", True), (" (optional)", False)])
+    def test_an_upload_button_gets_a_letter_when_the_form_needs_one(
+        self, browser, monkeypatch, heading, written
+    ):
+        monkeypatch.setattr(apply_module.time, "sleep", lambda seconds: None)
+        buttons = [
+            MagicMock(text="Upload resume"),
+            MagicMock(text="Upload cover letter"),
+        ]
+        monkeypatch.setattr(apply_module, "visible_buttons", lambda *a: buttons)
+        dialog = MagicMock(text=f"Resume*\nCover letter{heading}\nUpload cover letter")
+        write = MagicMock(return_value=Path("letter.pdf"))
+        documents = apply_module.Documents(CV, write_letter=write, only_required=True)
+
+        page = apply_module.LinkedInApplyPage()
+        assert page._upload_with_buttons(dialog, documents)
+
+        assert write.called == written
+        assert buttons[1].click.called == written
+
     def test_no_letter_unless_asked(self, monkeypatch, claude):
         build = MagicMock()
         monkeypatch.setattr(apply_module, "build_cover_letter", build)

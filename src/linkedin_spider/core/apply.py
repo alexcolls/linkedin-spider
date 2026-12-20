@@ -166,12 +166,13 @@ def _norm(text: str) -> str:
     return " ".join(text.split()).casefold()
 
 
+# "cover" alone is in "recovery" and "coverage"; ids say "coverLetter"
+COVER_LETTER = r"(cover(ing)?[\s_-]*(letter|note)|carta de presentaci\w*)"
+
+
 def is_cover_letter(text: str) -> bool:
     """Whether a field or button is about a cover letter."""
-    # "cover" alone is in "recovery" and "coverage"; ids say "coverLetter"
-    return bool(
-        re.search(r"cover(ing)?[\s_-]*(letter|note)|carta de presentaci", text, re.I)
-    )
+    return bool(re.search(COVER_LETTER, text, re.I))
 
 
 class EasyApplyLimit(SessionBlocked):
@@ -1498,7 +1499,9 @@ class LinkedInApplyPage:
         uploaded = False
         for button in visible_buttons(dialog, UPLOAD_BUTTONS, UPLOAD_WORDS):
             if is_cover_letter(button.text):
-                document = documents.letter()
+                # The star is on the heading over the button: "Cover letter*"
+                starred = re.search(rf"{COVER_LETTER}\s*\*", dialog.text, re.I)
+                document = documents.letter(required=bool(starred))
             else:
                 document = None if uploaded else documents.cv
             if document is None:
