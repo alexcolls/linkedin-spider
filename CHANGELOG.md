@@ -8,6 +8,20 @@ From 0.5.0, entries are written by python-semantic-release from Conventional Com
 
 <!-- version list -->
 
+## v0.13.1 (2026-12-20)
+
+### Bug Fixes
+
+- **apply**: Log an application as sent when only Submit seemed to fail
+  ([`d9a0850`](https://github.com/alexcolls/linkedin-spider/commit/d9a08502033e8b76a095fe562841c5af674c933d))
+
+- **apply**: Say when a job has no Apply button
+  ([`4adc710`](https://github.com/alexcolls/linkedin-spider/commit/4adc7107f267d2a2b05af0acf0cf45a22e2b8e86))
+
+- **apply**: Write a cover letter when its upload button is required
+  ([`2dbdb78`](https://github.com/alexcolls/linkedin-spider/commit/2dbdb7887ec1af6b216f9e89ab6dbf122a4169a8))
+
+
 ## v0.13.0 (2026-12-18)
 
 ### Bug Fixes
