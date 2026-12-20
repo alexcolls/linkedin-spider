@@ -542,8 +542,13 @@ def apply_to_job(
     kind = page.open(job)
     if kind == "applied":
         return "already_applied"
+    if kind == "external":
+        return "external"
     if kind != "easy":
-        return "external" if kind == "external" else "skipped"
+        logger.info(
+            f"Skipped {job.label or job.url}: no Apply button, it may be closed"
+        )
+        return "skipped"
 
     page.upload(documents)
     filled: Dict[str, str] = {}
