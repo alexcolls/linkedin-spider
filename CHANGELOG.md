@@ -8,6 +8,14 @@ From 0.5.0, entries are written by python-semantic-release from Conventional Com
 
 <!-- version list -->
 
+## v0.13.2 (2026-12-21)
+
+### Bug Fixes
+
+- **apply**: Leave optional questions empty when your notes say required only
+  ([`d16ca57`](https://github.com/alexcolls/linkedin-spider/commit/d16ca572e8cad3e96c943cbfe91335a70dc2c142))
+
+
 ## v0.13.1 (2026-12-20)
 
 ### Bug Fixes
