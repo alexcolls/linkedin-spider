@@ -328,6 +328,8 @@ date counts the notice period from today.
 - A question marked "rejected": the form didn't take how that answer was \
 written. Say the same thing the way it wants. Where the error doesn't say how, \
 it wants a whole number: round years down, and give a notice period in days.
+- A question marked "optional" can be left out: null for anything the notes say \
+to give only when it's required, such as a street address.
 - A salary follows what the notes say about setting it, for the job's country, \
 role and the range its posting gives. Work it out as one figure in the currency \
 and period the question asks for.
@@ -423,6 +425,7 @@ class Answerer:
             f.label
             + (f" (options: {' | '.join(f.options)})" if f.options else "")
             + (f" (a date: {f.format})" if f.format else "")
+            + ("" if f.required or f.error else " (optional)")
             + (f" (rejected: {f.value!r}, {f.error})" if f.value and f.error else "")
             for f in fields
         ]
