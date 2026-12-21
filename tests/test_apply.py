@@ -114,7 +114,10 @@ def claude(monkeypatch):
             return schema(questions=[q for q in asked if "this job" in q])
         calls.append(asked)
         return FormAnswers(
-            answers=[FormAnswer(question=q, answer=known.get(q)) for q in asked],
+            answers=[
+                FormAnswer(question=q, answer=known.get(q.removesuffix(" (optional)")))
+                for q in asked
+            ],
             blockers=[],
         )
 
@@ -425,6 +428,20 @@ class TestAnswers:
 
         ask_user.assert_not_called()
         assert page.filled == {}
+
+    def test_claude_knows_which_questions_are_optional(self, claude):
+        known, calls = claude
+        known["Street?"] = "Main St 1"
+        page = FakePage(
+            [
+                Field(label="City?", kind="text", required=True),
+                Field(label="Street?", kind="text"),
+            ]
+        )
+
+        run(page, jobs(1), ask_user=MagicMock(return_value=["Springfield"]))
+
+        assert calls == [["City?", "Street? (optional)"]]
 
     def test_claude_must_pick_a_real_option(self, claude):
         known, _ = claude
