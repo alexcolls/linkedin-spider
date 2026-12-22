@@ -36,7 +36,17 @@ Work in a folder of its own: your settings, credentials and results live there.
 	linkedin-spider doctor
 	```
 
-	`doctor` makes no calls to LinkedIn or Claude, and tells you how to fix anything it finds.
+	```
+	✓ .env           found in /home/you/job-hunt
+	✓ config.yaml    found in /home/you/job-hunt
+	✓ Data folder    /home/you/.local/share/linkedin-spider/data
+	✓ LinkedIn login you@example.com
+	✓ Claude         API key set, model claude-opus-5-5
+	✓ Chrome         chrome 143.0.7499.40, chromedriver 143.0.7499.40
+	✓ All set
+	```
+
+	`doctor` makes no calls to LinkedIn or Claude, and tells you how to fix anything it finds: `⚠` means a feature needs that setup, `✗` must be fixed first.
 
 4. Open the chat.
 
@@ -44,14 +54,30 @@ Work in a folder of its own: your settings, credentials and results live there.
 	linkedin-spider
 	```
 
-	Say what you want, for example:
+	The first time, it shows what's set up and suggests where to start:
 
 	```
-	› Read my LinkedIn profile
-	› Find remote Python backend jobs in Spain posted this week
-	› Build CVs and cover letters for the best 5 jobs, then apply
+	╭───────────────────────────── 🕷  LinkedIn Spider ──────────────────────────────╮
+	│                                                                               │
+	│  Welcome to LinkedIn Spider! Tell me what you're after and I'll set up a      │
+	│  task for you to confirm.                                                     │
+	│                                                                               │
+	│  ○ profile  ○ no jobs yet  ○ 0 CVs  ✓ 0 applications  · claude-opus-5-5       │
+	│  Start with: read my LinkedIn profile                                         │
+	│                                                                               │
+	│  Try                                                                          │
+	│    › "Read my LinkedIn profile"                                               │
+	│    › "Find remote Python backend jobs in Spain posted this week"              │
+	│    › "Build CVs and cover letters for the best 5 jobs, then apply"            │
+	│    › "Check my applications and answer my LinkedIn messages"                  │
+	│                                                                               │
+	│  /status  /task  /stop  /menu  /login  /clear  /help  /exit                   │
+	│                                                                               │
+	╰───────────────────────────────────────────────────────────────────────────────╯
 	```
+
+	Say what you want in your own words. Claude proposes a task, and nothing runs until you say yes.
 
 </Steps>
 
-Next, read how [the chat](/docs/chat/) runs tasks, or go step by step through the [job hunter](/docs/jobs/).
+Next, follow the [walkthrough of a first job hunt](/docs/first-job-hunt/), read how [the chat](/docs/chat/) runs tasks, or pick a [recipe](/docs/recipes/).

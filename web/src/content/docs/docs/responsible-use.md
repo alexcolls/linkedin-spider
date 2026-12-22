@@ -1,11 +1,56 @@
 ---
 title: Responsible use
-description: LinkedIn's terms, personal data, and what reaches real people. Read this before you start.
+description: LinkedIn's terms, the limits built in, personal data, and what reaches real people. Read this before you start.
 ---
 
-- **LinkedIn's terms** prohibit automated access, and using this tool can get your account restricted. You're responsible for how you use it. Keep the delays.
-- **Personal data:** scraped profiles are personal data. Laws such as GDPR and CCPA may apply to collecting, storing and using them, even when the profile is public.
-- **Applications, messages and connection requests reach real people.** Read each CV, answer and message before you confirm, and only send what you'd send by hand. Outreach is for people your request is relevant to, not bulk messaging. Respect a no, and don't write again to someone who didn't answer. Automatic mode skips that check, so only turn it on once you trust what it sends.
-- **AI-written documents** are drafted from your profile and checked against it, but you're responsible for what you send. Keep `data/me.json` accurate.
+linkedin-spider acts on LinkedIn as you, and what it sends reaches real people. These are the rules it's built around, and the ones it relies on you to keep.
+
+## LinkedIn's terms
+
+LinkedIn's terms prohibit automated access, and using this tool can get your account restricted. **You're responsible for how you use it.**
+
+## The limits built in
+
+linkedin-spider runs in a real, visible browser, at a human pace, and caps what each run can do:
+
+| What | Limit |
+|---|---|
+| Wait between pages | 10–25 seconds, at random (`scraper.min_delay` / `max_delay`) |
+| Applications | 10 per run |
+| Replies to messages | 10 per run |
+| Outreach messages and requests | 10 per run by default, at most 100 |
+| Connection requests | 100 in 7 days, across all your lists, or fewer if LinkedIn says so |
+| Profiles read | 50 per `scrape` run by default |
+
+Keep the delays. Lowering them is the fastest way to have your account restricted. Don't run several copies at once, because they share one LinkedIn session.
+
+## Personal data
+
+Profiles are personal data, even when they're public. Laws such as GDPR and CCPA may apply to collecting, storing and using them. If they apply to you:
+
+- **Collect only what you need.** Build a list for a purpose you can name ("15 minutes of feedback from clinic owners"), not to collect profiles.
+- **Keep it safe.** Your data folder is readable only by your user. Don't copy lists to shared drives or send them to others.
+- **Delete what you no longer need.** Delete a list with its file, `data/people/<list>.json`. To honour someone's request to delete their data, remove their entry from every list file. That also removes the record that they were contacted, so don't add them again.
+
+Your own data (your profile, notes, applications and messages) stays on your machine, except what's sent to Claude to write and check documents. See [Where does my data go?](/docs/faq/#where-does-my-data-go)
+
+## Reaching real people
+
+Applications, messages and connection requests go out from your account, in your name.
+
+- **Read before you confirm.** Read each CV, answer and message, and only send what you'd send by hand. Press `v` before Submit to open the exact documents.
+- **Write only to people your request is relevant to.** Outreach is for a specific need, not bulk messaging or advertising.
+- **Respect a no.** Answer "no, never contact them" for anyone who shouldn't hear from you, and don't write again to someone who didn't answer.
+- **Apply only to jobs you'd take.** Every application takes a recruiter's time. Use `--min-fit` to keep to the jobs that fit.
+
+## AI-written documents
+
+CVs, cover letters, answers and replies are drafted by Claude from your profile and notes, and checked against your profile. You're still responsible for what you send. Keep `data/me.json` and `data/notes.md` accurate. Correct anything wrong before you approve it, and don't approve claims you can't back up in an interview.
+
+## Automatic mode
+
+Automatic mode (`apply --auto`, `inbox --auto`, or `apply.auto` / `messages.auto` in `config.yaml`) skips the previews and confirmations above. Only turn it on once you've read enough of what linkedin-spider produces to trust it, and check `data/applications.csv` and `data/conversations.json` afterwards.
+
+---
 
 LinkedIn Spider is not affiliated with, endorsed or sponsored by LinkedIn Corporation. LinkedIn is a trademark of LinkedIn Corporation.
