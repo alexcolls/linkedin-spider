@@ -4,10 +4,11 @@ A 1st-degree connection gets a message. Anyone else gets InMail while LinkedIn
 lets you send it (Premium, or a free message to an open profile), else a
 connection request with a short note, or with no note once LinkedIn's monthly
 notes are used up. Whoever accepts a request gets a message in a later run.
-You see every draft and say yes, no (they're never shown again) or what to change.
-Changes are kept with the list, so its later drafts follow them. A run sends at
-most MAX_OUTREACH_PER_RUN unless told otherwise, connection requests stop at
-MAX_INVITES_PER_WEEK in 7 days, and nobody is contacted twice, from any list.
+You see every draft and say yes, no (they're never shown again) or what to change,
+unless the review says yes by itself (automatic mode). Changes are kept with the
+list, so its later drafts follow them. A run sends at most MAX_OUTREACH_PER_RUN
+unless told otherwise, connection requests stop at MAX_INVITES_PER_WEEK in 7 days,
+and nobody is contacted twice, from any list.
 """
 
 import re

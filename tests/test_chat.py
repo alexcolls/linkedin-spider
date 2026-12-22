@@ -312,3 +312,15 @@ def test_new_steps_check_applications_and_answer_messages(monkeypatch):
     assert replied == "1 sent, 1 left; left for the user: B: call"
     inbox.assert_called_once_with(True)
     assert "sends real messages" in chat.describe(chat.Step(action="messages"))
+
+
+def test_outreach_can_be_automatic(monkeypatch):
+    outreach = MagicMock(return_value={"sent": 2})
+    monkeypatch.setattr(chat.commands, "run_outreach", outreach)
+
+    done = chat.RUNNERS["outreach"](
+        chat.Step(action="outreach", list_name="investors", auto=True)
+    )
+
+    outreach.assert_called_once_with("investors", "", 6, auto=True)
+    assert done.startswith("2 sent")

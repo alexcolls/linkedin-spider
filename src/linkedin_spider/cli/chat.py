@@ -73,8 +73,8 @@ class Step(BaseModel):
     - scrape_profiles: list_name (required), max_results (profiles to read),
       min_fit. Reads the profiles the list has found.
     - outreach: list_name (required), request (what the user needs from them;
-      required unless the list has a goal), min_fit. Drafts a message to each
-      person, sent once the user says yes.
+      required unless the list has a goal), min_fit, auto. Drafts a message to
+      each person, sent once the user says yes (by itself with auto).
     """
 
     action: Literal[
@@ -116,7 +116,8 @@ class Step(BaseModel):
     auto: Optional[bool] = Field(
         None,
         description="No previews or confirmations: submits applications, or sends "
-        "replies, by itself (default: from config). Only when the user asked for it.",
+        "replies or outreach, by itself (default: from config). Only when the user "
+        "asked for it.",
     )
 
 
@@ -191,7 +192,10 @@ def _scrape_profiles(step: Step) -> str:
 
 def _outreach(step: Step) -> str:
     counts = commands.run_outreach(
-        step.list_name, step.request, 6 if step.min_fit is None else step.min_fit
+        step.list_name,
+        step.request,
+        6 if step.min_fit is None else step.min_fit,
+        auto=step.auto,
     )
     return f"{_counts(counts)} in {_list(step)}"
 
@@ -441,6 +445,7 @@ def status_data() -> Dict[str, Any]:
         "settings": {
             "auto_apply": config.auto_apply,
             "auto_reply": config.auto_reply,
+            "auto_outreach": config.auto_outreach,
             "cover_letters": config.cover_letters,
             "cv_design": config.cv_design,
             "cv_review": config.cv_review,

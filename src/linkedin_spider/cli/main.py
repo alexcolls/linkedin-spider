@@ -351,6 +351,10 @@ def questions():
 
 
 LIST_HELP = "The list, e.g. doctors: kept in data/people/<list>.json"
+AUTO_OUTREACH_HELP = (
+    "No human in the loop: sends each draft without showing it, unless Claude "
+    "would skip that person (default: outreach.auto)"
+)
 
 
 @app.command()
@@ -411,9 +415,12 @@ def outreach(
         max=100,
         help="Most to send this run. Connection requests stop at 100 a week anyway.",
     ),
+    auto: Optional[bool] = typer.Option(
+        None, "--auto/--no-auto", help=AUTO_OUTREACH_HELP
+    ),
 ):
     """Write to the people in a list: a message to connections, InMail or a request with a note to others. You confirm each one."""
-    _run(lambda: commands.run_outreach(name, goal, min_fit, most))
+    _run(lambda: commands.run_outreach(name, goal, min_fit, most, auto))
 
 
 @app.command()

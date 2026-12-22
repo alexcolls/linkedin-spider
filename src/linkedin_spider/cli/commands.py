@@ -174,20 +174,35 @@ def _review_outreach(
     )
 
 
+def _auto_review(
+    entry: people.Entry, draft: outreach.Draft, channel: people.Channel
+) -> str:
+    """Automatic mode: send every draft, unless Claude would skip that person."""
+    if draft.skip:
+        who = entry.profile.name if entry.profile else entry.url
+        logger.info(f"Not contacting {who}: {draft.skip}")
+        return "no"
+    return "yes"
+
+
 def run_outreach(
     name: str,
     goal: str = "",
     min_fit: int = 6,
     most: int = outreach.MAX_OUTREACH_PER_RUN,
+    auto: Optional[bool] = None,
 ) -> Dict[str, int]:
     """Write to the people in a list, one draft at a time for you to send."""
     me = _require_me()
+    auto = config.auto_outreach if auto is None else auto
+    shown = "without showing you" if auto else "and you see each one first"
     display.warning(
-        "⚠️  This sends real messages, InMail and connection requests from your LinkedIn "
-        f"account. You see each one first, up to {most} this run and "
+        "⚠️  This sends real messages, InMail and connection requests from your "
+        f"LinkedIn account, {shown}: up to {most} this run and "
         f"{outreach.MAX_INVITES_PER_WEEK} connection requests a week."
     )
-    counts = outreach.reach_out(name, me, _review_outreach, goal, min_fit, most)
+    review = _auto_review if auto else _review_outreach
+    counts = outreach.reach_out(name, me, review, goal, min_fit, most)
     display.success(
         f"{counts['sent']} sent, {counts['declined']} you declined, "
         f"{counts['skipped']} left for later"

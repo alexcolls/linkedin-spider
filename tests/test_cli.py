@@ -153,6 +153,16 @@ class TestReviewingOutreach:
         assert "without a note" in captured.get()
 
 
+class TestAutomaticOutreach:
+    def test_sends_unless_claude_would_skip(self):
+        entry = people.Entry(url=URL, profile=person())
+        draft = commands.outreach.Draft(text="Hola", hook="Clínica", skip="")
+
+        assert commands._auto_review(entry, draft, "invite") == "yes"
+        draft.skip = "Not an investor"
+        assert commands._auto_review(entry, draft, "inmail") == "no"
+
+
 class TestUntrustedText:
     NAME = "Bob [/x] [red]Smith"
 
