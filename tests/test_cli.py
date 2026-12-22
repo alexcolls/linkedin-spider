@@ -163,6 +163,33 @@ class TestAutomaticOutreach:
         assert commands._auto_review(entry, draft, "inmail") == "no"
 
 
+class TestCampaign:
+    def test_asks_once_then_searches_reads_and_writes(self, monkeypatch):
+        monkeypatch.setattr(commands, "_require_me", lambda: None)
+        monkeypatch.setattr(commands.display, "confirm", lambda *a, **k: True)
+        brief = people.Brief(
+            questions=[], summary="Seed VCs", audience="Seed VCs", goal="A call"
+        )
+        plan = MagicMock(return_value=brief)
+        monkeypatch.setattr(commands.people, "plan_campaign", plan)
+        steps = MagicMock()
+        steps.outreach.return_value = {"sent": 3}
+        monkeypatch.setattr(commands, "run_search_people", steps.search)
+        monkeypatch.setattr(commands, "run_scrape_people", steps.scrape)
+        monkeypatch.setattr(commands, "run_outreach", steps.outreach)
+
+        assert commands.run_campaign("investors", "seed", auto=True) == {"sent": 3}
+        # Run again, it carries on with what it was told
+        commands.run_campaign("investors", auto=True)
+
+        plan.assert_called_once()
+        kept = people.load_list("investors")
+        assert (kept.audience, kept.goal) == ("Seed VCs", "A call")
+        steps.search.assert_called_with("investors", "Seed VCs", confirm=False)
+        steps.scrape.assert_called_with("investors", max_profiles=20)
+        steps.outreach.assert_called_with("investors", most=10, auto=True)
+
+
 class TestUntrustedText:
     NAME = "Bob [/x] [red]Smith"
 

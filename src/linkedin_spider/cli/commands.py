@@ -2,6 +2,7 @@
 
 import os
 import shlex
+import shutil
 import subprocess
 import sys
 import webbrowser
@@ -215,6 +216,61 @@ def run_outreach(
     display.info(
         f"Who was contacted, and what they were sent, is kept in "
         f"{people.list_path(name)}"
+    )
+    return counts
+
+
+def run_campaign(
+    kind: str,
+    request: str = "",
+    auto: Optional[bool] = None,
+    most: int = outreach.MAX_OUTREACH_PER_RUN,
+    list_name: Optional[str] = None,
+    yes: bool = False,
+) -> Dict[str, int]:
+    """
+    Find investors or clients and write to them: Claude asks what it needs to
+    know, then the list is searched, read and contacted. Run again, it carries on:
+    people who accepted get their message, and the next ones are contacted.
+    """
+    me = _require_me()
+    auto = config.auto_outreach if auto is None else auto
+    name = list_name or kind
+    kept = people.load_list(name)
+    if request.strip() or not (kept.audience and kept.goal):
+        brief = people.plan_campaign(kind, request, me, ask_user)
+        lines = [
+            f"[bold]{escape(brief.summary)}[/bold]",
+            "",
+            f"[dim]Who:[/dim] {escape(brief.audience)}",
+            f"[dim]What you ask them:[/dim] {escape(brief.goal)}",
+        ]
+        display.console.print(
+            Panel("\n".join(lines), title=f"{kind}: {name}", border_style="cyan")
+        )
+        if not yes and not display.confirm("Look for them like this?", default=True):
+            display.info("Nothing done. Run it again with more details.")
+            return {}
+        kept.audience, kept.goal = brief.audience, brief.goal
+        people.save_list(name, kept)
+
+    # Search only when the people found so far are running out
+    left = len(outreach.to_contact(kept, 6))
+    if left + len(people.to_read(kept, 5)) < most:
+        run_search_people(name, kept.audience, confirm=not (auto or yes))
+    if left < most:
+        run_scrape_people(name, max_profiles=(most - left) * 2)
+
+    counts = run_outreach(name, most=most, auto=auto)
+    # cron has a short PATH and no screen for Chrome
+    command = shutil.which("linkedin-spider") or "linkedin-spider"
+    again = f"0 10 * * * {command} {kind} --auto" + (
+        f" --list {people.list_name(name)}" if list_name else ""
+    )
+    display.info(
+        "Run it again tomorrow: whoever accepted gets their message, and the next "
+        f"people are contacted. Every day at 10, with cron: {again}"
+        + ("" if config.headless else " (and browser: headless: true in config.yaml)")
     )
     return counts
 

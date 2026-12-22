@@ -566,13 +566,17 @@ audience (e.g. "doctors", kept in data/people/<list_name>.json) and contact them
 search_profiles has Claude write Google searches from who the user describes and \
 screens the results; scrape_profiles reads the likely matches' LinkedIn profiles; \
 outreach drafts a short personal message to each one from the user's profile \
-(so it needs `me`) and goal: a message to 1st-degree connections, a connection \
-request with a note to others (without one once the month's notes are used up, \
-then a message once they accept, on a later outreach run; at most \
-{outreach.MAX_INVITES_PER_WEEK} requests a week). The user sees, edits \
-or declines every draft, at most {outreach.MAX_OUTREACH_PER_RUN} sent per run in \
-the chat (`outreach <list> --max` sends more from the terminal). status shows each list's \
-audience and goal, so a new search or outreach on a list can leave them out.
+(so it needs `me`) and goal: a message to 1st-degree connections; to others \
+InMail when their account allows it, else a connection request with a note \
+(without one once the month's notes are used up) and a message once they accept, \
+on a later outreach run; at most {outreach.MAX_INVITES_PER_WEEK} requests a week. \
+The user sees, edits or declines every draft unless auto is on, at most \
+{outreach.MAX_OUTREACH_PER_RUN} sent per run in the chat (`outreach <list> --max` \
+sends more from the terminal). status shows each list's audience and goal, so a \
+new search or outreach on a list can leave them out. Finding investors or clients \
+is a list like any other: before searching, ask what they're raising or selling, \
+to whom, and the one thing to ask them, unless status or their words already say. \
+`linkedin-spider investors` and `clients` in the terminal do the same.
 
 How to work:
 - Call status before you propose a task, and whenever you need to know what's saved.
