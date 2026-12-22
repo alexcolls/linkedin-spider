@@ -18,7 +18,7 @@ linkedin-spider runs in a real, visible browser, at a human pace, and caps what 
 | Wait between pages | 10–25 seconds, at random (`scraper.min_delay` / `max_delay`) |
 | Applications | 10 per run |
 | Replies to messages | 10 per run |
-| Outreach messages and requests | 10 per run by default, at most 100 |
+| Outreach messages, InMail and requests | 10 per run by default, at most 100 |
 | Connection requests | 100 in 7 days, across all your lists, or fewer if LinkedIn says so |
 | Profiles read | 50 per `scrape` run by default |
 
@@ -49,7 +49,7 @@ CVs, cover letters, answers and replies are drafted by Claude from your profile 
 
 ## Automatic mode
 
-Automatic mode (`apply --auto`, `inbox --auto`, or `apply.auto` / `messages.auto` in `config.yaml`) skips the previews and confirmations above. Only turn it on once you've read enough of what linkedin-spider produces to trust it, and check `data/applications.csv` and `data/conversations.json` afterwards.
+Automatic mode (`--auto` on `apply`, `inbox`, `outreach`, `investors` or `clients`, or `apply.auto`, `messages.auto` or `outreach.auto` in `config.yaml`) skips the previews and confirmations above. It keeps every limit in the table. Only turn it on once you've read enough of what linkedin-spider produces to trust it. Check `data/applications.csv`, `data/conversations.json` and your lists (`linkedin-spider people <list>`) afterwards.
 
 ---
 

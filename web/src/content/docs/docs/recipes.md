@@ -149,6 +149,30 @@ Run `outreach` on the list again every week or two. People who accepted get a me
 linkedin-spider outreach clinics
 ```
 
+### Find investors for a round
+
+```bash
+linkedin-spider investors "pre-seed for a B2B scheduling app for clinics, Spain"
+```
+
+Claude asks what it needs to know (the round, the amount, the kind of investor), finds and reads matching profiles, and drafts each message for you. Run `linkedin-spider investors` again every day or two to carry on.
+
+### Find your first clients
+
+```bash
+linkedin-spider clients "owners of physiotherapy clinics in Madrid, for our booking software"
+```
+
+### Keep a campaign going every day
+
+Once you trust its drafts, run it daily from cron, with `browser.headless: true` in your work folder's `config.yaml`:
+
+```bash
+0 10 * * * cd ~/job-hunt && linkedin-spider clients --auto
+```
+
+See [Every day](/docs/profiles/#every-day) for what it can't do without a window.
+
 ## Settings
 
 ### Use Chromium instead of Chrome
