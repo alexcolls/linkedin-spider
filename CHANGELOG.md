@@ -8,6 +8,22 @@ From 0.5.0, entries are written by python-semantic-release from Conventional Com
 
 <!-- version list -->
 
+## v0.14.1 (2026-12-22)
+
+### Bug Fixes
+
+- **outreach**: Run the printed cron line from the work folder by its full path
+  ([`f201267`](https://github.com/alexcolls/linkedin-spider/commit/f20126790582b6b11296503877fb5ae21962b820))
+
+### Documentation
+
+- **web**: Document investors, clients, InMail and automatic outreach
+  ([`4bae1ea`](https://github.com/alexcolls/linkedin-spider/commit/4bae1ea617a6e1ed40a0234437f1ab9af5351b9c))
+
+- **web**: Give cron the full linkedin-spider path
+  ([`dc0465c`](https://github.com/alexcolls/linkedin-spider/commit/dc0465cc7c5ff6d13265132beca9569af45709b3))
+
+
 ## v0.14.0 (2026-12-22)
 
 ### Documentation
