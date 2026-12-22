@@ -5,7 +5,7 @@ description: Cost, privacy, safety, languages and what linkedin-spider will and 
 
 ## Does anything get sent without my approval?
 
-No, unless you ask for it. Every CV and cover letter opens for you first, every application waits for your yes before Submit, and every message, reply and connection request is shown to you before it's sent. Only [automatic mode](/docs/apply/#automatic-mode) (`--auto`, or `apply.auto` / `messages.auto` in `config.yaml`) skips those checks. The chat never turns it on unless you ask.
+No, unless you ask for it. Every CV and cover letter opens for you first, every application waits for your yes before Submit, and every message, reply and connection request is shown to you before it's sent. Only automatic mode skips those checks: `--auto` on [`apply`](/docs/apply/#automatic-mode), [`inbox`](/docs/apply/#answer-your-messages), [`outreach`](/docs/profiles/#automatic-mode), `investors` or `clients`, or `apply.auto`, `messages.auto` or `outreach.auto` in `config.yaml`. The chat never turns it on unless you ask.
 
 ## How much does it cost?
 
@@ -17,7 +17,7 @@ Everything is saved on your machine, in [your data folder](/docs/files/), readab
 
 ## Will my LinkedIn account be restricted?
 
-It can be. LinkedIn's terms prohibit automated access. linkedin-spider runs in a real browser, waits 10 to 25 seconds between pages, and caps every run: 10 applications, 10 replies, 10 outreach messages, and 100 connection requests a week. Keep those limits, keep the delays, and read [Responsible use](/docs/responsible-use/). You're responsible for how you use it.
+It can be. LinkedIn's terms prohibit automated access. linkedin-spider runs in a real browser, waits 10 to 25 seconds between pages, and caps every run: 10 applications, 10 replies and 10 outreach messages by default, and 100 connection requests a week. Automatic mode keeps the same caps. Keep those limits, keep the delays, and read [Responsible use](/docs/responsible-use/). You're responsible for how you use it.
 
 ## Can it make things up on my CV?
 
@@ -32,7 +32,7 @@ It's built not to. Every CV is written only from your profile (`me.json`) and yo
 
 ## Do I need LinkedIn Premium?
 
-No. Job searches use LinkedIn's public job pages. Everything else works with a free account, within LinkedIn's limits on connection requests and notes. See [LinkedIn's limits](/docs/profiles/#linkedins-limits).
+No. Job searches use LinkedIn's public job pages. Everything else works with a free account, within LinkedIn's limits on connection requests and notes. With Premium, outreach to people you aren't connected to goes as InMail while you have credits, instead of a connection request. See [LinkedIn's limits](/docs/profiles/#linkedins-limits).
 
 ## Do I need a Claude account?
 

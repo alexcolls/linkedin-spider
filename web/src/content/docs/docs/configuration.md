@@ -62,6 +62,9 @@ apply:
 messages:
   auto: false             # send replies that commit you to nothing without asking
 
+outreach:
+  auto: false             # send outreach, investors and clients drafts without showing them
+
 export:
   data_dir: "data"        # relative: inside ~/.local/share/linkedin-spider
   timestamp_filenames: true
@@ -93,6 +96,7 @@ logging:
 | `apply.cover_letters` | `COVER_LETTERS` | `true` | Write a cover letter when an application form has a place for one |
 | `apply.auto` | `AUTO_APPLY` | `false` | [Automatic mode](/docs/apply/#automatic-mode): no previews, questions or confirmations |
 | `messages.auto` | `AUTO_REPLY` | `false` | Send [inbox](/docs/apply/#answer-your-messages) replies that commit you to nothing without showing them first |
+| `outreach.auto` | `AUTO_OUTREACH` | `false` | Send [outreach](/docs/profiles/#automatic-mode), `investors` and `clients` drafts without showing them first. A person Claude would skip is never contacted. |
 | `export.data_dir` | `DATA_DIR` | `data` | Where everything is saved. A relative path is inside `~/.local/share/linkedin-spider` (or `$XDG_DATA_HOME/linkedin-spider`). |
 | `export.timestamp_filenames` | `TIMESTAMP_FILENAMES` | `true` | Add a timestamp to jobs CSV names |
 | `logging.level` | `LOG_LEVEL` | `INFO` | `DEBUG` shows every step |

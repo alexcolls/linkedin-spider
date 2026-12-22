@@ -57,6 +57,10 @@ Set LinkedIn's language to English or Spanish. If LinkedIn changed its layout, [
 
 LinkedIn allows about 100 connection requests a week. linkedin-spider stops at 100 in 7 days, or sooner if LinkedIn says so. Your connections still get messages. See [LinkedIn's limits](/docs/profiles/#linkedins-limits).
 
+### "No InMail this month: connection requests instead"
+
+LinkedIn refused InMail: there's no Premium on your account, or this month's credits are used up. People you aren't connected to get connection requests instead, and InMail is tried again next month. If you've just added credits, delete `data/inmail-limit.txt` to try it now.
+
 ## Job hunter
 
 ### "No profile yet. Run: linkedin-spider me …"
