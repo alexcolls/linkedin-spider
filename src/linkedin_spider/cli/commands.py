@@ -262,10 +262,13 @@ def run_campaign(
         run_scrape_people(name, max_profiles=(most - left) * 2)
 
     counts = run_outreach(name, most=most, auto=auto)
-    # cron has a short PATH and no screen for Chrome
+    # cron starts in your home folder, with a short PATH and no screen for Chrome:
+    # run it from here, where config.yaml and .env are read, by its full path
     command = shutil.which("linkedin-spider") or "linkedin-spider"
-    again = f"0 10 * * * {command} {kind} --auto" + (
-        f" --list {people.list_name(name)}" if list_name else ""
+    again = (
+        f"0 10 * * * cd {shlex.quote(str(Path.cwd()))} && "
+        f"{shlex.quote(command)} {kind} --auto"
+        + (f" --list {people.list_name(name)}" if list_name else "")
     )
     display.info(
         "Run it again tomorrow: whoever accepted gets their message, and the next "

@@ -135,12 +135,14 @@ To keep separate campaigns, give each one its own list with `--list`. All the [o
 
 ### Every day
 
-Once you trust the drafts, a daily run keeps a campaign going. Point it at your work folder, so it reads your `config.yaml` and `.env`, and set `browser.headless: true` there:
+Once you trust the drafts, a daily run keeps a campaign going. Point it at your work folder, so it reads your `config.yaml` and `.env`, and set `browser.headless: true` there. cron only searches a short PATH, so give the full path that `which linkedin-spider` prints:
 
 ```bash
 # crontab -e: every day at 10:00
-0 10 * * * cd ~/job-hunt && linkedin-spider investors --auto
+0 10 * * * cd ~/job-hunt && ~/.local/bin/linkedin-spider investors --auto
 ```
+
+Each `investors` or `clients` run ends by printing this line for the folder you ran it in, ready to paste.
 
 A run without a window can't solve a CAPTCHA or a LinkedIn security check, so it stops when one appears. Run it by hand once to get past it.
 

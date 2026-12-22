@@ -168,7 +168,7 @@ linkedin-spider clients "owners of physiotherapy clinics in Madrid, for our book
 Once you trust its drafts, run it daily from cron, with `browser.headless: true` in your work folder's `config.yaml`:
 
 ```bash
-0 10 * * * cd ~/job-hunt && linkedin-spider clients --auto
+0 10 * * * cd ~/job-hunt && ~/.local/bin/linkedin-spider clients --auto
 ```
 
 See [Every day](/docs/profiles/#every-day) for what it can't do without a window.
