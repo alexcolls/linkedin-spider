@@ -1,0 +1,154 @@
+---
+title: 'Walkthrough: your first job hunt'
+description: From an empty folder to sent applications and replies, step by step, with what you see at each one.
+---
+
+import { Steps, Aside } from '@astrojs/starlight/components';
+
+This walkthrough takes one job seeker, a senior backend engineer in Barcelona, from installing linkedin-spider to sending their first applications and following up a week later. It uses the commands directly. You could ask [the chat](/docs/chat/) for each step instead.
+
+It takes about an hour the first time, most of it reading your CVs before they're sent.
+
+## Day 1: set up and apply
+
+<Steps>
+
+1. **Install** (once). Use the line for your system from [Installation](/docs/install/), then open a new terminal.
+
+	```bash
+	curl -fsSL https://linkedin-spider.com/install.sh | bash
+	```
+
+2. **Make a work folder and set it up.** `init` writes `config.yaml` and a private `.env`, then asks for your LinkedIn login and Claude API key. Press Enter to skip any of them.
+
+	```bash
+	mkdir -p ~/job-hunt && cd ~/job-hunt
+	linkedin-spider init
+	```
+
+	```
+	✓ Wrote /home/alex/job-hunt/config.yaml
+
+	Credentials (stored in .env, readable only by you; Enter skips one)
+	LinkedIn email: alex@example.com
+	LinkedIn password (hidden):
+	Anthropic API key for the chat and job hunter (hidden; skip to use `linkedin-spider login` later):
+	✓ Wrote /home/alex/job-hunt/.env
+	✓ Saved your API key to /home/alex/.config/linkedin-spider/anthropic_api_key (readable only by you)
+
+	Next: linkedin-spider doctor to check that everything works.
+	```
+
+3. **Check everything.** Fix anything marked `✗` before you go on.
+
+	```bash
+	linkedin-spider doctor
+	```
+
+4. **Capture your profile.** A Chrome window opens. Log in to LinkedIn there if asked, including 2FA. The session is kept for next time.
+
+	```bash
+	linkedin-spider me
+	```
+
+	Open `~/.local/share/linkedin-spider/data/me.json` and check it. Every CV is written only from what's in it.
+
+5. **Add your notes.** These are what LinkedIn doesn't show: achievements with numbers, notice period, salary expectations, work permit. [See an example](/docs/cv/#your-notes).
+
+	```bash
+	linkedin-spider notes
+	```
+
+6. **Find jobs.** Claude asks about anything unclear, shows the search plan, and ranks what it finds.
+
+	```bash
+	linkedin-spider jobs "remote senior Python backend roles in Spain, posted this week, Easy Apply only"
+	```
+
+	```
+	? Search with this plan? [Y/n] y
+	ℹ Dropped 9 jobs that fit less than 4/10
+	✓ Saved 12 jobs to /home/alex/.local/share/linkedin-spider/data/jobs_20261222_091500.csv
+	```
+
+	Open the CSV if you like, and delete the rows you don't want.
+
+7. **Write the CVs.** Each CV opens for you as it's ready. Say yes, or type what to change.
+
+	```bash
+	linkedin-spider cv --pages 1 --cover-letters
+	```
+
+	```
+	Your CV is open: …/cvs/4123456789-acme-pay-senior-backend-engineer.pdf
+	? Use this CV? [Y]es / [n]o / or type what to change: move the Kubernetes migration to the top
+	```
+
+	What you ask for is remembered for every later CV, in `data/preferences.md`.
+
+8. **Apply.** linkedin-spider fills each form and shows you the answers and documents. Press `v` to open them, and `y` to submit.
+
+	```bash
+	linkedin-spider apply
+	```
+
+	```
+	? What is your expected annual salary (EUR)?
+	➤ Answer: 80000
+	…
+	? Submit this application? [y]es / [n]o / [v]iew documents (n): y
+	…
+	✓ 8 applied, 1 declined, 3 skipped
+	ℹ Every outcome is logged in /home/alex/.local/share/linkedin-spider/data/applications.csv
+	```
+
+	A run sends at most 10. Jobs that wait on a question you skipped are asked about at the end.
+
+</Steps>
+
+<Aside type="tip">
+In [the chat](/docs/chat/), steps 4 to 8 are one sentence: "Read my profile, find remote senior Python backend jobs in Spain from this week, write one-page CVs and cover letters, then apply." You confirm the task, and it asks you everything above as it goes.
+</Aside>
+
+## A week later: follow up
+
+<Steps>
+
+1. **See where each application stands.** `--check` reads your applied jobs on LinkedIn first.
+
+	```bash
+	cd ~/job-hunt
+	linkedin-spider applications --check
+	```
+
+	```
+	✓ From LinkedIn: 3 changed, 0 you applied to elsewhere, 5 unchanged
+	```
+
+2. **Answer your messages.** Claude drafts each reply and asks you about anything it can't settle, such as a date for a call.
+
+	```bash
+	linkedin-spider inbox
+	```
+
+3. **Answer what waiting jobs asked**, then apply to them again.
+
+	```bash
+	linkedin-spider questions
+	linkedin-spider apply
+	```
+
+4. **Search again.** Jobs you've applied to are left out, so a new search only shows new ones.
+
+	```bash
+	linkedin-spider jobs "remote senior Python backend roles in Spain, posted this week, Easy Apply only"
+	linkedin-spider apply --external      # writes the CVs on the way, and tries company sites too
+	```
+
+</Steps>
+
+## Where next
+
+- [Recipes](/docs/recipes/): short answers to "how do I…"
+- [Command reference](/docs/commands/): every option
+- [Configuration](/docs/configuration/): a cheaper model, Chromium, automatic mode

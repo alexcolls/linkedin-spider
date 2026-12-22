@@ -73,8 +73,8 @@ class Step(BaseModel):
     - scrape_profiles: list_name (required), max_results (profiles to read),
       min_fit. Reads the profiles the list has found.
     - outreach: list_name (required), request (what the user needs from them;
-      required unless the list has a goal), min_fit. Drafts a message to each
-      person, sent once the user says yes.
+      required unless the list has a goal), min_fit, auto. Drafts a message to
+      each person, sent once the user says yes (by itself with auto).
     """
 
     action: Literal[
@@ -116,7 +116,8 @@ class Step(BaseModel):
     auto: Optional[bool] = Field(
         None,
         description="No previews or confirmations: submits applications, or sends "
-        "replies, by itself (default: from config). Only when the user asked for it.",
+        "replies or outreach, by itself (default: from config). Only when the user "
+        "asked for it.",
     )
 
 
@@ -191,7 +192,10 @@ def _scrape_profiles(step: Step) -> str:
 
 def _outreach(step: Step) -> str:
     counts = commands.run_outreach(
-        step.list_name, step.request, 6 if step.min_fit is None else step.min_fit
+        step.list_name,
+        step.request,
+        6 if step.min_fit is None else step.min_fit,
+        auto=step.auto,
     )
     return f"{_counts(counts)} in {_list(step)}"
 
@@ -215,7 +219,7 @@ RUNNERS: Dict[str, Callable[[Step], str]] = {
 
 WARNINGS = {
     "apply": "sends real job applications from your account",
-    "outreach": "sends real messages and connection requests from your account",
+    "outreach": "sends real messages, InMail and connection requests from your account",
     "messages": "sends real messages from your account",
 }
 
@@ -441,6 +445,7 @@ def status_data() -> Dict[str, Any]:
         "settings": {
             "auto_apply": config.auto_apply,
             "auto_reply": config.auto_reply,
+            "auto_outreach": config.auto_outreach,
             "cover_letters": config.cover_letters,
             "cv_design": config.cv_design,
             "cv_review": config.cv_review,
@@ -561,13 +566,17 @@ audience (e.g. "doctors", kept in data/people/<list_name>.json) and contact them
 search_profiles has Claude write Google searches from who the user describes and \
 screens the results; scrape_profiles reads the likely matches' LinkedIn profiles; \
 outreach drafts a short personal message to each one from the user's profile \
-(so it needs `me`) and goal: a message to 1st-degree connections, a connection \
-request with a note to others (without one once the month's notes are used up, \
-then a message once they accept, on a later outreach run; at most \
-{outreach.MAX_INVITES_PER_WEEK} requests a week). The user sees, edits \
-or declines every draft, at most {outreach.MAX_OUTREACH_PER_RUN} sent per run in \
-the chat (`outreach <list> --max` sends more from the terminal). status shows each list's \
-audience and goal, so a new search or outreach on a list can leave them out.
+(so it needs `me`) and goal: a message to 1st-degree connections; to others \
+InMail when their account allows it, else a connection request with a note \
+(without one once the month's notes are used up) and a message once they accept, \
+on a later outreach run; at most {outreach.MAX_INVITES_PER_WEEK} requests a week. \
+The user sees, edits or declines every draft unless auto is on, at most \
+{outreach.MAX_OUTREACH_PER_RUN} sent per run in the chat (`outreach <list> --max` \
+sends more from the terminal). status shows each list's audience and goal, so a \
+new search or outreach on a list can leave them out. Finding investors or clients \
+is a list like any other: before searching, ask what they're raising or selling, \
+to whom, and the one thing to ask them, unless status or their words already say. \
+`linkedin-spider investors` and `clients` in the terminal do the same.
 
 How to work:
 - Call status before you propose a task, and whenever you need to know what's saved.

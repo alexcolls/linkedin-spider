@@ -72,6 +72,13 @@ messages:
   # writes with your answers.
   auto: false
 
+outreach:
+  # Send the messages, InMail and connection requests Claude drafts for a list
+  # (outreach, investors, clients) without showing them first. A draft Claude
+  # would skip means that person is never contacted. Still at most 10 per run,
+  # 100 connection requests a week, and nobody contacted twice.
+  auto: false
+
 export:
   # Where everything is saved. A relative path is inside
   # ~/.local/share/linkedin-spider, so it's the same from any folder.
