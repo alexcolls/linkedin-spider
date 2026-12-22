@@ -22,13 +22,31 @@ LinkedIn Spider is a command-line tool that runs on your machine (macOS, Linux o
 	</Card>
 </CardGrid>
 
+## In one minute
+
+```bash
+linkedin-spider me                       # read your LinkedIn profile, once
+linkedin-spider jobs "remote senior Python backend roles in Spain, posted this week"
+linkedin-spider cv --cover-letters       # a tailored CV and letter per job, for your approval
+linkedin-spider apply                    # fill each form; you confirm every Submit
+```
+
+Or say the same in [the chat](/docs/chat/): *"Find remote senior Python backend jobs in Spain from this week, write CVs and cover letters, then apply."*
+
+## How it works
+
+- **A real browser.** linkedin-spider drives Chrome on your machine, with a profile of its own that keeps your LinkedIn login. It waits 10 to 25 seconds between pages, and you can watch it work and step in for a CAPTCHA or 2FA.
+- **Claude does the thinking.** It turns your request into searches, ranks jobs and people by fit, and writes, reviews and designs every CV, letter, answer and message. It uses your own API account and only the facts in your profile and notes.
+- **You decide what's sent.** Every document opens for your approval, every application waits for your yes, and every message is shown to you first. Only automatic mode skips that, if you turn it on.
+- **Your data stays with you.** Your profile, jobs, CVs, applications and lists are plain files in [one folder](/docs/files/), readable only by you, which you can edit.
+
 ## Requirements
 
 - **macOS, Linux or Windows**
 - **Google Chrome or Chromium**
-- **Python 3.11+**: the installer sets it up if yours is missing or older
+- **Python 3.11.5+**: the installer sets it up if yours is missing or older
 - **A LinkedIn account**, to read profiles, capture your own, apply and write to people
-- **Claude API access** for the chat and the job hunter: an [Anthropic API key](https://console.anthropic.com) or an `ant auth login` profile
+- **Claude API access** for the chat and the job hunter: an [Anthropic API key](https://platform.claude.com/keys/api-keys), or a sign-in with the [`ant` CLI](https://platform.claude.com/docs/en/cli-sdks-libraries/cli/quickstart)
 
 :::note
 The package is published on PyPI as **`linkedin-spider-package`**, because `linkedin-spider` was taken. The command is `linkedin-spider`.
@@ -39,6 +57,9 @@ The package is published on PyPI as **`linkedin-spider-package`**, because `link
 <CardGrid>
 	<LinkCard title="Install it" description="One line for macOS, Linux or Windows." href="/docs/install/" />
 	<LinkCard title="Quick start" description="A folder of its own, init, doctor, and the chat." href="/docs/quick-start/" />
-	<LinkCard title="Job hunter" description="Find jobs, write CVs, apply." href="/docs/jobs/" />
+	<LinkCard title="Walkthrough" description="Your first job hunt, from an empty folder to sent applications." href="/docs/first-job-hunt/" />
+	<LinkCard title="Recipes" description="Copy-and-paste answers to “how do I…”." href="/docs/recipes/" />
+	<LinkCard title="Command reference" description="Every command, option and default." href="/docs/commands/" />
+	<LinkCard title="FAQ" description="Cost, privacy, safety and languages." href="/docs/faq/" />
 	<LinkCard title="Responsible use" description="Read this before you start." href="/docs/responsible-use/" />
 </CardGrid>
