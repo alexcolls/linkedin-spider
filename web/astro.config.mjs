@@ -24,12 +24,14 @@ export default defineConfig({
 			disable404Route: true,
 			sidebar: [
 				{ label: 'Start here', items: ['docs', 'docs/install', 'docs/quick-start', 'docs/chat'] },
+				{ label: 'Examples', items: ['docs/first-job-hunt', 'docs/recipes'] },
 				{ label: 'Job hunter', items: ['docs/jobs', 'docs/cv', 'docs/apply'] },
 				{ label: 'People and outreach', items: ['docs/profiles'] },
 				{ label: 'Reference', items: ['docs/commands', 'docs/configuration', 'docs/files'] },
 				{
 					label: 'Help',
 					items: [
+						'docs/faq',
 						'docs/troubleshooting',
 						'docs/responsible-use',
 						{ label: 'Changelog', link: '/docs/changelog/' },

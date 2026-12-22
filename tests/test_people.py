@@ -284,3 +284,28 @@ class TestScrape:
 
         assert "<looking_for>\nDoctors\n</looking_for>" in sent[0]
         assert "Family doctor" in sent[0]
+
+
+class TestCampaign:
+    def brief(self, *questions):
+        return people.Brief(
+            questions=list(questions),
+            summary="Seed investors for a clinic app",
+            audience="Seed VCs and angels in Spain who back health software",
+            goal="A 15-minute call about our seed round",
+        )
+
+    def test_asks_what_the_profile_and_notes_dont_say(self, monkeypatch):
+        from tests.test_cv import make_me
+
+        question = people.Question(question="How much?", options=["€500k", "€1M"])
+        sent = answers(monkeypatch, self.brief(question), self.brief())
+        ask_user = MagicMock(return_value=["€1M"])
+
+        brief = people.plan_campaign("investors", "seed round", make_me(), ask_user)
+
+        assert brief.goal == "A 15-minute call about our seed round"
+        assert brief.questions == []
+        ask_user.assert_called_once_with([question])
+        assert "seed round" in sent[0]
+        assert sent[1] == "How much?\n€1M"

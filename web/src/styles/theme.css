@@ -53,3 +53,8 @@ header.header {
 	border-bottom: 1px solid transparent;
 	border-image: linear-gradient(90deg, transparent, var(--sl-color-gray-4) 20%, var(--sl-color-accent) 50%, var(--sl-color-gray-4) 80%, transparent) 1;
 }
+
+/* Option and command names in the docs' tables stay on one line */
+.sl-markdown-content td:first-child code {
+	white-space: nowrap;
+}

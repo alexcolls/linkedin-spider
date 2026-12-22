@@ -1,28 +1,88 @@
 ---
 title: Troubleshooting
-description: Fixes for the problems people run into most.
+description: Fixes for the problems people run into most, by the message you see.
 ---
 
-## `linkedin-spider`: command not found, right after installing
+Start with `linkedin-spider doctor`: it checks your files, LinkedIn login, Claude access and Chrome, and says how to fix what it finds. For more detail on any run, look in `logs/linkedin-spider.log` in the folder you ran it from, or run it again with `LOG_LEVEL=DEBUG`.
 
-Open a new terminal: the installer added its folder to your PATH, and open terminals don't see that yet. If it's still not found, run `uv tool update-shell` (or `pipx ensurepath`) and open another one.
+## Installing
 
-## "Chrome is already open with linkedin-spider's profile"
+### `linkedin-spider`: command not found, right after installing
+
+Open a new terminal. The installer added its folder to your PATH, and terminals that were already open don't see that yet. If it's still not found, run `uv tool update-shell` (or `pipx ensurepath`) and open another one.
+
+### "linkedin-spider X is out. Update with: …" on Windows
+
+Windows can't replace a program while it runs, so updates there aren't automatic. Run the line it shows, which is the same one you installed with.
+
+## Chrome
+
+### "Chrome is already open with linkedin-spider's profile"
 
 Another run, or a Chrome window it left open, still uses the saved browser profile. Close that window or let the other run finish, then try again.
 
-## Chrome won't start ("session not created", "only supports Chrome version …")
+### Chrome won't start ("session not created", "only supports Chrome version …")
 
 The `chromedriver` on your PATH belongs to a different Chrome version. Point `browser.binary` in `config.yaml` at a matching browser (e.g. `/usr/bin/chromium`), or update or remove that chromedriver so Selenium fetches the right one. `linkedin-spider doctor` shows which versions it found.
 
-## Claude: "Run `linkedin-spider login`"
+### A CAPTCHA or security check appears
 
-Run `linkedin-spider login` (or `/login` in the chat). It signs you in with your browser when the `ant` CLI is installed, and otherwise checks the API key you paste and saves it in your user's config folder, readable only by you, so it works from any folder. An `ANTHROPIC_API_KEY` in your environment or `.env` wins over both. `linkedin-spider doctor` tells you which one it found.
+Solve it in the browser window: the run waits, then carries on by itself. That needs a visible browser, so keep `browser.headless: false`.
 
-## LinkedIn login fails or a run stops at a login wall
+## Claude
 
-Use a visible browser (`browser.headless: false`), so you can complete 2FA or a security check in the window. A `scrape` that stops keeps what it read: run it again to carry on.
+### "Run `linkedin-spider login`" or "Claude rejected the credentials"
 
-## Easy Apply buttons aren't found
+Run `linkedin-spider login` (or `/login` in the chat). It signs you in with your browser when the `ant` CLI is installed. Otherwise it checks the API key you paste and saves it in your user's config folder, readable only by you, so it works from any folder. An `ANTHROPIC_API_KEY` in your environment or `.env` wins over both, so remove an old one there. `linkedin-spider doctor` tells you which one it found.
+
+### "Claude's rate limit was reached"
+
+Wait a minute and run the same command again: work that's already saved is kept, and jobs that already have a CV skip ahead. If it happens often, your API plan's limits are low for three CVs at a time. Try `ai.model: claude-sonnet-5-5` or `--no-review --no-design`.
+
+### "Claude API error 400: … credit balance is too low"
+
+Add credits on the [Claude Platform](https://platform.claude.com), then run it again.
+
+## LinkedIn
+
+### LinkedIn login fails, or a run stops at a login wall
+
+Use a visible browser (`browser.headless: false`), so you can complete 2FA or a security check in the window. It waits up to 5 minutes. A `scrape` that stops keeps what it read: run it again to carry on.
+
+### Easy Apply buttons aren't found
 
 Set LinkedIn's language to English or Spanish. If LinkedIn changed its layout, [open an issue](https://github.com/alexcolls/linkedin-spider/issues) with the job URL and the log from `logs/`.
+
+### Connection requests stop going out
+
+LinkedIn allows about 100 connection requests a week. linkedin-spider stops at 100 in 7 days, or sooner if LinkedIn says so. Your connections still get messages. See [LinkedIn's limits](/docs/profiles/#linkedins-limits).
+
+## Job hunter
+
+### "No profile yet. Run: linkedin-spider me …"
+
+`cv`, `apply` and `inbox` need your profile. Run `linkedin-spider me`, check `data/me.json`, then try again.
+
+### "No jobs file. Run `linkedin-spider jobs` or pass --jobs"
+
+`cv` and `apply` use the newest `jobs_*.csv` in [your data folder](/docs/files/). Run `linkedin-spider jobs "…"` first, or pass `--jobs` with a CSV or a text file of job URLs.
+
+### "No jobs found" or "No job fits well enough"
+
+Widen the request: a bigger area, a longer time ("this month" in place of "this week"), or no "Easy Apply only". To see everything it found, use `--min-fit 0` or `--no-rank`.
+
+### A job is skipped with questions left for you
+
+Its form asked something your profile, notes and saved answers don't say. Run `linkedin-spider questions`, answer once, then run `apply` again. [How questions are answered](/docs/apply/#how-questions-are-answered).
+
+### "CV themes need the linkedin-cv command"
+
+Install it with `uv tool install git+https://github.com/alexcolls/linkedin-cv`, or set `cv.theme: ""` to use the designer agent.
+
+### A CV has something wrong in it
+
+Fix the fact in `data/me.json` or `data/notes.md`, then delete that CV's PDF from `data/cvs/` and run `linkedin-spider cv` again (or `cv --rebuild` to write them all again). For a change in style, type it when the CV opens for your approval: it's saved in `data/preferences.md` for every later CV.
+
+## Still stuck?
+
+[Open an issue](https://github.com/alexcolls/linkedin-spider/issues) with what you ran, what you expected, the output of `linkedin-spider doctor` and the relevant part of the log. Remove personal details first.
