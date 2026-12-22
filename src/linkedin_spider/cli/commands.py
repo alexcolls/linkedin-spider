@@ -190,8 +190,8 @@ def run_outreach(
     )
     if counts.get("waiting"):
         display.info(
-            f"{counts['waiting']} asked to connect without a note haven't accepted "
-            "yet. Run outreach again later: they get a message once they do."
+            f"{counts['waiting']} asked to connect haven't accepted yet. Run "
+            "outreach again later: they get a message once they do."
         )
     display.info(
         f"Who was contacted, and what they were sent, is kept in "

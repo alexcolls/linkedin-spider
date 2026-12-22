@@ -108,10 +108,11 @@ class TestSending:
             (url("ana"), "invite", draft().text),
             (url("bob"), "message", draft().text),
         ]
+        # Their message waits until they accept
         ana = entry("ana")
-        assert ana.status == "contacted"
-        assert ana.contacted.channel == "invite"
-        assert ana.contacted.text == draft().text
+        assert ana.status == "invited"
+        assert ana.invited and ana.note == draft().text
+        assert ana.contacted is None
 
     def test_draft_gets_the_person_and_the_limit(self, run):
         listed(ana=(9, "2nd"))
@@ -306,6 +307,20 @@ class TestOnceTheyAccept:
         assert ana.invited == "2026-12-01T10:00:00"
         assert entry("bob").status == "invited"
 
+    def test_a_note_is_followed_up_once_they_accept(self, run):
+        listed(ana=(9, "2nd"))
+        run.go()
+        assert entry("ana").status == "invited"
+        run.connections = {url("ana")}
+        run.asked.clear()
+
+        counts = run.go()
+
+        assert run.sent[-1] == (url("ana"), "message", draft().text)
+        assert f'with this note: "{draft().text}"' in run.asked[0]
+        assert counts["sent"] == 1
+        assert entry("ana").status == "contacted"
+
     def test_accepted_is_remembered_until_theyve_had_a_message(self, run):
         listed(ana=(7, "2nd"))
         self.invite("ana")
@@ -362,7 +377,7 @@ class TestNeverTwice:
         run.go()
 
         ana = entry("ana")
-        assert ana.status == "contacted"
+        assert ana.status == "invited"
         assert "Not confirmed" in ana.error
 
     def test_interrupted_at_the_click_counts_as_contacted(self, run, monkeypatch):
@@ -374,7 +389,7 @@ class TestNeverTwice:
         with pytest.raises(KeyboardInterrupt):
             run.go()
 
-        assert entry("ana").status == "contacted"
+        assert entry("ana").status == "invited"
 
     def test_nothing_sent_leaves_them_for_next_time(self, run):
         listed(ana=(9, "2nd"))

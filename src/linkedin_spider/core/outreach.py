@@ -1,8 +1,8 @@
 """Contact the people in a list: Claude writes each one a short message, you send it.
 
-A 1st-degree connection gets a message; anyone else a connection request with the
-message as its note, or with no note once LinkedIn's monthly notes are used up:
-those get their message once they accept, in a later run.
+A 1st-degree connection gets a message; anyone else a connection request with a
+short note, or with no note once LinkedIn's monthly notes are used up. Whoever
+accepts a request gets a message in a later run.
 You see every draft and say yes, no (they're never shown again) or what to change.
 Changes are kept with the list, so its later drafts follow them. A run sends at
 most MAX_OUTREACH_PER_RUN unless told otherwise, connection requests stop at
@@ -176,12 +176,18 @@ def _request(entry: Entry, channel: Channel, people: PeopleList) -> str:
     assert entry.profile is not None
     preferences = "\n".join(f"- {p}" for p in people.preferences)
     kind = "connection request note" if channel == "invite" else "message"
-    accepted = (
-        f"They accepted your connection request, sent without a note on "
-        f"{entry.invited[:10]}: this is your first message to them.\n"
-        if entry.invited
-        else ""
-    )
+    accepted = ""
+    if entry.invited and entry.note:
+        accepted = (
+            f"They accepted your connection request, sent on {entry.invited[:10]} "
+            f'with this note: "{entry.note}". This message follows it up: '
+            "don't repeat it.\n"
+        )
+    elif entry.invited:
+        accepted = (
+            f"They accepted your connection request, sent without a note on "
+            f"{entry.invited[:10]}: this is your first message to them.\n"
+        )
     return (
         f"<preferences>\n{preferences}\n</preferences>\n\n"
         f'<person url="{entry.url}">\n{entry.profile.model_dump_json(indent=1)}\n'
@@ -564,12 +570,13 @@ def reach_out(
             break
 
         # Saved before the click: whatever happens next, never twice
-        if draft.text:
-            entry.status = "contacted"
-            entry.contacted = Contacted(time=_now(), channel=channel, text=draft.text)
-        else:
+        if channel == "invite":
             entry.status = "invited"  # Their message waits until they accept
             entry.invited = _now()
+            entry.note = draft.text
+        else:
+            entry.status = "contacted"
+            entry.contacted = Contacted(time=_now(), channel=channel, text=draft.text)
         entry.error = ""
         save_list(name, people)
         if channel == "invite":

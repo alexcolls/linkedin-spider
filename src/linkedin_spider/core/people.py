@@ -76,8 +76,8 @@ class Contacted(BaseModel):
 
 class Entry(BaseModel):
     url: str
-    # found → read (or failed) → contacted or declined. A connection request without
-    # a note makes them invited, and contacted once they accept and get a message.
+    # found → read (or failed) → contacted or declined. A connection request makes
+    # them invited, and contacted once they accept and get a message.
     status: Status = "found"
     found: str = ""
     # The Google search that found them, and what its result showed
@@ -89,8 +89,9 @@ class Entry(BaseModel):
     read: str = ""
     profile: Optional[Person] = None
     contacted: Optional[Contacted] = None
-    # When a connection request without a note went out to them
+    # When a connection request went out to them, and its note ("" without one)
     invited: str = ""
+    note: str = ""
     # Why the last try to read or contact them failed
     error: str = ""
 
