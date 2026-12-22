@@ -1,0 +1,95 @@
+---
+title: Your files
+description: What linkedin-spider saves, where, and which files you can edit.
+---
+
+import { FileTree } from '@astrojs/starlight/components';
+
+Everything is saved in one data folder, whichever folder you run linkedin-spider from, and only you can read it:
+
+| System | Data folder |
+|---|---|
+| macOS, Linux | `~/.local/share/linkedin-spider/data/` (or `$XDG_DATA_HOME/linkedin-spider/data/`) |
+| Windows | `%USERPROFILE%\.local\share\linkedin-spider\data\` |
+
+Set [`export.data_dir`](/docs/configuration/#every-setting) to use another one. The docs write it as `data/`. The first time it runs, a `data/` folder from an older version, in the folder you run it from, is copied there.
+
+<FileTree>
+- data/
+  - me.json your profile: the source of every CV and answer
+  - photo.jpg
+  - notes.md facts beyond your profile
+  - preferences.md changes you asked for on CVs and letters
+  - answers.yaml answers to application questions
+  - messages-memory.md choices for message replies
+  - jobs_20261222_091500.csv jobs found, with fit scores
+  - applications.csv
+  - messages.csv
+  - conversations.json
+  - cvs/
+    - 4123456789-acme-pay-senior-backend-engineer.pdf
+    - 4123456789-acme-pay-senior-backend-engineer.json
+    - …
+  - cover-letters/
+    - 4123456789-acme-pay-senior-backend-engineer.pdf
+    - 4123456789-acme-pay-senior-backend-engineer.txt
+  - jobs/
+    - 4123456789.json the posting, and what its application sent
+  - people/
+    - doctors.json
+  - chats/
+  - tasks/
+</FileTree>
+
+## Every file
+
+| File | | Edit it? |
+|---|---|---|
+| `me.json` | Your profile: the only source of facts for every CV, letter and answer | Yes |
+| `notes.md` | Facts about you beyond your profile ([`linkedin-spider notes`](/docs/cv/#your-notes)) | Yes |
+| `preferences.md` | Changes you asked for on CVs and letters, followed from then on | Yes |
+| `photo.jpg` | Your profile photo for CVs and letters. Replace it with any JPEG or PNG. | Yes |
+| `answers.yaml` | Answers you've given to application questions | Yes |
+| `messages-memory.md` | Choices you told it to remember for replies | Yes |
+| `jobs_<timestamp>.csv` | Jobs found, with fit scores ([columns](/docs/jobs/#the-jobs-file)) | Delete rows you don't want |
+| `cvs/`, `cover-letters/` | PDFs (and `.docx`, `.txt`, `.json`, `.style.json`) per job | Delete one to have it written again |
+| `jobs/<job id>.json` | Each job's posting, and what its application sent | No |
+| `applications.csv` | Every application outcome and status change | No |
+| `messages.csv` | Every LinkedIn conversation answered, skipped or left for you | No |
+| `conversations.json` | Each LinkedIn conversation: what was said, your answers, what was sent and what's pending | No |
+| `people/<list>.json` | A list of people: who it's for, what you need from them, and each person found, read and contacted | No |
+| `chats/`, `tasks/` | Chat conversations, and a log per chat task | No |
+
+### `applications.csv`
+
+One row per outcome or status change:
+
+```csv title="data/applications.csv"
+time,job_id,url,title,company,status,cv,apply_url
+2026-12-18T10:42:07,4123456789,https://www.linkedin.com/jobs/view/4123456789/,Senior Backend Engineer,Acme Pay,applied,…/cvs/4123456789-acme-pay-senior-backend-engineer.pdf,
+2026-12-20T09:15:31,4123456789,https://www.linkedin.com/jobs/view/4123456789/,Senior Backend Engineer,Acme Pay,downloaded,,
+```
+
+## Outside the data folder
+
+| What | Where |
+|---|---|
+| Your Claude API key, saved by `login` | `~/.config/linkedin-spider/anthropic_api_key` (`$XDG_CONFIG_HOME`; Windows: `%APPDATA%\linkedin-spider\anthropic_api_key`) |
+| The browser profile that keeps your LinkedIn login | `~/.local/share/linkedin-spider/chrome-profile/` ([`browser.profile_dir`](/docs/configuration/#every-setting)) |
+| `config.yaml`, `.env` | The folder you run linkedin-spider in |
+| Logs | `logs/linkedin-spider.log` in the folder you run it in ([`logging.file`](/docs/configuration/#every-setting)) |
+
+## Back up, move or start over
+
+```bash
+# Back up everything
+tar czf linkedin-spider-backup.tgz -C ~/.local/share linkedin-spider/data
+
+# Forget your LinkedIn login (you'll log in again next time)
+rm -rf ~/.local/share/linkedin-spider/chrome-profile
+
+# Start over completely
+rm -rf ~/.local/share/linkedin-spider
+```
+
+Uninstalling linkedin-spider never touches these folders.

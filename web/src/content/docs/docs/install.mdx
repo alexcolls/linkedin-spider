@@ -11,6 +11,15 @@ Paste one line into a terminal. Your system is picked for you.
 
 If the command isn't found afterwards, open a new terminal (see [Troubleshooting](/docs/troubleshooting/)).
 
+## Check it works
+
+```bash
+linkedin-spider version
+linkedin-spider doctor --no-chrome
+```
+
+Then follow the [quick start](/docs/quick-start/) to set up a work folder.
+
 ## With uv or pipx yourself
 
 ```bash
@@ -18,6 +27,8 @@ uv tool install linkedin-spider-package
 # or
 pipx install linkedin-spider-package
 ```
+
+A copy installed this way updates itself to the latest [GitHub release](https://github.com/alexcolls/linkedin-spider/releases) when it starts, like one from the installer.
 
 ## From source
 
