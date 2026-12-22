@@ -29,6 +29,8 @@ Every command reads `config.yaml` and `.env` from the folder you run it in, and 
 | [`search`](#search) | Find people for a list through Google |
 | [`scrape`](#scrape) | Read the profiles a list found |
 | [`outreach`](#outreach) | Write to the people in a list |
+| [`investors`](#investors-and-clients) | Find investors and write to them, in one command |
+| [`clients`](#investors-and-clients) | Find clients and write to them, in one command |
 | [`people`](#people) | Show your lists, or the people in one |
 | [`version`](#version) | Show the version |
 
@@ -281,7 +283,7 @@ Open the list's likely matches on LinkedIn, best first. For each person, Claude 
 linkedin-spider outreach <LIST> ["what you need"] [OPTIONS]
 ```
 
-For each person who fits well, draft a message from your profile, your notes and what you need. Your connections get a message of up to 400 characters, and everyone else a connection request with a note of up to 200. You send, change or decline each one.
+For each person who fits well, draft a message from your profile, your notes and what you need. Your connections get a message of up to 400 characters. Everyone else gets InMail of up to 400 when LinkedIn lets you send it (Premium, or a free message to an open profile), and otherwise a connection request with a note of up to 200. You send, change or decline each one. People who accepted a request get their message on a later run.
 
 | Argument | |
 |---|---|
@@ -292,8 +294,37 @@ For each person who fits well, draft a message from your profile, your notes and
 |---|---|---|
 | `--min-fit` | `6` | Leave out people who fit the list less (0–10) |
 | `--max`, `-n` | `10` | Most to send this run, up to 100. Connection requests stop at 100 a week anyway. |
+| `--auto` / `--no-auto` | `outreach.auto` | Send each draft without showing it. A person Claude would skip is never contacted. |
 
 Nobody is contacted twice, from any list.
+
+### `investors` and `clients`
+
+```bash
+linkedin-spider investors ["what you need"] [OPTIONS]
+linkedin-spider clients ["what you need"] [OPTIONS]
+```
+
+The whole of [`search`](#search), [`scrape`](#scrape) and [`outreach`](#outreach) in one command, for two common needs. Claude asks what it can't tell from your profile and notes. For investors, that's what you're raising, the round, the sector and the kind of investor. For clients, it's what you sell, to whom, and who decides. It then shows who it will look for and what it will ask them, for you to confirm. After that it searches only when the people found so far run out, reads their profiles, and drafts each message.
+
+Run it again, for example every day, to carry on: people who accepted get their message, and the next ones are contacted. The list is called `investors` or `clients`, unless you pass `--list`.
+
+| Argument | |
+|---|---|
+| `REQUEST` | Optional. What you need, in your own words. Claude asks about the rest. Needed again only to change who you look for. |
+
+| Option | Default | |
+|---|---|---|
+| `--max`, `-n` | `10` | Most to contact this run, up to 100 |
+| `--auto` / `--no-auto` | `outreach.auto` | Send each draft without showing it, and search without asking |
+| `--list`, `-l` | `investors` / `clients` | The list to keep them in, for more than one campaign |
+| `--yes`, `-y` | off | Search without asking you first |
+
+```bash
+linkedin-spider investors "pre-seed for a B2B scheduling app for clinics, €500k, Spain"
+linkedin-spider clients "clinic owners in Barcelona for our booking software" --list clinics-bcn
+linkedin-spider investors                  # carry on: message who accepted, contact the next ones
+```
 
 ### `people`
 
