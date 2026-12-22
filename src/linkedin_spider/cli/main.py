@@ -351,6 +351,10 @@ def questions():
 
 
 LIST_HELP = "The list, e.g. doctors: kept in data/people/<list>.json"
+AUTO_OUTREACH_HELP = (
+    "No human in the loop: sends each draft without showing it, unless Claude "
+    "would skip that person (default: outreach.auto)"
+)
 
 
 @app.command()
@@ -411,9 +415,51 @@ def outreach(
         max=100,
         help="Most to send this run. Connection requests stop at 100 a week anyway.",
     ),
+    auto: Optional[bool] = typer.Option(
+        None, "--auto/--no-auto", help=AUTO_OUTREACH_HELP
+    ),
 ):
-    """Write to the people in a list: a message to connections, a request with a note to others. You confirm each one."""
-    _run(lambda: commands.run_outreach(name, goal, min_fit, most))
+    """Write to the people in a list: a message to connections, InMail or a request with a note to others. You confirm each one."""
+    _run(lambda: commands.run_outreach(name, goal, min_fit, most, auto))
+
+
+def _campaign(kind: str):
+    """The investors and clients commands: the same steps, asked about differently."""
+
+    def command(
+        request: str = typer.Argument(
+            "", help="What you need, in your own words; Claude asks about the rest"
+        ),
+        auto: Optional[bool] = typer.Option(
+            None, "--auto/--no-auto", help=AUTO_OUTREACH_HELP
+        ),
+        most: int = typer.Option(
+            10, "--max", "-n", min=1, max=100, help="Most to contact this run"
+        ),
+        list_name: Optional[str] = typer.Option(
+            None, "--list", "-l", help=f"The list (default: {kind})"
+        ),
+        yes: bool = typer.Option(
+            False, "--yes", "-y", help="Search without asking you first"
+        ),
+    ):
+        _run(lambda: commands.run_campaign(kind, request, auto, most, list_name, yes))
+
+    return command
+
+
+app.command(
+    "investors",
+    help="Find investors and write to them: Claude asks what you're raising, finds "
+    "them, reads their profiles and drafts each message. Run it again to message "
+    "who accepted.",
+)(_campaign("investors"))
+app.command(
+    "clients",
+    help="Find clients and write to them: Claude asks what you sell and to whom, "
+    "finds them, reads their profiles and drafts each message. Run it again to "
+    "message who accepted.",
+)(_campaign("clients"))
 
 
 @app.command()

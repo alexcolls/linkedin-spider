@@ -2,6 +2,7 @@
 
 import os
 import shlex
+import shutil
 import subprocess
 import sys
 import webbrowser
@@ -151,7 +152,11 @@ def _review_outreach(
         )
         return display.prompt("Connect? [y]es / [n]o, never contact them", default="n")
 
-    how = "message" if channel == "message" else "connection request with this note"
+    how = {
+        "message": "message",
+        "inmail": "InMail (you aren't connected)",
+        "invite": "connection request with this note",
+    }[channel]
     lines.append(f"[dim]Uses: {display.cell(draft.hook, 100)}[/dim]")
     if draft.skip:
         lines.append(f"[yellow]Claude would skip them: {escape(draft.skip)}[/yellow]")
@@ -170,32 +175,102 @@ def _review_outreach(
     )
 
 
+def _auto_review(
+    entry: people.Entry, draft: outreach.Draft, channel: people.Channel
+) -> str:
+    """Automatic mode: send every draft, unless Claude would skip that person."""
+    if draft.skip:
+        who = entry.profile.name if entry.profile else entry.url
+        logger.info(f"Not contacting {who}: {draft.skip}")
+        return "no"
+    return "yes"
+
+
 def run_outreach(
     name: str,
     goal: str = "",
     min_fit: int = 6,
     most: int = outreach.MAX_OUTREACH_PER_RUN,
+    auto: Optional[bool] = None,
 ) -> Dict[str, int]:
     """Write to the people in a list, one draft at a time for you to send."""
     me = _require_me()
+    auto = config.auto_outreach if auto is None else auto
+    shown = "without showing you" if auto else "and you see each one first"
     display.warning(
-        "⚠️  This sends real messages and connection requests from your LinkedIn "
-        f"account. You see each one first, up to {most} this run and "
+        "⚠️  This sends real messages, InMail and connection requests from your "
+        f"LinkedIn account, {shown}: up to {most} this run and "
         f"{outreach.MAX_INVITES_PER_WEEK} connection requests a week."
     )
-    counts = outreach.reach_out(name, me, _review_outreach, goal, min_fit, most)
+    review = _auto_review if auto else _review_outreach
+    counts = outreach.reach_out(name, me, review, goal, min_fit, most)
     display.success(
         f"{counts['sent']} sent, {counts['declined']} you declined, "
         f"{counts['skipped']} left for later"
     )
     if counts.get("waiting"):
         display.info(
-            f"{counts['waiting']} asked to connect without a note haven't accepted "
-            "yet. Run outreach again later: they get a message once they do."
+            f"{counts['waiting']} asked to connect haven't accepted yet. Run "
+            "outreach again later: they get a message once they do."
         )
     display.info(
         f"Who was contacted, and what they were sent, is kept in "
         f"{people.list_path(name)}"
+    )
+    return counts
+
+
+def run_campaign(
+    kind: str,
+    request: str = "",
+    auto: Optional[bool] = None,
+    most: int = outreach.MAX_OUTREACH_PER_RUN,
+    list_name: Optional[str] = None,
+    yes: bool = False,
+) -> Dict[str, int]:
+    """
+    Find investors or clients and write to them: Claude asks what it needs to
+    know, then the list is searched, read and contacted. Run again, it carries on:
+    people who accepted get their message, and the next ones are contacted.
+    """
+    me = _require_me()
+    auto = config.auto_outreach if auto is None else auto
+    name = list_name or kind
+    kept = people.load_list(name)
+    if request.strip() or not (kept.audience and kept.goal):
+        brief = people.plan_campaign(kind, request, me, ask_user)
+        lines = [
+            f"[bold]{escape(brief.summary)}[/bold]",
+            "",
+            f"[dim]Who:[/dim] {escape(brief.audience)}",
+            f"[dim]What you ask them:[/dim] {escape(brief.goal)}",
+        ]
+        display.console.print(
+            Panel("\n".join(lines), title=f"{kind}: {name}", border_style="cyan")
+        )
+        if not yes and not display.confirm("Look for them like this?", default=True):
+            display.info("Nothing done. Run it again with more details.")
+            return {}
+        kept.audience, kept.goal = brief.audience, brief.goal
+        people.save_list(name, kept)
+
+    # Search only when the people found so far are running out
+    left = len(outreach.to_contact(kept, 6))
+    if left + len(people.to_read(kept, 5)) < most:
+        run_search_people(name, kept.audience, confirm=not (auto or yes))
+    if left < most:
+        run_scrape_people(name, max_profiles=(most - left) * 2)
+
+    counts = run_outreach(name, most=most, auto=auto)
+    # cron has a short PATH and no screen for Chrome
+    command = shutil.which("linkedin-spider") or "linkedin-spider"
+    again = f"0 10 * * * {command} {kind} --auto" + (
+        f" --list {people.list_name(name)}" if list_name else ""
+    )
+    display.info(
+        "Run it again tomorrow: whoever accepted gets their message, and the next "
+        f"people are contacted. Every day at 10, with cron: {again}"
+        + ("" if config.headless else " (and browser: headless: true in config.yaml)")
     )
     return counts
 

@@ -247,6 +247,11 @@ class Config:
         return self._switch("auto_reply", "auto", "messages", False)
 
     @property
+    def auto_outreach(self) -> bool:
+        """Send outreach drafts without showing them to you first."""
+        return self._switch("auto_outreach", "auto", "outreach", False)
+
+    @property
     def data_dir(self) -> Path:
         """
         Where everything is saved. A relative path is inside app_home, so your

@@ -5,7 +5,7 @@ import json
 import re
 from dataclasses import asdict, dataclass, fields
 from pathlib import Path
-from typing import Any, Callable, Dict, List, Literal, Optional
+from typing import Any, Callable, Dict, List, Literal, Optional, Type, TypeVar
 from urllib.parse import parse_qs, urlencode, urlparse
 
 from bs4 import BeautifulSoup
@@ -171,13 +171,62 @@ class Question(BaseModel):
     options: List[str]
 
 
+class Clarifying(BaseModel):
+    """An answer from Claude that may first ask the user what's unclear."""
+
+    questions: List[Question]
+
+
+T = TypeVar("T", bound=Clarifying)
+
+
+def clarify(
+    schema: Type[T],
+    system: str,
+    messages: List[Any],
+    ask_user: Callable[[List[Question]], List[str]],
+) -> T:
+    """
+    Ask Claude, and the user what Claude asks, until it has no questions left.
+
+    After MAX_QUESTION_ROUNDS rounds Claude answers with its best guesses.
+
+    Returns:
+        An answer with no open questions
+    """
+    for _ in range(MAX_QUESTION_ROUNDS):
+        answer = ai.ask(schema, system, messages)
+        if not answer.questions:
+            return answer
+
+        replies = ask_user(answer.questions)
+        messages.append(
+            {
+                "role": "user",
+                "content": "\n\n".join(
+                    f"{q.question}\n{a}"
+                    for q, a in zip(answer.questions, replies, strict=True)
+                ),
+            }
+        )
+
+    messages.append(
+        {
+            "role": "user",
+            "content": "Plan it with your best guesses now, without questions.",
+        }
+    )
+    answer = ai.ask(schema, system, messages)
+    answer.questions = []
+    return answer
+
+
 class Search(BaseModel):
     keywords: str
     location: str
 
 
-class SearchPlan(BaseModel):
-    questions: List[Question]
+class SearchPlan(Clarifying):
     summary: str
     searches: List[Search]
     workplace: List[Literal["on_site", "remote", "hybrid"]]
@@ -228,33 +277,9 @@ def plan_search(
     Returns:
         A plan with no open questions
     """
-    messages: List[Any] = [{"role": "user", "content": prompt}]
-
-    for _ in range(MAX_QUESTION_ROUNDS):
-        plan = ai.ask(SearchPlan, SEARCH_SYSTEM, messages)
-        if not plan.questions:
-            return plan
-
-        answers = ask_user(plan.questions)
-        messages.append(
-            {
-                "role": "user",
-                "content": "\n\n".join(
-                    f"{q.question}\n{a}"
-                    for q, a in zip(plan.questions, answers, strict=True)
-                ),
-            }
-        )
-
-    messages.append(
-        {
-            "role": "user",
-            "content": "Plan the search with your best guesses now, without questions.",
-        }
+    return clarify(
+        SearchPlan, SEARCH_SYSTEM, [{"role": "user", "content": prompt}], ask_user
     )
-    plan = ai.ask(SearchPlan, SEARCH_SYSTEM, messages)
-    plan.questions = []
-    return plan
 
 
 def build_search_url(plan: SearchPlan, search: Search, start: int = 0) -> str:
