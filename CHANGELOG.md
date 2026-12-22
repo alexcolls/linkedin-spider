@@ -8,6 +8,39 @@ From 0.5.0, entries are written by python-semantic-release from Conventional Com
 
 <!-- version list -->
 
+## v0.14.0 (2026-12-22)
+
+### Documentation
+
+- **web**: Add a walkthrough, recipes and an FAQ
+  ([`a10619e`](https://github.com/alexcolls/linkedin-spider/commit/a10619efbf31ebad6684ba2be05d28c6fcb3712a))
+
+- **web**: Add examples and sample output to every guide
+  ([`f70d2e9`](https://github.com/alexcolls/linkedin-spider/commit/f70d2e91c002f121d85abbee0bdada570a5fdcd0))
+
+- **web**: List every command option and setting in the reference
+  ([`bb9446a`](https://github.com/alexcolls/linkedin-spider/commit/bb9446ac7dfc0a740b225def21c54ed61079d677))
+
+### Features
+
+- Find investors or clients and write to them
+  ([`fb2d955`](https://github.com/alexcolls/linkedin-spider/commit/fb2d955bb49ed8e53f99681f5e6e448adf9a81df))
+
+- **outreach**: Message whoever accepts a request sent with a note
+  ([`b8def5d`](https://github.com/alexcolls/linkedin-spider/commit/b8def5d76334e153b1b4e059c9c8aa1b515c86b6))
+
+- **outreach**: Send drafts without showing them with --auto
+  ([`58f9f6f`](https://github.com/alexcolls/linkedin-spider/commit/58f9f6f405ef19729fb33e17023fa663a469b652))
+
+- **outreach**: Send InMail to people you aren't connected to
+  ([`40abe46`](https://github.com/alexcolls/linkedin-spider/commit/40abe46f0ae761f57f5c9071dec79a542ce8bba3))
+
+### Refactoring
+
+- **jobs**: Share the loop that asks what a request leaves unclear
+  ([`7804646`](https://github.com/alexcolls/linkedin-spider/commit/780464612a4bbac0c23c9f02f7eebda389019e0f))
+
+
 ## v0.13.2 (2026-12-21)
 
 ### Bug Fixes
