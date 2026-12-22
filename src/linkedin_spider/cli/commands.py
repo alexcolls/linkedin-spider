@@ -151,7 +151,11 @@ def _review_outreach(
         )
         return display.prompt("Connect? [y]es / [n]o, never contact them", default="n")
 
-    how = "message" if channel == "message" else "connection request with this note"
+    how = {
+        "message": "message",
+        "inmail": "InMail (you aren't connected)",
+        "invite": "connection request with this note",
+    }[channel]
     lines.append(f"[dim]Uses: {display.cell(draft.hook, 100)}[/dim]")
     if draft.skip:
         lines.append(f"[yellow]Claude would skip them: {escape(draft.skip)}[/yellow]")
@@ -179,7 +183,7 @@ def run_outreach(
     """Write to the people in a list, one draft at a time for you to send."""
     me = _require_me()
     display.warning(
-        "⚠️  This sends real messages and connection requests from your LinkedIn "
+        "⚠️  This sends real messages, InMail and connection requests from your LinkedIn "
         f"account. You see each one first, up to {most} this run and "
         f"{outreach.MAX_INVITES_PER_WEEK} connection requests a week."
     )

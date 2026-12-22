@@ -1,8 +1,9 @@
 """Contact the people in a list: Claude writes each one a short message, you send it.
 
-A 1st-degree connection gets a message; anyone else a connection request with a
-short note, or with no note once LinkedIn's monthly notes are used up. Whoever
-accepts a request gets a message in a later run.
+A 1st-degree connection gets a message. Anyone else gets InMail while LinkedIn
+lets you send it (Premium, or a free message to an open profile), else a
+connection request with a short note, or with no note once LinkedIn's monthly
+notes are used up. Whoever accepts a request gets a message in a later run.
 You see every draft and say yes, no (they're never shown again) or what to change.
 Changes are kept with the list, so its later drafts follow them. A run sends at
 most MAX_OUTREACH_PER_RUN unless told otherwise, connection requests stop at
@@ -11,7 +12,8 @@ MAX_INVITES_PER_WEEK in 7 days, and nobody is contacted twice, from any list.
 
 import re
 import time
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
+from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Set, Tuple
 
 from pydantic import BaseModel
@@ -38,6 +40,7 @@ from linkedin_spider.core.people import (
 from linkedin_spider.core.profile_parser import SessionBlocked, raise_if_blocked
 from linkedin_spider.models import unique_profile_urls
 from linkedin_spider.utils import config, logger
+from linkedin_spider.utils.export import create_private_file
 
 # Like the limits on applications and replies; --max raises it
 MAX_OUTREACH_PER_RUN = 10
@@ -50,7 +53,7 @@ MAX_SHORTENINGS = 2
 
 # Characters: free accounts' limit on a connection request note, and a message
 # short enough to be read in full
-LIMITS: Dict[Channel, int] = {"invite": 200, "message": 400}
+LIMITS: Dict[Channel, int] = {"invite": 200, "message": 400, "inmail": 400}
 
 # Called with (entry, draft, channel). Returns "yes", "no" or the changes you want.
 Review = Callable[[Entry, "Draft", Channel], str]
@@ -123,6 +126,14 @@ class AlreadyContacted(NotSent):
     """An invitation to them is already pending."""
 
 
+class InMailLimit(NotSent):
+    """No InMail now: no Premium, or this month's credits are used up."""
+
+
+class NoMessageButton(NotSent):
+    """Their profile has no Message button: ask them to connect instead."""
+
+
 OUTREACH_SYSTEM = """\
 You write the first LinkedIn message from one person (the sender) to another \
 (the person), on the sender's behalf. Below are the sender's LinkedIn profile, \
@@ -158,9 +169,14 @@ goal doesn't apply to them; otherwise "". Still write the best text you can.
 to you."""
 
 
-def channel_for(entry: Entry) -> Channel:
-    """A message for a 1st-degree connection, a connection request otherwise."""
-    return "message" if entry.profile and entry.profile.degree == "1st" else "invite"
+def channel_for(entry: Entry, inmail: bool = False) -> Channel:
+    """
+    A message for a 1st-degree connection. For anyone else InMail, when it can be
+    tried, or a connection request.
+    """
+    if entry.profile and entry.profile.degree == "1st":
+        return "message"
+    return "inmail" if inmail else "invite"
 
 
 def _system(me: Me, people: PeopleList) -> str:
@@ -175,7 +191,11 @@ def _system(me: Me, people: PeopleList) -> str:
 def _request(entry: Entry, channel: Channel, people: PeopleList) -> str:
     assert entry.profile is not None
     preferences = "\n".join(f"- {p}" for p in people.preferences)
-    kind = "connection request note" if channel == "invite" else "message"
+    kind = {
+        "invite": "connection request note",
+        "message": "message",
+        "inmail": "message (InMail: they aren't connected to the sender)",
+    }[channel]
     accepted = ""
     if entry.invited and entry.note:
         accepted = (
@@ -281,9 +301,11 @@ def _prepare_message(name: str, text: str) -> Callable[[], None]:
     if link:
         browser.get(link)
     elif not _click(f"Message {name}", "Message", seconds=3):
-        raise NotSent(f"No Message button for {name}")
+        raise NoMessageButton(f"No Message button for {name}")
     if _wait(lambda: _visible_one(COMPOSE_BOX), 15) is None:
-        raise NotSent("The message box didn't open")
+        # To someone you aren't connected to, without Premium or credits left,
+        # LinkedIn offers Premium instead
+        raise _limit_or("The message box didn't open", InMailLimit)
     return lambda: send_reply(text)
 
 
@@ -337,9 +359,10 @@ def prepare(url: str, channel: Channel, text: str) -> Callable[[], None]:
     browser.get(url)
     raise_if_blocked(browser.current_url)
     name = _profile_name()
-    if channel == "message":
-        return _prepare_message(name, text)
-    return _prepare_invite(name, text)
+    if channel == "invite":
+        return _prepare_invite(name, text)
+    # InMail opens from the same Message button as a message to a connection
+    return _prepare_message(name, text)
 
 
 # --- Going through a list -----------------------------------------------------------
@@ -403,6 +426,11 @@ def invites_this_week() -> int:
         )
         or e.invited >= since
     )
+
+
+def inmail_limit_path() -> Path:
+    """The month LinkedIn last refused InMail: it isn't tried again until the next."""
+    return config.data_dir / "inmail-limit.txt"
 
 
 CONNECTIONS = "https://www.linkedin.com/mynetwork/invite-connect/connections/"
@@ -497,11 +525,17 @@ def reach_out(
     if invites <= 0:
         logger.warning(WEEK_IS_UP)
     notes = True  # Until LinkedIn says this month's are used up
-    for entry in todo:  # Grows when a request is to be asked again without a note
+    # Until LinkedIn offers Premium instead, or credits run out: then not this month
+    month = date.today().isoformat()[:7]
+    refused = inmail_limit_path()
+    inmail = not (refused.exists() and refused.read_text().strip() == month)
+    no_inmail: Set[str] = set()  # Profiles with no Message button
+    # Grows when someone is to be asked again another way
+    for entry in todo:
         if counts["sent"] >= most:
             logger.warning(f"Stopped at the limit of {most} contacts per run")
             break
-        channel = channel_for(entry)
+        channel = channel_for(entry, inmail and entry.url not in no_inmail)
         if channel == "invite" and invites <= 0:
             counts["skipped"] += 1
             continue
@@ -555,6 +589,19 @@ def reach_out(
             todo.append(entry)
             continue
         except NotSent as e:
+            if channel == "inmail" and isinstance(e, (InMailLimit, NoMessageButton)):
+                # Asked again, as a connection request
+                if isinstance(e, InMailLimit):
+                    inmail = False
+                    create_private_file(refused).write_text(month)
+                    logger.warning(
+                        f"No InMail this month: connection requests instead. {e} "
+                        f"(delete {refused} to try it sooner)"
+                    )
+                else:
+                    no_inmail.add(entry.url)
+                todo.append(entry)
+                continue
             entry.error = str(e)
             counts["skipped"] += 1
             if isinstance(e, InviteLimit):
@@ -595,7 +642,11 @@ def reach_out(
             save_list(name, people)
             logger.warning(f"{entry.url}: {entry.error}")
         counts["sent"] += 1
-        what = "Message" if channel == "message" else "Connection request"
+        what = {
+            "message": "Message",
+            "inmail": "InMail",
+            "invite": "Connection request",
+        }[channel]
         logger.info(f"✅ {what} sent: {entry.url}")
 
     return counts

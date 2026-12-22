@@ -38,7 +38,9 @@ MAX_PAGE_TEXT = 20000
 PAGE_TEXT_JS = "return document.querySelector('main')?.innerText || ''"
 
 Status = Literal["found", "read", "invited", "contacted", "declined", "failed"]
-Channel = Literal["message", "invite"]
+# A message to a connection, InMail (or a free message to an open profile) to
+# anyone else, or a connection request
+Channel = Literal["message", "inmail", "invite"]
 
 
 class Person(BaseModel):

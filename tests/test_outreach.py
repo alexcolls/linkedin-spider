@@ -4,7 +4,7 @@ anyone twice.
 """
 
 import importlib
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 from unittest.mock import MagicMock
 
 import pytest
@@ -54,6 +54,12 @@ def run(monkeypatch):
     state.reviewed = []
     state.sent = []
     state.prepare_error = {}
+    # A free account, known this month: no InMail is tried. Tests of InMail
+    # delete the file, and set inmail for Premium.
+    state.inmail = False
+    outreach.create_private_file(outreach.inmail_limit_path()).write_text(
+        date.today().isoformat()[:7]
+    )
 
     def ask(schema, system, messages, effort="medium"):
         state.asked.append(messages[-1]["content"])
@@ -68,6 +74,8 @@ def run(monkeypatch):
         error = state.prepare_error.pop(profile_url, None)
         if error:
             raise error
+        if channel == "inmail" and not state.inmail:
+            raise outreach.InMailLimit("LinkedIn says: Message Ana with Premium")
         return lambda: state.sent.append((profile_url, channel, text))
 
     browser = MagicMock()
@@ -277,6 +285,56 @@ class TestLimits:
         ]
         assert counts == {"sent": 2, "declined": 0, "skipped": 1, "waiting": 0}
         assert outreach.invites_this_week() == outreach.MAX_INVITES_PER_WEEK
+
+
+class TestInMail:
+    @pytest.fixture(autouse=True)
+    def untried(self, run):
+        outreach.inmail_limit_path().unlink()
+
+    def test_people_not_connected_get_inmail_with_premium(self, run):
+        listed(ana=(9, "2nd"), bob=(8, "1st"))
+        run.inmail = True
+
+        run.go()
+
+        assert run.sent == [
+            (url("ana"), "inmail", draft().text),
+            (url("bob"), "message", draft().text),
+        ]
+        assert "InMail" in run.asked[0] and "at most 400 characters" in run.asked[0]
+        assert entry("ana").status == "contacted"
+        assert entry("ana").contacted.channel == "inmail"
+
+    def test_without_premium_requests_go_instead_and_not_again_this_month(self, run):
+        listed(ana=(9, "2nd"), bob=(8, "2nd"))
+
+        counts = run.go()
+
+        # Ana is asked again, as a connection request
+        assert run.sent == [
+            (url("bob"), "invite", draft().text),
+            (url("ana"), "invite", draft().text),
+        ]
+        assert counts["sent"] == 2
+        listed("nurses", cleo=(9, "2nd"))
+        run.asked.clear()
+        run.go("nurses")
+
+        assert run.sent[-1] == (url("cleo"), "invite", draft().text)
+        assert not any("InMail" in asked for asked in run.asked)
+
+    def test_no_message_button_asks_only_them_to_connect(self, run):
+        listed(ana=(9, "2nd"), bob=(8, "2nd"))
+        run.inmail = True
+        run.prepare_error[url("ana")] = outreach.NoMessageButton("No Message button")
+
+        run.go()
+
+        assert run.sent == [
+            (url("bob"), "inmail", draft().text),
+            (url("ana"), "invite", draft().text),
+        ]
 
 
 class TestOnceTheyAccept:
@@ -498,6 +556,19 @@ class TestOnTheProfile:
 
         page.browser.get.assert_called_with(page.link)
         page.controls["Message"].click.assert_not_called()
+
+    def test_premium_offered_instead_of_a_message_box_is_no_inmail(self, monkeypatch):
+        page = Page(monkeypatch, controls=["Message"])
+        page.dialog = "Message Ana with Premium. Try Premium for €0"
+
+        with pytest.raises(outreach.InMailLimit):
+            outreach.prepare(url("ana"), "inmail", "Hola")
+
+    def test_no_message_button_for_inmail(self, monkeypatch):
+        Page(monkeypatch, controls=["Invite Ana García to connect"])
+
+        with pytest.raises(outreach.NoMessageButton):
+            outreach.prepare(url("ana"), "inmail", "Hola")
 
     def test_a_button_redrawn_as_its_clicked_is_found_again(self, monkeypatch):
         page = Page(monkeypatch, controls=["Message Ana García"])

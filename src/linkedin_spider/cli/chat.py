@@ -215,7 +215,7 @@ RUNNERS: Dict[str, Callable[[Step], str]] = {
 
 WARNINGS = {
     "apply": "sends real job applications from your account",
-    "outreach": "sends real messages and connection requests from your account",
+    "outreach": "sends real messages, InMail and connection requests from your account",
     "messages": "sends real messages from your account",
 }
 

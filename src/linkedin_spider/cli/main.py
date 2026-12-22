@@ -412,7 +412,7 @@ def outreach(
         help="Most to send this run. Connection requests stop at 100 a week anyway.",
     ),
 ):
-    """Write to the people in a list: a message to connections, a request with a note to others. You confirm each one."""
+    """Write to the people in a list: a message to connections, InMail or a request with a note to others. You confirm each one."""
     _run(lambda: commands.run_outreach(name, goal, min_fit, most))
 
 
