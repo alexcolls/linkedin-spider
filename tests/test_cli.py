@@ -2,6 +2,7 @@
 
 import importlib
 import os
+import shlex
 import subprocess
 import sys
 from pathlib import Path
@@ -188,6 +189,26 @@ class TestCampaign:
         steps.search.assert_called_with("investors", "Seed VCs", confirm=False)
         steps.scrape.assert_called_with("investors", max_profiles=20)
         steps.outreach.assert_called_with("investors", most=10, auto=True)
+
+    def test_the_cron_line_runs_from_here_by_its_full_path(self, monkeypatch, tmp_path):
+        people.save_list("clinics", people.PeopleList(audience="Clinics", goal="Demo"))
+        monkeypatch.setattr(commands, "_require_me", lambda: None)
+        for step in ("run_search_people", "run_scrape_people", "run_outreach"):
+            monkeypatch.setattr(commands, step, MagicMock(return_value={}))
+        monkeypatch.setattr(
+            commands.shutil, "which", lambda name: "/opt/my tools/linkedin-spider"
+        )
+        shown = []
+        monkeypatch.setattr(commands.display, "info", shown.append)
+        monkeypatch.chdir(tmp_path)
+
+        commands.run_campaign("clients", auto=True, list_name="clinics")
+
+        # cron starts in your home folder: config.yaml and .env are read from here
+        assert (
+            f"0 10 * * * cd {shlex.quote(str(tmp_path))} && '/opt/my tools/linkedin-spider' clients "
+            "--auto --list clinics"
+        ) in shown[-1]
 
 
 class TestUntrustedText:
