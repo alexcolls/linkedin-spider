@@ -28,7 +28,7 @@ Claude looks at what's saved (your profile, jobs, CVs, applications, lists), ask
 ? Run this task? [y]es / [n]o / or say what to change (n): add cover letters too
 ```
 
-Type `y` to run it, `n` to drop it, or say what to change and Claude proposes it again. Steps that send something on your behalf (apply, outreach, messages) are marked with a warning. Claude never turns on automatic mode or company-site applications unless you ask for them.
+Type `y` to run it, `n` to drop it, or say what to change and Claude proposes it again. Steps that send something on your behalf (apply, outreach, messages) are marked with a warning. To find investors or clients, just ask: Claude asks what you're raising or selling, to whom and what to ask them, then sets up the search, scrape and outreach steps. Claude never turns on automatic mode or company-site applications unless you ask for them.
 
 The task then runs in the background while you keep chatting, and the bottom bar shows its step and its last line. When a step needs you, such as a question, a CV to approve or a Submit to confirm, it asks right there in the chat, under a `task ›` prompt. When it finishes, you see what it did (`✓ Task #1 done: …`), and Claude knows the results the next time you write.
 
