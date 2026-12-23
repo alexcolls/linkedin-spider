@@ -148,7 +148,9 @@ answer. Earn that:
 their practice, a specialty, something they founded, built or wrote. Never \
 flattery, and never "I came across your profile".
 - Say who the sender is in one short clause, from the sender's profile, notes \
-and goal only.
+and goal only: their job titles exactly as written there (never add founder or \
+co-founder), and nothing about a company's stage, launch, traction or numbers \
+that isn't written there.
 - Make one clear ask that serves the goal and is easy to say yes to, like a short \
 call or a quick opinion. No pitch and no list of features.
 - Greet them by first name, in the register their profession and country expect. \
