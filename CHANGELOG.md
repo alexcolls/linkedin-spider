@@ -8,6 +8,17 @@ From 0.5.0, entries are written by python-semantic-release from Conventional Com
 
 <!-- version list -->
 
+## v0.14.2 (2026-12-23)
+
+### Bug Fixes
+
+- **outreach**: Keep the sender's role and company facts as written
+  ([`0182364`](https://github.com/alexcolls/linkedin-spider/commit/0182364a73ffac2924bf553e73afd035e36f20ce))
+
+- **people**: Ask for the fit after its reason when reading a profile
+  ([`9205d0b`](https://github.com/alexcolls/linkedin-spider/commit/9205d0b44428de432aec1e12ec51d0db200f299b))
+
+
 ## v0.14.1 (2026-12-22)
 
 ### Bug Fixes
