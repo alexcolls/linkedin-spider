@@ -69,8 +69,9 @@ class Person(BaseModel):
 
 class Reading(BaseModel):
     person: Person
-    fit: int
+    # fit last: a text field after the long person came back ending in junk
     fit_reason: str
+    fit: int
 
 
 class Contacted(BaseModel):
