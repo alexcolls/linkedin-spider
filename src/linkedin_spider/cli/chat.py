@@ -45,7 +45,7 @@ from linkedin_spider.core.cv import (
     load_preferences,
     photo_path,
 )
-from linkedin_spider.core.jobs import load_jobs
+from linkedin_spider.core.jobs import Job, load_jobs, parse_job_id, write_jobs_csv
 from linkedin_spider.core.messages import MAX_REPLIES_PER_RUN
 from linkedin_spider.utils import config
 from linkedin_spider.utils.export import create_private_file
@@ -57,10 +57,10 @@ CONTEXT_LINES = 40
 class Step(BaseModel):
     """
     One step of a task. Each action uses only some fields:
-    - me: none. Reads the user's LinkedIn profile into data/me.json (kept if saved).
+    - me: refresh. Reads the user's LinkedIn profile into data/me.json (kept if saved).
     - find_jobs: request (required), max_results, min_fit. Saves a jobs CSV.
-    - build_cvs: pages, docx, cover_letters, auto. For the newest jobs CSV.
-    - apply: pages, cover_letters, external, auto. For the newest jobs CSV.
+    - build_cvs: jobs, pages, docx, cover_letters, auto. For the newest jobs CSV.
+    - apply: jobs, pages, cover_letters, external, auto. For the newest jobs CSV.
     - check_applications: none. Updates each application's status from LinkedIn.
     - questions: none. Asks the user, once, what the forms of waiting applications
       asked and their profile and notes don't say, and keeps it in their notes.
@@ -89,31 +89,40 @@ class Step(BaseModel):
         "outreach",
     ]
     request: str = Field(
-        "",
+        default="",
         description="find_jobs: what to look for; search_profiles: who the list is "
         "for; outreach: what the user needs from them. In the user's words.",
     )
     list_name: str = Field(
-        "", description="search_profiles, scrape_profiles, outreach: e.g. doctors"
+        default="",
+        description="search_profiles, scrape_profiles, outreach: e.g. doctors",
     )
-    max_results: Optional[int] = Field(None, ge=1)
+    jobs: List[str] = Field(
+        default=[],
+        description="build_cvs, apply: only these jobs, by job_id or LinkedIn URL "
+        "(default: every job in the newest jobs CSV)",
+    )
+    refresh: bool = Field(
+        default=False, description="me: read the profile again, even if it's saved"
+    )
+    max_results: Optional[int] = Field(default=None, ge=1)
     min_fit: Optional[int] = Field(
-        None,
+        default=None,
         ge=0,
         le=10,
         description="Leave out worse fits (default: 4 for find_jobs, 5 for "
         "scrape_profiles, 6 for outreach)",
     )
-    pages: int = Field(2, ge=1, le=2, description="Maximum CV pages")
-    docx: bool = Field(False, description="build_cvs: also save Word files")
+    pages: int = Field(default=2, ge=1, le=2, description="Maximum CV pages")
+    docx: bool = Field(default=False, description="build_cvs: also save Word files")
     cover_letters: Optional[bool] = Field(
-        None, description="Write cover letters (default: from config)"
+        default=None, description="Write cover letters (default: from config)"
     )
     external: bool = Field(
-        False, description="apply: also on Greenhouse and Lever company sites"
+        default=False, description="apply: also on Greenhouse and Lever company sites"
     )
     auto: Optional[bool] = Field(
-        None,
+        default=None,
         description="No previews or confirmations: submits applications, or sends "
         "replies or outreach, by itself (default: from config). Only when the user "
         "asked for it.",
@@ -125,7 +134,7 @@ def _counts(counts: Dict[str, int]) -> str:
 
 
 def _me(step: Step) -> str:
-    me = commands.run_capture_me()
+    me = commands.run_capture_me(refresh=step.refresh)
     return f"profile of {me.name}, {len(me.experience)} roles"
 
 
@@ -137,9 +146,25 @@ def _find_jobs(step: Step) -> str:
     return f"jobs saved to {path}" if path else "no jobs saved"
 
 
+def _picked(step: Step) -> Optional[Path]:
+    """The jobs a step picks, as a CSV of their own. None: all of the newest one's."""
+    if not step.jobs:
+        return None
+    latest = commands.latest_jobs_file()
+    # With their title and company, which tell apart a role you've applied to already
+    known = {job.job_id: job for job in load_jobs(latest)} if latest else {}
+    picked = []
+    for text in step.jobs:
+        job_id = parse_job_id(text)
+        if job_id is None:
+            raise ValueError(f"Not a LinkedIn job: {text}")
+        picked.append(known.get(job_id) or Job(job_id))
+    return write_jobs_csv(picked, "picked")
+
+
 def _build_cvs(step: Step) -> str:
     paths = commands.run_build_cvs(
-        None,
+        _picked(step),
         step.pages,
         docx=step.docx,
         cover_letters=bool(step.cover_letters),
@@ -150,9 +175,14 @@ def _build_cvs(step: Step) -> str:
 
 def _apply(step: Step) -> str:
     counts = commands.run_apply(
-        None, step.pages, step.cover_letters, step.external, step.auto
+        _picked(step),
+        step.pages,
+        step.cover_letters,
+        step.external,
+        step.auto,
+        ask_first=False,  # You said yes to the task
     )
-    return _counts(counts) if counts else "not started"
+    return _counts(counts)
 
 
 def _check_applications(step: Step) -> str:
@@ -416,6 +446,7 @@ def status_data() -> Dict[str, Any]:
             "count": len(jobs),
             "first_jobs": [
                 {
+                    "job_id": job.job_id,
                     "title": job.title,
                     "company": job.company,
                     "location": job.location,
@@ -545,11 +576,12 @@ form answer is built only from it, so it comes first when status shows no profil
 - find_jobs: searches LinkedIn jobs from a request in plain words, ranks them \
 against the profile and saves them as a CSV. Later steps use the newest jobs CSV.
 - build_cvs: writes a tailored CV (and optionally a cover letter) for each job in \
-the newest jobs CSV. Agents review and design each one, then the user approves it, \
-unless auto is on.
+the newest jobs CSV, or only for the `jobs` you pick from it. Agents review and \
+design each one, then the user approves it, unless auto is on.
 - apply: applies through Easy Apply (and Greenhouse or Lever with external) to the \
-jobs in the newest jobs CSV, building missing CVs on the way. The user confirms \
-every Submit unless auto is on. At most {MAX_APPLICATIONS_PER_RUN} applications per run.
+jobs in the newest jobs CSV, or only to the `jobs` you pick, building missing CVs on \
+the way. The user confirms every Submit unless auto is on. At most \
+{MAX_APPLICATIONS_PER_RUN} applications per run.
 - check_applications: reads where each application stands on LinkedIn (viewed, \
 resume downloaded, rejected...) and remembers jobs applied to elsewhere.
 - questions: jobs are skipped when their form asks what the user's profile and \

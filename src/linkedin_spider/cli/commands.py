@@ -795,8 +795,13 @@ def run_apply(
     review: Optional[bool] = None,
     theme: Optional[str] = None,
     cv: Optional[Path] = None,
+    ask_first: bool = True,
 ) -> Dict[str, int]:
-    """Guided applications over a jobs file, or fully automatic ones."""
+    """
+    Guided applications over a jobs file, or fully automatic ones.
+
+    ask_first asks whether to start at all, unless you've said yes to a task already.
+    """
     me = _require_me()
     jobs = _jobs_from(jobs_file)
     auto = config.auto_apply if auto is None else auto
@@ -826,7 +831,7 @@ def run_apply(
             "   New CVs and cover letters open for you to check, and you confirm "
             f"each application, up to {MAX_APPLICATIONS_PER_RUN} per run."
         )
-        if not display.confirm("Start?", default=False):
+        if ask_first and not display.confirm("Start?", default=False):
             return {}
         confirm, asker, approve = _confirm_application, ask_user, _approve_document
 
