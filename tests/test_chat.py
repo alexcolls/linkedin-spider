@@ -54,7 +54,7 @@ class TestStartTask:
         ran = fake_runners(monkeypatch)
         answer(monkeypatch, "n")
 
-        result = chat.start_task.call({"title": "Hunt", "steps": STEPS})
+        result = chat.tools()["start_task"].call({"title": "Hunt", "steps": STEPS})
 
         assert "doesn't want" in result
         assert chat._task is None and ran == []
@@ -63,7 +63,7 @@ class TestStartTask:
         fake_runners(monkeypatch)
         answer(monkeypatch, "only 1 page CVs")
 
-        result = chat.start_task.call({"title": "Hunt", "steps": STEPS})
+        result = chat.tools()["start_task"].call({"title": "Hunt", "steps": STEPS})
 
         assert "only 1 page CVs" in result
         assert chat._task is None
@@ -71,7 +71,7 @@ class TestStartTask:
     def test_find_jobs_needs_a_request(self, monkeypatch):
         answer(monkeypatch, "y")
 
-        result = chat.start_task.call(
+        result = chat.tools()["start_task"].call(
             {"title": "Hunt", "steps": [{"action": "find_jobs"}]}
         )
 
@@ -81,7 +81,7 @@ class TestStartTask:
         ran = fake_runners(monkeypatch)
         answer(monkeypatch, "y")
 
-        chat.start_task.call({"title": "Hunt", "steps": STEPS})
+        chat.tools()["start_task"].call({"title": "Hunt", "steps": STEPS})
         chat._task.thread.join(timeout=5)
 
         assert chat._task.thread is not threading.current_thread()
@@ -94,7 +94,7 @@ class TestStartTask:
         ran = fake_runners(monkeypatch, fail_on="find_jobs")
         answer(monkeypatch, "y")
 
-        chat.start_task.call({"title": "Hunt", "steps": STEPS})
+        chat.tools()["start_task"].call({"title": "Hunt", "steps": STEPS})
         chat._task.thread.join(timeout=5)
 
         assert ran == ["me", "find_jobs"]
@@ -105,7 +105,7 @@ class TestStartTask:
     def test_one_task_at_a_time(self, monkeypatch):
         chat._task = MagicMock(state="running", number=1)
 
-        result = chat.start_task.call({"title": "Again", "steps": STEPS})
+        result = chat.tools()["start_task"].call({"title": "Again", "steps": STEPS})
 
         assert "still running" in result
 

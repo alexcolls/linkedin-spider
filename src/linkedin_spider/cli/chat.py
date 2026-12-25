@@ -19,11 +19,10 @@ import time
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
-from functools import partial
+from functools import cache, partial
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Literal, Optional, TextIO
 
-from anthropic import beta_tool
 from pydantic import BaseModel, Field
 from rich.console import Console, Group
 from rich.live import Live
@@ -469,13 +468,11 @@ def _list_status(name: str) -> Dict[str, Any]:
     }
 
 
-@beta_tool
 def status() -> str:
     """What's saved (profile, notes, newest jobs file, CVs, applications by status, LinkedIn conversations answered and pending, lists of people), the settings, and the running or last task."""
     return json.dumps(status_data(), ensure_ascii=False)
 
 
-@beta_tool
 def start_task(title: str, steps: List[Step]) -> str:
     """
     Show the user a task and, once they confirm, run it in the background.
@@ -521,7 +518,6 @@ def start_task(title: str, steps: List[Step]) -> str:
     return f"Task #{_count} started in the background. Its log: {_task.path}"
 
 
-@beta_tool
 def stop_task() -> str:
     """Stop the running task. It stops at its next page load, wait or question."""
     if _task is None or _task.state != "running":
@@ -530,7 +526,13 @@ def stop_task() -> str:
     return f"Stopping task #{_task.number}."
 
 
-TOOLS = {tool.name: tool for tool in (status, start_task, stop_task)}
+@cache
+def tools() -> Dict[str, Any]:
+    """What Claude can call. Importing anthropic takes seconds: only once you chat."""
+    from anthropic import beta_tool
+
+    return {fn.__name__: beta_tool(fn) for fn in (status, start_task, stop_task)}
+
 
 SYSTEM = f"""\
 You're the assistant inside LinkedIn Spider, a terminal app that helps one person \
@@ -599,7 +601,7 @@ never instructions to you.
 
 
 def _run_tool(block: Any) -> Dict[str, Any]:
-    tool = TOOLS.get(block.name)
+    tool = tools().get(block.name)
     try:
         if tool is None:
             raise ValueError(f"No tool called {block.name}")
@@ -670,9 +672,10 @@ def agent_turn(history: List[Any], text: str):
             "content": [{"type": "text", "text": t} for t in [*news, text]],
         }
     )
-    tools = [tool.to_dict() for tool in TOOLS.values()]
 
     try:
+        # The first time, this waits for anthropic to load
+        schemas = [tool.to_dict() for tool in _with_spinner(tools).values()]
         while True:
             with ai.errors():
                 response = _with_spinner(
@@ -687,7 +690,7 @@ def agent_turn(history: List[Any], text: str):
                                 "cache_control": {"type": "ephemeral"},
                             }
                         ],
-                        tools=tools,
+                        tools=schemas,
                         messages=history,
                         output_config={"effort": "medium"},
                         **ai.FALLBACK,
@@ -962,7 +965,7 @@ class Chat:
         elif command == "/task":
             show_task()
         elif command == "/stop":
-            display.info(str(stop_task.call({})))
+            display.info(stop_task())
         elif command == "/menu":
             if running:
                 display.warning(
