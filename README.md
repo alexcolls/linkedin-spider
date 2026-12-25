@@ -264,6 +264,8 @@ Each list is one file, `data/people/<list>.json`, saved after every change: who 
 
 ## AI apps (MCP)
 
+<!-- mcp-name: io.github.alexcolls/linkedin-spider -->
+
 Claude Code, Cursor, VS Code, Codex, Claude Desktop and any other app that speaks [MCP](https://modelcontextprotocol.io) can use linkedin-spider for you. Run this once for the line to add it to yours:
 
 ```bash

@@ -113,6 +113,8 @@ python_functions = ["test_*"]
 # (.github/workflows/pypi.yaml)
 [tool.semantic_release]
 version_toml = ["pyproject.toml:project.version"]
+# The MCP Registry's entry, twice: its own version and the package's
+version_variables = ["server.json:version"]
 # uv.lock records the project's version too: refresh it in the release commit.
 # The action's container has no uv.
 build_command = """

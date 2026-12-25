@@ -6,6 +6,7 @@ import subprocess
 import sys
 import threading
 import time
+import tomllib
 from contextlib import asynccontextmanager
 from pathlib import Path
 from types import SimpleNamespace
@@ -457,6 +458,22 @@ def test_run_by_hand_it_shows_how_to_add_it(monkeypatch, tmp_path, capsys):
     entry = entry["mcpServers"]["linkedin-spider"]
     assert entry["args"] == ["mcp", "--folder", str(tmp_path)]
     assert "claude mcp add --scope user linkedin-spider -- " in out
+
+
+def test_the_registry_entry_matches_the_package():
+    """The MCP Registry refuses a release whose README on PyPI doesn't name its entry."""
+    entry = json.loads((ROOT / "server.json").read_text(encoding="utf-8"))
+    project = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
+    [package] = entry["packages"]
+
+    assert package["identifier"] == project["project"]["name"]
+    # uvx runs the command named like the package
+    assert package["identifier"] in project["project"]["scripts"]
+    # Each release sets both. On dev they lag behind main, like pyproject.toml's
+    assert package["version"] == entry["version"]
+    readme = (ROOT / "README.md").read_text(encoding="utf-8")
+    assert f"<!-- mcp-name: {entry['name']} -->" in readme
+    assert len(entry["description"]) <= 100
 
 
 # --- The real process ----------------------------------------------------------------

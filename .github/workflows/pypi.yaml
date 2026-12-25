@@ -4,7 +4,7 @@ name: 📦 Release
 # fix or perf makes a patch, a feat a minor version, a breaking change (type!)
 # a minor version while on 0.x. python-semantic-release bumps pyproject.toml,
 # writes CHANGELOG.md, tags v<version> and creates the GitHub release that the
-# installers follow; then the build goes to PyPI.
+# installers follow; then the build goes to PyPI, and server.json to the MCP Registry.
 on:
   push:
     branches: [main]
@@ -130,3 +130,47 @@ jobs:
           repository-url: ${{ inputs.environment == 'testpypi' && 'https://test.pypi.org/legacy/' || 'https://upload.pypi.org/legacy/' }}
           # Pushes always sign; only a manual run can skip it
           attestations: ${{ github.event_name != 'workflow_dispatch' || inputs.attestations }}
+
+  # Lists the release in the MCP Registry, where AI apps look for servers. Only after a
+  # real release: a manual run skips the release job, and so this one
+  mcp-registry:
+    name: 🔌 MCP Registry
+    needs: [release, publish]
+    runs-on: ubuntu-latest
+    permissions:
+      # The registry trusts this repository's own identity for io.github.alexcolls/*
+      id-token: write
+      contents: read
+    env:
+      MCP_PUBLISHER_VERSION: v1.8.1
+
+    steps:
+      - name: 📥 Checkout the release
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.release.outputs.tag }}
+
+      - name: 🔏 Install cosign
+        uses: sigstore/cosign-installer@6f9f17788090df1f26f669e9d70d6ae9567deba6 # v4.1.2
+
+      - name: 📦 Install mcp-publisher, checking its signature
+        run: |
+          archive="mcp-publisher_linux_amd64.tar.gz"
+          base_url="https://github.com/modelcontextprotocol/registry/releases/download/${MCP_PUBLISHER_VERSION}"
+          curl --fail --location --silent --show-error --output "$archive" "$base_url/$archive"
+          curl --fail --location --silent --show-error --output "$archive.sigstore.json" "$base_url/$archive.sigstore.json"
+          cosign verify-blob \
+            --bundle "$archive.sigstore.json" \
+            --certificate-identity "https://github.com/modelcontextprotocol/registry/.github/workflows/release.yml@refs/tags/${MCP_PUBLISHER_VERSION}" \
+            --certificate-oidc-issuer "https://token.actions.githubusercontent.com" \
+            "$archive"
+          tar xzf "$archive" mcp-publisher
+
+      - name: 🔌 Publish server.json
+        run: |
+          # It reads the new version's page on PyPI, which can take a few minutes to show
+          for try in 1 2 3 4 5; do
+            ./mcp-publisher login github-oidc && ./mcp-publisher publish && exit 0
+            sleep 60
+          done
+          exit 1
