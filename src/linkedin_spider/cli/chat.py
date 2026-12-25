@@ -13,6 +13,7 @@ import io
 import json
 import math
 import queue
+import secrets
 import sys
 import threading
 import time
@@ -273,10 +274,14 @@ def describe(step: Step) -> str:
 class Task:
     """Steps that run in order on their own thread, until done or one fails."""
 
-    def __init__(self, number: int, title: str, steps: List[Step]):
+    def __init__(
+        self, number: int, title: str, steps: List[Step], close_browser: bool = False
+    ):
         self.number = number
         self.title = title
         self.steps = steps
+        # Chrome's profile takes one program at a time: closing it lets others in
+        self.close_browser = close_browser
         self.state = "running"  # running, done, failed or stopped
         self.step = 0
         self.results: List[str] = []
@@ -295,8 +300,12 @@ class Task:
         self._partial = ""
         self._file: Optional[TextIO] = None
 
-        # The question it's waiting on, and where your answer goes
+        # The question it's waiting on, what it printed before it, what a yes would
+        # send (if anything), and where your answer goes
         self.question: Optional[str] = None
+        self.question_id = ""
+        self.context: List[str] = []
+        self.sends = ""
         self.answers: "queue.Queue[Optional[str]]" = queue.Queue()
 
     def start(self):
@@ -317,13 +326,20 @@ class Task:
                 self.unseen.append(line)
         del self.unseen[:-CONTEXT_LINES]
 
-    def ask(self, message: str) -> str:
-        """Ask you in the chat, and wait for your answer. Runs on the task's thread."""
-        context, self.unseen = self.unseen, []
-        self.question = message
+    def ask(self, message: str, sends: str = "") -> str:
+        """Ask you, and wait for your answer. Runs on the task's thread."""
+        self.context, self.unseen = self.unseen, []
+        self.sends = sends
+        # Never the same twice, so an old answer can't settle a newer question
+        self.question_id = secrets.token_hex(4)
+        self.question = message  # Last: whoever waits for it reads the rest
+        if browser.cancelled.is_set():
+            # Stopped on the way here, say during a call to Claude
+            self.question = None
+            raise KeyboardInterrupt
         notify(
             Group(
-                *(Text.from_ansi(line) for line in context),
+                *(Text.from_ansi(line) for line in self.context),
                 Text.assemble(
                     ("? ", "bold yellow"),
                     (f"Task #{self.number}: ", "bold"),
@@ -332,20 +348,25 @@ class Task:
             )
         )
         answer = self.answers.get()
-        self.question = None
         if answer is None:
             # Stopped while waiting: the step unwinds like it does on Ctrl+C
             raise KeyboardInterrupt
         return answer
+
+    def reply(self, answer: Optional[str]):
+        """Answer the question it's waiting on: only once, the next is another one."""
+        self.question = None
+        self.answers.put(answer)
 
     def stop(self):
         # ponytail: a Claude call already under way finishes first; the step stops
         # at its next page load, wait or question
         browser.cancelled.set()
         if self.question is not None:
-            self.answers.put(None)
+            self.reply(None)
 
     def _run(self):
+        state = "failed"
         try:
             with self.path.open("a", encoding="utf-8") as self._file:
                 for i, step in enumerate(self.steps, 1):
@@ -355,22 +376,22 @@ class Task:
                     ok = commands.run_safely(partial(_run_step, step, out))
                     if browser.cancelled.is_set():
                         self.results.append(f"{step.action}: stopped")
-                        self.state = "stopped"
+                        state = "stopped"
                         break
                     if not ok or not out:
                         self.results.append(f"{step.action}: failed ({self.last_line})")
-                        self.state = "failed"
                         break
                     self.results.append(f"{step.action}: {out[0]}")
                 else:
-                    self.state = "done"
+                    state = "done"
+                if self.close_browser:
+                    browser.stop()
         except Exception as e:
             self.results.append(f"failed: {e}")
         finally:
             self._file = None
-            if self.state == "running":
-                self.state = "failed"
             browser.cancelled.clear()
+            self.state = state  # Last: the next task can start from here on
             _finished(self)
 
     def summary(self) -> Dict[str, Any]:
@@ -412,10 +433,19 @@ def _finished(task: Task):
     )
 
 
-def _ask_in_chat(message: str) -> str:
+def _ask_in_chat(message: str, sends: str = "") -> str:
     if _task is None:
         raise RuntimeError("No task to ask for")
-    return _task.ask(message)
+    return _task.ask(message, sends)
+
+
+def launch(title: str, steps: List[Step], close_browser: bool = False) -> Task:
+    """Run the steps in the background, as the current task."""
+    global _task, _count
+    _count += 1
+    _task = Task(_count, title, steps, close_browser)
+    _task.start()
+    return _task
 
 
 # --- What the agent can do -----------------------------------------------------------
@@ -514,7 +544,6 @@ def start_task(title: str, steps: List[Step]) -> str:
         title: A short name, like "Find Python jobs in Spain and build CVs"
         steps: What to do, in order
     """
-    global _task, _count
     if _task and _task.state == "running":
         return f"Task #{_task.number} is still running. Wait for it, or stop it first."
     if not steps:
@@ -543,10 +572,8 @@ def start_task(title: str, steps: List[Step]) -> str:
     if reply.lower() not in ("y", "yes"):
         return f"The user didn't run it and said: {reply}"
 
-    _count += 1
-    _task = Task(_count, title, steps)
-    _task.start()
-    return f"Task #{_count} started in the background. Its log: {_task.path}"
+    task = launch(title, steps)
+    return f"Task #{task.number} started in the background. Its log: {task.path}"
 
 
 def stop_task() -> str:
@@ -974,7 +1001,7 @@ class Chat:
         task = _task
         text = line.strip()
         if task and task.question is not None and not text.startswith("/"):
-            task.answers.put(text)
+            task.reply(text)
             return True
         if not text:
             return True

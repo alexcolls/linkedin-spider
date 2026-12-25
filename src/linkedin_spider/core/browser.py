@@ -217,12 +217,19 @@ class BrowserManager:
 
         return self.driver
 
-    def stop(self):
-        """Stop browser session."""
+    def stop(self, now: bool = False):
+        """
+        Stop browser session.
+
+        Args:
+            now: Close Chrome even while a page loads. Otherwise that finishes first
+        """
         if self.driver:
             debugger = self.driver.capabilities.get("goog:chromeOptions", {}).get(
                 "debuggerAddress"
             )
+            if now and isinstance(debugger, str):
+                _close_chrome(debugger)
             try:
                 self.driver.quit()
                 logger.info("Browser closed")
