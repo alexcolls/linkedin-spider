@@ -35,7 +35,9 @@ Any other app, such as Claude Desktop, takes this in its MCP settings file:
 }
 ```
 
-If the app can't find the command, use the full path that `linkedin-spider mcp` prints.
+If the app can't find the command, use the full path that `linkedin-spider mcp` prints. Then open a new session, or restart the app: apps load their servers when they start.
+
+Apps that install servers from the [MCP Registry](https://registry.modelcontextprotocol.io) find it as `io.github.alexcolls/linkedin-spider`. They start it with `uvx linkedin-spider-package mcp`, a copy of its own that shares your data and logins.
 
 ## Ask for what you want
 
@@ -47,7 +49,7 @@ If the app can't find the command, use the full path that `linkedin-spider mcp` 
 › Find product managers at fintechs in London and ask them for 15 minutes of feedback
 ```
 
-The first time, a Chrome window opens for you to log in to LinkedIn. The session is kept.
+If you aren't logged in to LinkedIn yet, a Chrome window opens for you to log in. The session is kept.
 
 Work runs in the background, one task at a time, and can take many minutes. The app checks on it and tells you what happened. When a task needs something only you know, such as your notice period, the app asks you.
 
@@ -56,7 +58,7 @@ Work runs in the background, one task at a time, and can take many minutes. The 
 Before an application, message or connection request goes out:
 
 - **Apps with MCP dialogs**, such as Claude Code, show you the whole text, or every answer and document of an application. Nothing is sent unless you accept it there. Closing the dialog sends nothing, and you can decide later.
-- **Other apps** show you the text in the conversation and ask. The app then passes on your answer.
+- **Other apps** show you the text in the conversation and ask. The app then passes on your answer, so keep the app asking you before it runs `confirm_send`: that way the agent can't answer for you.
 
 In a message you can also say what to change, and you see the new draft first. An application can only be sent or skipped. Saying no to a person means they're never contacted.
 
@@ -97,5 +99,8 @@ Your [data](/docs/files/) is the same in the terminal and in every app.
 ## Good to know
 
 - **One at a time:** Chrome can have linkedin-spider's profile open only once. While an app's task uses it, a command in your terminal that needs the browser stops and tells you so, and the other way round.
+- **Privacy:** what the tools return, such as your profile, jobs and drafts, goes to the app and the model it uses, like anything else you show it.
+- **Claude:** the work itself, such as ranking jobs and writing CVs, uses your own [Claude access](/docs/commands/#login), whichever model the app runs on.
+- **Logs:** the server's log is in `~/.local/share/linkedin-spider/logs/` (or `logs/` in your `--folder`), and each task's in `data/tasks/`.
 - **Updates:** the server doesn't update itself. Run `linkedin-spider version` in a terminal, which does, then restart the app.
 - **What it doesn't do:** options the tools don't have, such as `apply --cv`, are in the [commands](/docs/commands/).

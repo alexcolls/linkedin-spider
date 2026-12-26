@@ -8,7 +8,7 @@ export default defineConfig({
 		starlight({
 			title: 'LinkedIn Spider',
 			description:
-				'Find jobs and people on LinkedIn, write a tailored CV for every job, and apply, from your terminal.',
+				'Find jobs and people on LinkedIn, write a tailored CV for every job, and apply, from your terminal or your AI app.',
 			logo: { src: './src/assets/spider.svg' },
 			favicon: '/favicon.svg',
 			social: [

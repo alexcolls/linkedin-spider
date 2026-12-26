@@ -2,7 +2,7 @@
 
 # 🕷️ LinkedIn Spider
 
-**Find jobs and people on LinkedIn, write a tailored CV for every job, and apply, from your terminal.**
+**Find jobs and people on LinkedIn, write a tailored CV for every job, and apply, from your terminal or your AI app.**
 
 [![CI](https://github.com/alexcolls/linkedin-spider/actions/workflows/ci.yml/badge.svg)](https://github.com/alexcolls/linkedin-spider/actions/workflows/ci.yml)
 [![PyPI](https://img.shields.io/pypi/v/linkedin-spider-package?label=PyPI)](https://pypi.org/project/linkedin-spider-package/)
@@ -18,6 +18,7 @@ LinkedIn Spider is a command-line tool that runs on your machine (macOS, Linux o
 - **Chat:** say what you're after. It sets up the steps as a task, and runs it in the background once you confirm.
 - **Job hunter:** describe the job you want in plain words. It finds the open positions, ranks them, writes a CV and cover letter for each one from your own LinkedIn profile, and fills in the applications. You confirm every one before it's sent, unless you turn on automatic mode.
 - **People:** describe who you need, such as doctors who run a clinic in Barcelona. It finds them, keeps an organised list per audience, and writes each one a short message of their own about what you need. You send, change or decline each one.
+- **AI apps:** Claude Code, Cursor, VS Code, Codex and other MCP apps can do all of this for you, and you still confirm every send.
 
 > The package is published on PyPI as **`linkedin-spider-package`**, because `linkedin-spider` was taken. The command is `linkedin-spider`.
 
@@ -125,10 +126,11 @@ With no command, `linkedin-spider` opens a chat. Say what you want, for example:
 › Read my LinkedIn profile
 › Find remote Python backend jobs in Spain posted this week
 › Build CVs and cover letters for the best 5 jobs, then apply
+› Write CVs for the Acme Pay and Globex jobs, then apply to them
 › Check my applications and answer my LinkedIn messages
 ```
 
-Claude reads what's saved and proposes a task: the steps, built from the commands below. Nothing runs until you confirm it. A task then runs in the background while you keep chatting. Its log goes to `data/tasks/`, and when a step needs you (a question, a CV to approve, a Submit to confirm) it asks in the chat.
+Claude reads what's saved and proposes a task: the steps, built from the commands below. Nothing runs until you confirm it. A task then runs in the background while you keep chatting. Its log goes to `data/tasks/`, and when a step needs you (a question, a CV to approve, a Submit to confirm) it asks in the chat. Your yes starts it: an apply step doesn't ask again before it starts. Name the jobs, or paste their links, and only those get CVs or applications.
 
 The conversation is saved in `data/chats/`, and the next chat carries on from it.
 
@@ -136,7 +138,7 @@ The conversation is saved in `data/chats/`, and the next chat carries on from it
 |---|---|
 | `/status` | What's saved: profile, jobs, CVs, applications |
 | `/task` | The running or last task, with its log |
-| `/stop` | Stop the running task |
+| `/stop` | Stop the running task, even while it waits for a LinkedIn login or a Google CAPTCHA |
 | `/menu` | The classic menu |
 | `/clear` | Start a new conversation (the next chat continues the newest one) |
 | `/help`, `/exit` | |
@@ -278,6 +280,7 @@ Then ask your app: "Find remote Python jobs in Spain from this week and apply to
 - **You confirm every send.** Apps with MCP dialogs, such as Claude Code, show you the whole text, or every answer and document, and send nothing unless you accept it there. Other apps show it in the conversation and pass on your answer. An app can't turn on automatic mode: only your own settings can.
 - **It runs on your computer,** in your Chrome and account, one task at a time and with the same limits as the commands.
 - **Your settings stay yours.** The `config.yaml` and `.env` of the project an app has open are never read. The server uses the ones in `~/.local/share/linkedin-spider`, or in another folder of yours: run `linkedin-spider mcp --folder ~/job-hunt` for the lines with it.
+- **Privacy:** what the tools return, such as your profile, jobs and drafts, goes to the app and the model it uses. The work itself uses your own Claude access.
 - **Updates:** the server doesn't update itself. Run `linkedin-spider version`, then restart the app.
 
 [All the tools, and how confirming works](https://linkedin-spider.com/docs/mcp/)
@@ -340,13 +343,14 @@ Everything is saved in `~/.local/share/linkedin-spider/data/` (under `$XDG_DATA_
 | File | |
 |---|---|
 | `jobs_<timestamp>.csv` | Jobs found, with fit scores |
+| `picked_<timestamp>.csv` | The jobs you named for a CV or apply step, in the chat or an AI app |
 | `me.json` | Your profile: the source of every CV and answer. Edit freely. |
 | `notes.md` | Facts about you beyond your profile (`linkedin-spider notes`) |
 | `preferences.md` | Changes you asked for on CVs and letters, followed from then on. Edit freely. |
 | `photo.jpg` | Your profile photo for CVs and letters. Replace it with any JPEG or PNG. |
 | `cvs/`, `cover-letters/` | PDFs (and `.docx`, `.txt`, `.json`, `.style.json`) per job |
 | `jobs/` | Each job's posting, and what its application sent |
-| `chats/`, `tasks/` | Chat conversations, and a log per chat task |
+| `chats/`, `tasks/` | Chat conversations, and a log per task from the chat or an AI app |
 | `answers.yaml` | Answers you've given to application questions. Edit freely. |
 | `applications.csv` | Every application outcome and status change |
 | `messages.csv` | Every LinkedIn conversation answered, skipped or left for you |
@@ -354,7 +358,7 @@ Everything is saved in `~/.local/share/linkedin-spider/data/` (under `$XDG_DATA_
 | `messages-memory.md` | Choices you told it to remember for replies. Edit freely. |
 | `people/<list>.json` | A list of people: who it's for, what you need from them, and each person found, read and contacted |
 
-Logs go to `logs/linkedin-spider.log`.
+Logs go to `logs/linkedin-spider.log`, in the folder you run it in. [AI apps](#ai-apps-mcp) log to `~/.local/share/linkedin-spider/logs/`.
 
 ## Troubleshooting
 
@@ -367,7 +371,7 @@ Open a new terminal: the installer added its folder to your PATH, and open termi
 <details>
 <summary><b>"Chrome is already open with linkedin-spider's profile"</b></summary>
 
-Another run, or a Chrome window it left open, still uses the saved browser profile. Close that window or let the other run finish, then try again.
+Another run, or a Chrome window it left open, still uses the saved browser profile. That includes a task an AI app started. Close that window, or let the other run finish or stop it, then try again.
 </details>
 
 <details>
@@ -394,11 +398,18 @@ Use a visible browser (`browser.headless: false`), so you can complete 2FA or a 
 Set LinkedIn's language to English or Spanish. If LinkedIn changed its layout, [open an issue](https://github.com/alexcolls/linkedin-spider/issues) with the job URL and the log from `logs/`.
 </details>
 
+<details>
+<summary><b>An AI app doesn't show linkedin-spider's tools</b></summary>
+
+Apps load their servers when they start: open a new session, or restart the app. Check the line you added: run `linkedin-spider mcp` in a terminal and paste the one it prints, which has the full path. In Claude Code, `claude mcp get linkedin-spider` shows whether it connects. An app that runs without you, such as `claude -p`, can't confirm a send, so nothing goes out from it.
+</details>
+
 ## Responsible use
 
 - **LinkedIn's terms** prohibit automated access, and using this tool can get your account restricted. You're responsible for how you use it. Keep the delays.
 - **Personal data:** scraped profiles are personal data. Laws such as GDPR and CCPA may apply to collecting, storing and using them, even when the profile is public.
 - **Applications, messages and connection requests reach real people.** Read each CV, answer and message before you confirm, and only send what you'd send by hand. Outreach is for people your request is relevant to, not bulk messaging. Respect a no, and don't write again to someone who didn't answer. Automatic mode skips that check, so only turn it on once you trust what it sends.
+- **AI apps** send nothing without your yes either. In apps without MCP dialogs, the agent passes on your answer, so keep the app asking you before it runs `confirm_send`.
 - **AI-written documents** are drafted from your profile and checked against it, but you're responsible for what you send. Keep `data/me.json` accurate.
 
 ## Contributing

@@ -21,6 +21,8 @@ linkedin-spider cv --jobs picked.txt --cover-letters
 linkedin-spider apply --jobs picked.txt
 ```
 
+In the chat or an AI app, paste the links or name the jobs instead.
+
 ### Send one CV you already have to every job
 
 ```bash
@@ -172,6 +174,25 @@ Once you trust its drafts, run it daily from cron, with `browser.headless: true`
 ```
 
 See [Every day](/docs/profiles/#every-day) for what it can't do without a window.
+
+## AI apps
+
+### Add it to Claude Code
+
+```bash
+claude mcp add --scope user linkedin-spider -- linkedin-spider mcp
+```
+
+Open a new Claude Code session and ask "Read my LinkedIn profile". For other apps, `linkedin-spider mcp` prints the line to paste, with the full path. [More about AI apps](/docs/mcp/).
+
+### Use your work folder's settings in an AI app
+
+```bash
+cd ~/job-hunt
+linkedin-spider mcp --folder .
+```
+
+Remove the one you added before (in Claude Code, `claude mcp remove linkedin-spider -s user`), then paste the line it prints.
 
 ## Settings
 

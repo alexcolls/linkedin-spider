@@ -5,7 +5,7 @@ description: Cost, privacy, safety, languages and what linkedin-spider will and 
 
 ## Does anything get sent without my approval?
 
-No, unless you ask for it. Every CV and cover letter opens for you first, every application waits for your yes before Submit, and every message, reply and connection request is shown to you before it's sent. Only automatic mode skips those checks: `--auto` on [`apply`](/docs/apply/#automatic-mode), [`inbox`](/docs/apply/#answer-your-messages), [`outreach`](/docs/profiles/#automatic-mode), `investors` or `clients`, or `apply.auto`, `messages.auto` or `outreach.auto` in `config.yaml`. The chat never turns it on unless you ask.
+No, unless you ask for it. Every CV and cover letter opens for you first, every application waits for your yes before Submit, and every message, reply and connection request is shown to you before it's sent. Only automatic mode skips those checks: `--auto` on [`apply`](/docs/apply/#automatic-mode), [`inbox`](/docs/apply/#answer-your-messages), [`outreach`](/docs/profiles/#automatic-mode), `investors` or `clients`, or `apply.auto`, `messages.auto` or `outreach.auto` in `config.yaml`. The chat never turns it on unless you ask. From an [AI app](/docs/mcp/), you confirm each send in the app, and the app can't turn it on.
 
 ## How much does it cost?
 
@@ -13,7 +13,7 @@ linkedin-spider is free and open source, under the [MIT license](https://github.
 
 ## Where does my data go?
 
-Everything is saved on your machine, in [your data folder](/docs/files/), readable only by you. Your LinkedIn credentials stay in your `.env`. To write and check documents, linkedin-spider sends Claude your profile, your notes and the job postings or profiles it works on, through your own API account. Besides LinkedIn itself, people searches go through Google, and each start checks GitHub for a newer release. Nothing goes anywhere else.
+Everything is saved on your machine, in [your data folder](/docs/files/), readable only by you. Your LinkedIn credentials stay in your `.env`. To write and check documents, linkedin-spider sends Claude your profile, your notes and the job postings or profiles it works on, through your own API account. Besides LinkedIn itself, people searches go through Google, and each command you run checks GitHub for a newer release. Nothing goes anywhere else. When you use it from an [AI app](/docs/mcp/), what its tools return, such as your profile, jobs and drafts, also goes to that app and the model it uses.
 
 ## Will my LinkedIn account be restricted?
 
@@ -36,7 +36,7 @@ No. Job searches use LinkedIn's public job pages. Everything else works with a f
 
 ## Do I need a Claude account?
 
-Yes, for the chat, the job hunter and outreach: an [Anthropic API key](https://platform.claude.com/keys/api-keys), or a sign-in with the `ant` CLI. Run [`linkedin-spider login`](/docs/commands/#login).
+Yes, for the chat, the job hunter and outreach: an [Anthropic API key](https://platform.claude.com/keys/api-keys), or a sign-in with the `ant` CLI. Run [`linkedin-spider login`](/docs/commands/#login). That holds from an AI app too: the work itself uses your Claude access, whichever model the app runs on.
 
 ## Which sites can it apply on?
 
@@ -46,13 +46,17 @@ LinkedIn Easy Apply, and with `--external` also **Greenhouse** and **Lever** com
 
 You can set `browser.headless: true`, but then you can't solve a CAPTCHA, 2FA or LinkedIn security check, so runs stop when one appears. linkedin-spider is made to run on your own machine, with you there to confirm what it sends.
 
+## Can I use it from Claude Code, Cursor or another AI app?
+
+Yes. `linkedin-spider mcp` is an MCP server that Claude Code, Cursor, VS Code, Codex, Claude Desktop and other apps start themselves. Run it once in a terminal for the line that adds it to yours. You still confirm every send, and the same limits apply. See [AI apps (MCP)](/docs/mcp/).
+
 ## Can I use it for more than one person?
 
 Yes, with one work folder each. Give each folder its own `export.data_dir` and `browser.profile_dir`, so each person has their own profile, CVs, applications and LinkedIn login. See [Two separate job hunts](/docs/configuration/#two-separate-job-hunts).
 
 ## How do I update or uninstall it?
 
-Updates are automatic: each time it starts, it installs the newest release. On Windows it tells you the line to run. Uninstall with `uv tool uninstall linkedin-spider-package` (or `pipx uninstall linkedin-spider-package`). Your data folder is kept. [Delete it](/docs/files/#back-up-move-or-start-over) too if you want.
+Updates are automatic: each time it starts, it installs the newest release. On Windows it tells you the line to run. The [MCP server](/docs/mcp/) doesn't update itself: run `linkedin-spider version` in a terminal, then restart your AI app. Uninstall with `uv tool uninstall linkedin-spider-package` (or `pipx uninstall linkedin-spider-package`). Your data folder is kept. [Delete it](/docs/files/#back-up-move-or-start-over) too if you want.
 
 ## Is it affiliated with LinkedIn?
 

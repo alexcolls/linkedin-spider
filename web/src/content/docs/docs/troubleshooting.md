@@ -3,7 +3,7 @@ title: Troubleshooting
 description: Fixes for the problems people run into most, by the message you see.
 ---
 
-Start with `linkedin-spider doctor`: it checks your files, LinkedIn login, Claude access and Chrome, and says how to fix what it finds. For more detail on any run, look in `logs/linkedin-spider.log` in the folder you ran it from, or run it again with `LOG_LEVEL=DEBUG`.
+Start with `linkedin-spider doctor`: it checks your files, LinkedIn login, Claude access and Chrome, and says how to fix what it finds. For more detail on any run, look in `logs/linkedin-spider.log` in the folder you ran it from (for an [AI app](/docs/mcp/), in `~/.local/share/linkedin-spider/logs/`), or run it again with `LOG_LEVEL=DEBUG`.
 
 ## Installing
 
@@ -19,7 +19,7 @@ Windows can't replace a program while it runs, so updates there aren't automatic
 
 ### "Chrome is already open with linkedin-spider's profile"
 
-Another run, or a Chrome window it left open, still uses the saved browser profile. Close that window or let the other run finish, then try again.
+Another run, or a Chrome window it left open, still uses the saved browser profile. That includes a task an AI app started. Close that window, or let the other run finish or stop it, then try again.
 
 ### Chrome won't start ("session not created", "only supports Chrome version …")
 
@@ -27,7 +27,7 @@ The `chromedriver` on your PATH belongs to a different Chrome version. Point `br
 
 ### A CAPTCHA or security check appears
 
-Solve it in the browser window: the run waits, then carries on by itself. That needs a visible browser, so keep `browser.headless: false`.
+Solve it in the browser window: the run waits, then carries on by itself. That needs a visible browser, so keep `browser.headless: false`. To give up on a LinkedIn check or a Google CAPTCHA instead, `/stop` in the chat, or ask your AI app to stop the task.
 
 ## Claude
 
@@ -47,7 +47,7 @@ Add credits on the [Claude Platform](https://platform.claude.com), then run it a
 
 ### LinkedIn login fails, or a run stops at a login wall
 
-Use a visible browser (`browser.headless: false`), so you can complete 2FA or a security check in the window. It waits up to 5 minutes. A `scrape` that stops keeps what it read: run it again to carry on.
+Use a visible browser (`browser.headless: false`), so you can complete 2FA or a security check in the window. It waits up to 5 minutes, or until you stop the task. A `scrape` that stops keeps what it read: run it again to carry on.
 
 ### Easy Apply buttons aren't found
 
@@ -86,6 +86,24 @@ Install it with `uv tool install git+https://github.com/alexcolls/linkedin-cv`, 
 ### A CV has something wrong in it
 
 Fix the fact in `data/me.json` or `data/notes.md`, then delete that CV's PDF from `data/cvs/` and run `linkedin-spider cv` again (or `cv --rebuild` to write them all again). For a change in style, type it when the CV opens for your approval: it's saved in `data/preferences.md` for every later CV.
+
+## AI apps (MCP)
+
+### The app doesn't show linkedin-spider's tools
+
+Apps load their servers when they start: open a new session, or restart the app. Check the line you added: run `linkedin-spider mcp` in a terminal and paste the one it prints, which has the full path. In Claude Code, `claude mcp get linkedin-spider` shows whether it connects. The server takes a few seconds to start.
+
+### A send never goes out from `claude -p` or a script
+
+An app that runs without you, such as `claude -p`, closes every confirmation dialog, so nothing is sent and the question stays open. Do it in an interactive session, where you can answer.
+
+### It uses other settings than your terminal
+
+The server reads `config.yaml` and `.env` from `~/.local/share/linkedin-spider`, never from the project the app has open. Copy yours there, or add the server with `--folder`: run `linkedin-spider mcp --folder ~/job-hunt` for the lines to paste. See [Settings](/docs/mcp/#settings).
+
+### It runs an older version
+
+The server doesn't update itself. Run `linkedin-spider version` in a terminal, which does, then restart the app.
 
 ## Still stuck?
 
