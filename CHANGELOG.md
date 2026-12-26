@@ -8,6 +8,32 @@ From 0.5.0, entries are written by python-semantic-release from Conventional Com
 
 <!-- version list -->
 
+## v0.15.0 (2026-12-26)
+
+### Bug Fixes
+
+- **browser**: Let a task be stopped while it waits for a login or a CAPTCHA
+  ([`caf8cea`](https://github.com/alexcolls/linkedin-spider/commit/caf8ceacfd4c5ea228713262bc0933f33b59a03f))
+
+### Documentation
+
+- **web**: Document the MCP server
+  ([`24636c5`](https://github.com/alexcolls/linkedin-spider/commit/24636c52c772dea27d18c211f9756fee39933d2f))
+
+### Features
+
+- **chat**: Pick the jobs a CV or apply step works on
+  ([`89a9969`](https://github.com/alexcolls/linkedin-spider/commit/89a99695e7bd0931953fed60b4189be8bdbda82f))
+
+- **mcp**: Let AI apps use linkedin-spider through an MCP server
+  ([`33e155a`](https://github.com/alexcolls/linkedin-spider/commit/33e155aefce3bfa49897769421c77f561e6ffbcd))
+
+### Performance Improvements
+
+- **chat**: Load anthropic the first time you chat
+  ([`f995ea1`](https://github.com/alexcolls/linkedin-spider/commit/f995ea180170f821dbc05b3f6bef0489c1cc5d08))
+
+
 ## v0.14.2 (2026-12-23)
 
 ### Bug Fixes

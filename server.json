@@ -8,12 +8,12 @@
     "url": "https://github.com/alexcolls/linkedin-spider",
     "source": "github"
   },
-  "version": "0.13.1",
+  "version": "0.15.0",
   "packages": [
     {
       "registryType": "pypi",
       "identifier": "linkedin-spider-package",
-      "version": "0.13.1",
+      "version": "0.15.0",
       "runtimeHint": "uvx",
       "transport": {
         "type": "stdio"
