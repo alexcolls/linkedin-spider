@@ -29,6 +29,7 @@ LinkedIn Spider is a command-line tool that runs on your machine (macOS, Linux o
 - [Quick start](#quick-start)
 - [Job hunter](#job-hunter)
 - [People and outreach](#people-and-outreach)
+- [AI apps (MCP)](#ai-apps-mcp)
 - [Commands](#commands)
 - [Configuration](#configuration)
 - [Your files](#your-files)
@@ -49,6 +50,7 @@ LinkedIn Spider is a command-line tool that runs on your machine (macOS, Linux o
 | 📬 **Follow-up** | Every application is kept with what it sent. Check where each one stands on LinkedIn, and answer the messages waiting on you: Claude drafts, asks what it can't answer and remembers your choices, you send. |
 | 🔍 **Smarter people search** | Describe who you need. Claude writes the Google searches, screens the results, then reads each likely match's profile and keeps what matters, with how well they fit. One organised file per audience, such as `doctors.json`. |
 | ✉️ **Personal outreach** | Claude writes each person a short message about what you need, opening with something specific from their profile. Your connections get a message, everyone else a connection request with a note. You send, change or decline each one, and nobody is contacted twice. |
+| 🔌 **In your AI app** | Claude Code, Cursor, VS Code, Codex and any other MCP app can use all of this. You still confirm everything that's sent. |
 | 🔐 **Private by default** | Credentials stay in a local `.env`; every file with personal data is readable only by you. |
 
 ## Requirements
@@ -77,7 +79,7 @@ powershell -ExecutionPolicy ByPass -c "irm https://linkedin-spider.com/install.p
 
 The installer gets [uv](https://docs.astral.sh/uv/) if you don't have it (or uses [pipx](https://pipx.pypa.io) if you do, on macOS and Linux). uv fetches Python 3.11.5+ if needed. The installer then installs the latest [release](https://github.com/alexcolls/linkedin-spider/releases) of the `linkedin-spider` command into an isolated environment of its own, and tells you if Chrome is missing. If the command isn't found afterwards, open a new terminal.
 
-**Upgrades** are automatic: each time it starts, `linkedin-spider` installs the latest release if there is one and carries on with it (on Windows it tells you to run the same line again). **Uninstall** with `uv tool uninstall linkedin-spider-package` (or `pipx uninstall linkedin-spider-package`). Your work folders are never touched.
+**Upgrades** are automatic: each time it starts (except from an [AI app](#ai-apps-mcp)), `linkedin-spider` installs the latest release if there is one and carries on with it (on Windows it tells you to run the same line again). **Uninstall** with `uv tool uninstall linkedin-spider-package` (or `pipx uninstall linkedin-spider-package`). Your work folders are never touched.
 
 <details>
 <summary><b>With uv or pipx yourself</b></summary>
@@ -260,6 +262,26 @@ linkedin-spider people doctors     # who's in the list, how well each fits, who 
 
 Each list is one file, `data/people/<list>.json`, saved after every change: who it's for and what you need, the searches run, and for each person what was found, read and sent.
 
+## AI apps (MCP)
+
+<!-- mcp-name: io.github.alexcolls/linkedin-spider -->
+
+Claude Code, Cursor, VS Code, Codex, Claude Desktop and any other app that speaks [MCP](https://modelcontextprotocol.io) can use linkedin-spider for you. Run this once for the line to add it to yours:
+
+```bash
+linkedin-spider mcp
+# e.g. for Claude Code: claude mcp add --scope user linkedin-spider -- linkedin-spider mcp
+```
+
+Then ask your app: "Find remote Python jobs in Spain from this week and apply to the best three".
+
+- **You confirm every send.** Apps with MCP dialogs, such as Claude Code, show you the whole text, or every answer and document, and send nothing unless you accept it there. Other apps show it in the conversation and pass on your answer. An app can't turn on automatic mode: only your own settings can.
+- **It runs on your computer,** in your Chrome and account, one task at a time and with the same limits as the commands.
+- **Your settings stay yours.** The `config.yaml` and `.env` of the project an app has open are never read. The server uses the ones in `~/.local/share/linkedin-spider`, or in another folder of yours: run `linkedin-spider mcp --folder ~/job-hunt` for the lines with it.
+- **Updates:** the server doesn't update itself. Run `linkedin-spider version`, then restart the app.
+
+[All the tools, and how confirming works](https://linkedin-spider.com/docs/mcp/)
+
 ## Commands
 
 Run `linkedin-spider` with no command for the chat (`/menu` there opens the classic menu), or `linkedin-spider <command> --help` for every option.
@@ -281,11 +303,12 @@ Run `linkedin-spider` with no command for the chat (`/menu` there opens the clas
 | `scrape <list>` | Read the profiles a list found, best fit first |
 | `outreach <list> ["what you need"]` | Write to the people in a list: you send, change or decline each one; `--max` sends more than 10 |
 | `people [list]` | Show your lists, or the people in one |
+| `mcp` | Let AI apps use linkedin-spider; run it to see how to add it to each |
 | `version` | Show the version |
 
 ## Configuration
 
-Both files are read from the folder you run the command in, and `linkedin-spider init` writes both.
+Both files are read from the folder you run the command in, and `linkedin-spider init` writes both. [AI apps](#ai-apps-mcp) are the exception.
 
 **`.env`** holds secrets, readable only by you:
 

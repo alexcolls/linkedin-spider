@@ -35,7 +35,7 @@ CI also installs the command with `install.sh` on Linux and macOS and `install.p
 ```
 src/linkedin_spider/
 ├── ai.py                 # Claude client, errors and structured answers
-├── cli/                  # Typer commands, chat, interactive menu, init and doctor
+├── cli/                  # Typer commands, chat, MCP server, interactive menu, init and doctor
 ├── core/
 │   ├── browser.py        # Chrome and the LinkedIn login
 │   ├── jobs.py           # Job search, ranking and CSV

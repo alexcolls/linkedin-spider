@@ -217,12 +217,19 @@ class BrowserManager:
 
         return self.driver
 
-    def stop(self):
-        """Stop browser session."""
+    def stop(self, now: bool = False):
+        """
+        Stop browser session.
+
+        Args:
+            now: Close Chrome even while a page loads. Otherwise that finishes first
+        """
         if self.driver:
             debugger = self.driver.capabilities.get("goog:chromeOptions", {}).get(
                 "debuggerAddress"
             )
+            if now and isinstance(debugger, str):
+                _close_chrome(debugger)
             try:
                 self.driver.quit()
                 logger.info("Browser closed")
@@ -309,10 +316,13 @@ class BrowserManager:
                 f"Waiting up to {timeout}s for the feed. Complete any 2FA or "
                 "verification in the browser window."
             )
+
+            def logged_in(driver: Any) -> bool:
+                self._check_cancelled()  # A task can be stopped while it waits here
+                return is_logged_in_url(driver.current_url)
+
             try:
-                WebDriverWait(self.driver, timeout).until(
-                    lambda driver: is_logged_in_url(driver.current_url)
-                )
+                WebDriverWait(self.driver, timeout).until(logged_in)
             except TimeoutException:
                 logger.warning(
                     "LinkedIn login failed - check for CAPTCHA or verification"

@@ -122,7 +122,7 @@ class GoogleSearchScraper:
         elapsed_time = 0
 
         while elapsed_time < max_wait_time:
-            time.sleep(check_interval)
+            browser.random_delay(check_interval, check_interval)
             elapsed_time += check_interval
 
             # Check if CAPTCHA is still present

@@ -42,6 +42,14 @@ class TestLogin:
         manager.driver.find_element.assert_not_called()
         assert wait.call_args.args[1] == browser_module.LOGIN_TIMEOUT_VISIBLE
 
+    def test_a_task_can_be_stopped_while_you_log_in(self, manager, monkeypatch):
+        monkeypatch.delenv("LINKEDIN_PASSWORD")
+        manager.driver.current_url = "https://www.linkedin.com/login"
+        manager.cancelled.set()
+
+        with pytest.raises(KeyboardInterrupt):
+            manager.login_linkedin()
+
     def test_headless_without_credentials_fails(self, manager, monkeypatch):
         monkeypatch.delenv("LINKEDIN_PASSWORD")
         monkeypatch.setenv("HEADLESS", "true")

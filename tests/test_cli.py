@@ -123,7 +123,7 @@ class TestReviewingOutreach:
         monkeypatch.setattr(
             commands.display,
             "prompt",
-            lambda message, default=None: asked.append(default) or default,
+            lambda message, default=None, **_: asked.append(default) or default,
         )
         entry = people.Entry(url=URL, fit=8, profile=person("Ana [/x]"))
         draft = commands.outreach.Draft(text="Hola [b]Ana", hook="Clínica", skip="")
@@ -141,7 +141,9 @@ class TestReviewingOutreach:
         monkeypatch.setattr(
             commands.display,
             "prompt",
-            lambda message, default=None: asked.append((message, default)) or default,
+            lambda message, default=None, **_: (
+                asked.append((message, default)) or default
+            ),
         )
         entry = people.Entry(url=URL, fit=8, profile=person("Ana [/x]"))
         empty = commands.outreach.Draft(text="", hook="", skip="")

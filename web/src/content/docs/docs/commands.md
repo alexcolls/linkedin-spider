@@ -9,7 +9,7 @@ linkedin-spider [COMMAND] [ARGUMENTS] [OPTIONS]
 
 Run `linkedin-spider` with no command to open [the chat](/docs/chat/), and `/menu` there for the classic menu. `linkedin-spider <command> --help` prints the options below from the version you have installed.
 
-Every command reads `config.yaml` and `.env` from the folder you run it in, and saves to [your data folder](/docs/files/). It exits with status `1` when it fails, so you can chain commands with `&&` in scripts.
+Every command but [`mcp`](#mcp) reads `config.yaml` and `.env` from the folder you run it in, and saves to [your data folder](/docs/files/). It exits with status `1` when it fails, so you can chain commands with `&&` in scripts.
 
 ## At a glance
 
@@ -32,6 +32,7 @@ Every command reads `config.yaml` and `.env` from the folder you run it in, and 
 | [`investors`](#investors-and-clients) | Find investors and write to them, in one command |
 | [`clients`](#investors-and-clients) | Find clients and write to them, in one command |
 | [`people`](#people) | Show your lists, or the people in one |
+| [`mcp`](#mcp) | Let AI apps such as Claude Code or Cursor use linkedin-spider |
 | [`version`](#version) | Show the version |
 
 ## Setup
@@ -335,6 +336,18 @@ linkedin-spider people doctors   # who's in one, how well each fits, who was con
 
 ## Other
 
+### `mcp`
+
+```bash
+linkedin-spider mcp [OPTIONS]
+```
+
+The [MCP server](/docs/mcp/) that AI apps start. Run it yourself to see the line that adds it to Claude Code, Codex, VS Code, Cursor and others.
+
+| Option | Default | |
+|---|---|---|
+| `--folder` | `~/.local/share/linkedin-spider` | The folder with your `config.yaml` and `.env`. The folder an app has open is never read. |
+
 ### `version`
 
 ```bash
@@ -343,4 +356,4 @@ linkedin-spider version
 
 ### Updates
 
-Each time it starts, `linkedin-spider` checks GitHub for a newer release. If there is one, it installs it and carries on with it. On Windows it tells you the line to run instead. A copy installed from a source checkout is never updated.
+Each time it starts, `linkedin-spider` checks GitHub for a newer release (except as [`mcp`](#mcp)). If there is one, it installs it and carries on with it. On Windows it tells you the line to run instead. A copy installed from a source checkout is never updated.
