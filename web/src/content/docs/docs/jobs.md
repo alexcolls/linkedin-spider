@@ -3,7 +3,7 @@ title: Find jobs
 description: Describe the job you want in plain words; Claude searches LinkedIn, ranks the results by fit and saves them.
 ---
 
-The job hunter has three steps: **find jobs**, [write CVs](/docs/cv/) and [apply](/docs/apply/). Each one is a command, a menu item, and something you can ask for in [the chat](/docs/chat/).
+The job hunter has three steps: **find jobs**, [write CVs](/docs/cv/) and [apply](/docs/apply/). Each one is a command, a menu item, and something you can ask for in [the chat](/docs/chat/) or [your AI app](/docs/mcp/).
 
 ```bash
 linkedin-spider jobs "remote senior Python backend roles in Spain, posted this week, Easy Apply only"
