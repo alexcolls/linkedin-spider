@@ -22,7 +22,7 @@ linkedin-spider runs in a real, visible browser, at a human pace, and caps what 
 | Connection requests | 100 in 7 days, across all your lists, or fewer if LinkedIn says so |
 | Profiles read | 50 per `scrape` run by default |
 
-Keep the delays. Lowering them is the fastest way to have your account restricted. Don't run several copies at once, because they share one LinkedIn session.
+Keep the delays. Lowering them is the fastest way to have your account restricted. Don't run several copies at once, including a terminal and an AI app, because they share one LinkedIn session.
 
 ## Personal data
 
@@ -46,6 +46,10 @@ Applications, messages and connection requests go out from your account, in your
 ## AI-written documents
 
 CVs, cover letters, answers and replies are drafted by Claude from your profile and notes, and checked against your profile. You're still responsible for what you send. Keep `data/me.json` and `data/notes.md` accurate. Correct anything wrong before you approve it, and don't approve claims you can't back up in an interview.
+
+## AI apps
+
+From an [AI app](/docs/mcp/), an agent does the work for you, with the same limits, and nothing goes out without your yes. In apps with MCP dialogs, you accept each send there. In other apps, the agent shows you the text and passes on your answer, so keep the app asking you before it runs `confirm_send` and the tools that send: don't let them run without asking. Read what it shows you as you would in the terminal. The agent is told never to guess a form answer, and every answer is in what you confirm before Submit.
 
 ## Automatic mode
 
