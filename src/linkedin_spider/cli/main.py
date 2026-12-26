@@ -84,6 +84,8 @@ def callback(
     By default, opens a chat: say what you want and confirm the task it sets up.
     Use subcommands for specific operations.
     """
+    if ctx.invoked_subcommand == "mcp":
+        return  # Its stdout is the AI app's, which won't wait for an update either
     update.update()
 
     # These write nothing but what they're asked to, not even a log
@@ -470,6 +472,24 @@ def people(
 ):
     """Show your lists of people, or the people in one."""
     _run(lambda: commands.run_people(name))
+
+
+@app.command()
+def mcp(
+    folder: Optional[Path] = typer.Option(
+        None,
+        "--folder",
+        exists=True,
+        file_okay=False,
+        resolve_path=True,
+        help="The folder with your config.yaml and .env (default: the app's own, "
+        "~/.local/share/linkedin-spider)",
+    ),
+):
+    """Let AI apps use linkedin-spider: Claude Code, Cursor, VS Code, Codex... They start this themselves; run it to see how to add it to each."""
+    from linkedin_spider.cli import mcp_server
+
+    mcp_server.serve(folder)
 
 
 @app.command()

@@ -11,6 +11,8 @@ Settings come from three places. When the same one is set in more than one, the 
 
 `linkedin-spider init` writes both files for you. Because they're read from the current folder, each folder can have settings of its own. Your [data](/docs/files/) is shared by every folder, unless you set `export.data_dir`.
 
+AI apps start `linkedin-spider mcp` in whatever project they have open, so it doesn't read that folder's files. It uses the ones in `~/.local/share/linkedin-spider`, or in the folder you pass with [`--folder`](/docs/mcp/#settings).
+
 ## `.env`
 
 Holds secrets. `init` creates it so that only you can read it. Keep it out of version control.

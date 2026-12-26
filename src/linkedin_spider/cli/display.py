@@ -22,8 +22,8 @@ from linkedin_spider.cli import spider3d
 
 console = Console()
 
-# Set by the chat: a background task's questions are asked there instead
-task_prompt: Optional[Callable[[str], str]] = None
+# Set by the chat and the MCP server: a background task's questions go there instead
+task_prompt: Optional[Callable[[str, str], str]] = None
 
 
 def load_ascii_art(filename: str) -> str:
@@ -312,13 +312,16 @@ def interactive_menu_select() -> str:
         termios.tcsetattr(fd, termios.TCSADRAIN, old_settings)
 
 
-def prompt(message: str, default: Optional[str] = None) -> str:
+def prompt(message: str, default: Optional[str] = None, sends: str = "") -> str:
     """
     Prompt user for input.
 
     Args:
         message: Prompt message
         default: Default value
+        sends: When a yes sends something real, all of what goes out, as plain text.
+            An AI app shows it to you (cli/mcp_server.py), and only a confirmation
+            can answer it.
 
     Returns:
         User input
@@ -327,7 +330,7 @@ def prompt(message: str, default: Optional[str] = None) -> str:
         message = f"{message} [{default}]"
 
     if task_prompt and threading.current_thread() is not threading.main_thread():
-        reply = task_prompt(message)
+        reply = task_prompt(message, sends)
     else:
         reply = console.input(f"[bold cyan]➤[/bold cyan] {escape(message)}: ")
     return reply.strip() or default or ""

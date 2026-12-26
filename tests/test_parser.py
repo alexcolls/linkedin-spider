@@ -6,6 +6,7 @@ from unittest.mock import MagicMock
 import pytest
 from bs4 import BeautifulSoup
 
+from linkedin_spider.core.browser import BrowserManager
 from linkedin_spider.utils.logger import logger
 
 # core/__init__.py replaces this submodule name with an instance
@@ -172,6 +173,14 @@ class TestGoogleSearch:
         search._wait_for_captcha_resolution()
 
         sleep.assert_not_called()
+
+    def test_a_task_can_be_stopped_while_a_captcha_waits(self, monkeypatch):
+        browser = BrowserManager()
+        browser.cancelled.set()
+        monkeypatch.setattr(search_module, "browser", browser)
+
+        with pytest.raises(KeyboardInterrupt):
+            search._wait_for_captcha_resolution()
 
     def test_results_keep_only_linkedin_profiles(self, monkeypatch):
         browser = MagicMock()
