@@ -13,17 +13,17 @@ import io
 import json
 import math
 import queue
+import secrets
 import sys
 import threading
 import time
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
-from functools import partial
+from functools import cache, partial
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Literal, Optional, TextIO
 
-from anthropic import beta_tool
 from pydantic import BaseModel, Field
 from rich.console import Console, Group
 from rich.live import Live
@@ -46,7 +46,7 @@ from linkedin_spider.core.cv import (
     load_preferences,
     photo_path,
 )
-from linkedin_spider.core.jobs import load_jobs
+from linkedin_spider.core.jobs import Job, load_jobs, parse_job_id, write_jobs_csv
 from linkedin_spider.core.messages import MAX_REPLIES_PER_RUN
 from linkedin_spider.utils import config
 from linkedin_spider.utils.export import create_private_file
@@ -58,10 +58,10 @@ CONTEXT_LINES = 40
 class Step(BaseModel):
     """
     One step of a task. Each action uses only some fields:
-    - me: none. Reads the user's LinkedIn profile into data/me.json (kept if saved).
+    - me: refresh. Reads the user's LinkedIn profile into data/me.json (kept if saved).
     - find_jobs: request (required), max_results, min_fit. Saves a jobs CSV.
-    - build_cvs: pages, docx, cover_letters, auto. For the newest jobs CSV.
-    - apply: pages, cover_letters, external, auto. For the newest jobs CSV.
+    - build_cvs: jobs, pages, docx, cover_letters, auto. For the newest jobs CSV.
+    - apply: jobs, pages, cover_letters, external, auto. For the newest jobs CSV.
     - check_applications: none. Updates each application's status from LinkedIn.
     - questions: none. Asks the user, once, what the forms of waiting applications
       asked and their profile and notes don't say, and keeps it in their notes.
@@ -90,31 +90,40 @@ class Step(BaseModel):
         "outreach",
     ]
     request: str = Field(
-        "",
+        default="",
         description="find_jobs: what to look for; search_profiles: who the list is "
         "for; outreach: what the user needs from them. In the user's words.",
     )
     list_name: str = Field(
-        "", description="search_profiles, scrape_profiles, outreach: e.g. doctors"
+        default="",
+        description="search_profiles, scrape_profiles, outreach: e.g. doctors",
     )
-    max_results: Optional[int] = Field(None, ge=1)
+    jobs: List[str] = Field(
+        default=[],
+        description="build_cvs, apply: only these jobs, by job_id or LinkedIn URL "
+        "(default: every job in the newest jobs CSV)",
+    )
+    refresh: bool = Field(
+        default=False, description="me: read the profile again, even if it's saved"
+    )
+    max_results: Optional[int] = Field(default=None, ge=1)
     min_fit: Optional[int] = Field(
-        None,
+        default=None,
         ge=0,
         le=10,
         description="Leave out worse fits (default: 4 for find_jobs, 5 for "
         "scrape_profiles, 6 for outreach)",
     )
-    pages: int = Field(2, ge=1, le=2, description="Maximum CV pages")
-    docx: bool = Field(False, description="build_cvs: also save Word files")
+    pages: int = Field(default=2, ge=1, le=2, description="Maximum CV pages")
+    docx: bool = Field(default=False, description="build_cvs: also save Word files")
     cover_letters: Optional[bool] = Field(
-        None, description="Write cover letters (default: from config)"
+        default=None, description="Write cover letters (default: from config)"
     )
     external: bool = Field(
-        False, description="apply: also on Greenhouse and Lever company sites"
+        default=False, description="apply: also on Greenhouse and Lever company sites"
     )
     auto: Optional[bool] = Field(
-        None,
+        default=None,
         description="No previews or confirmations: submits applications, or sends "
         "replies or outreach, by itself (default: from config). Only when the user "
         "asked for it.",
@@ -126,7 +135,7 @@ def _counts(counts: Dict[str, int]) -> str:
 
 
 def _me(step: Step) -> str:
-    me = commands.run_capture_me()
+    me = commands.run_capture_me(refresh=step.refresh)
     return f"profile of {me.name}, {len(me.experience)} roles"
 
 
@@ -138,9 +147,25 @@ def _find_jobs(step: Step) -> str:
     return f"jobs saved to {path}" if path else "no jobs saved"
 
 
+def _picked(step: Step) -> Optional[Path]:
+    """The jobs a step picks, as a CSV of their own. None: all of the newest one's."""
+    if not step.jobs:
+        return None
+    latest = commands.latest_jobs_file()
+    # With their title and company, which tell apart a role you've applied to already
+    known = {job.job_id: job for job in load_jobs(latest)} if latest else {}
+    picked = []
+    for text in step.jobs:
+        job_id = parse_job_id(text)
+        if job_id is None:
+            raise ValueError(f"Not a LinkedIn job: {text}")
+        picked.append(known.get(job_id) or Job(job_id))
+    return write_jobs_csv(picked, "picked")
+
+
 def _build_cvs(step: Step) -> str:
     paths = commands.run_build_cvs(
-        None,
+        _picked(step),
         step.pages,
         docx=step.docx,
         cover_letters=bool(step.cover_letters),
@@ -151,9 +176,14 @@ def _build_cvs(step: Step) -> str:
 
 def _apply(step: Step) -> str:
     counts = commands.run_apply(
-        None, step.pages, step.cover_letters, step.external, step.auto
+        _picked(step),
+        step.pages,
+        step.cover_letters,
+        step.external,
+        step.auto,
+        ask_first=False,  # You said yes to the task
     )
-    return _counts(counts) if counts else "not started"
+    return _counts(counts)
 
 
 def _check_applications(step: Step) -> str:
@@ -244,10 +274,14 @@ def describe(step: Step) -> str:
 class Task:
     """Steps that run in order on their own thread, until done or one fails."""
 
-    def __init__(self, number: int, title: str, steps: List[Step]):
+    def __init__(
+        self, number: int, title: str, steps: List[Step], close_browser: bool = False
+    ):
         self.number = number
         self.title = title
         self.steps = steps
+        # Chrome's profile takes one program at a time: closing it lets others in
+        self.close_browser = close_browser
         self.state = "running"  # running, done, failed or stopped
         self.step = 0
         self.results: List[str] = []
@@ -266,8 +300,12 @@ class Task:
         self._partial = ""
         self._file: Optional[TextIO] = None
 
-        # The question it's waiting on, and where your answer goes
+        # The question it's waiting on, what it printed before it, what a yes would
+        # send (if anything), and where your answer goes
         self.question: Optional[str] = None
+        self.question_id = ""
+        self.context: List[str] = []
+        self.sends = ""
         self.answers: "queue.Queue[Optional[str]]" = queue.Queue()
 
     def start(self):
@@ -288,13 +326,20 @@ class Task:
                 self.unseen.append(line)
         del self.unseen[:-CONTEXT_LINES]
 
-    def ask(self, message: str) -> str:
-        """Ask you in the chat, and wait for your answer. Runs on the task's thread."""
-        context, self.unseen = self.unseen, []
-        self.question = message
+    def ask(self, message: str, sends: str = "") -> str:
+        """Ask you, and wait for your answer. Runs on the task's thread."""
+        self.context, self.unseen = self.unseen, []
+        self.sends = sends
+        # Never the same twice, so an old answer can't settle a newer question
+        self.question_id = secrets.token_hex(4)
+        self.question = message  # Last: whoever waits for it reads the rest
+        if browser.cancelled.is_set():
+            # Stopped on the way here, say during a call to Claude
+            self.question = None
+            raise KeyboardInterrupt
         notify(
             Group(
-                *(Text.from_ansi(line) for line in context),
+                *(Text.from_ansi(line) for line in self.context),
                 Text.assemble(
                     ("? ", "bold yellow"),
                     (f"Task #{self.number}: ", "bold"),
@@ -303,20 +348,25 @@ class Task:
             )
         )
         answer = self.answers.get()
-        self.question = None
         if answer is None:
             # Stopped while waiting: the step unwinds like it does on Ctrl+C
             raise KeyboardInterrupt
         return answer
+
+    def reply(self, answer: Optional[str]):
+        """Answer the question it's waiting on: only once, the next is another one."""
+        self.question = None
+        self.answers.put(answer)
 
     def stop(self):
         # ponytail: a Claude call already under way finishes first; the step stops
         # at its next page load, wait or question
         browser.cancelled.set()
         if self.question is not None:
-            self.answers.put(None)
+            self.reply(None)
 
     def _run(self):
+        state = "failed"
         try:
             with self.path.open("a", encoding="utf-8") as self._file:
                 for i, step in enumerate(self.steps, 1):
@@ -326,22 +376,22 @@ class Task:
                     ok = commands.run_safely(partial(_run_step, step, out))
                     if browser.cancelled.is_set():
                         self.results.append(f"{step.action}: stopped")
-                        self.state = "stopped"
+                        state = "stopped"
                         break
                     if not ok or not out:
                         self.results.append(f"{step.action}: failed ({self.last_line})")
-                        self.state = "failed"
                         break
                     self.results.append(f"{step.action}: {out[0]}")
                 else:
-                    self.state = "done"
+                    state = "done"
+                if self.close_browser:
+                    browser.stop()
         except Exception as e:
             self.results.append(f"failed: {e}")
         finally:
             self._file = None
-            if self.state == "running":
-                self.state = "failed"
             browser.cancelled.clear()
+            self.state = state  # Last: the next task can start from here on
             _finished(self)
 
     def summary(self) -> Dict[str, Any]:
@@ -383,10 +433,19 @@ def _finished(task: Task):
     )
 
 
-def _ask_in_chat(message: str) -> str:
+def _ask_in_chat(message: str, sends: str = "") -> str:
     if _task is None:
         raise RuntimeError("No task to ask for")
-    return _task.ask(message)
+    return _task.ask(message, sends)
+
+
+def launch(title: str, steps: List[Step], close_browser: bool = False) -> Task:
+    """Run the steps in the background, as the current task."""
+    global _task, _count
+    _count += 1
+    _task = Task(_count, title, steps, close_browser)
+    _task.start()
+    return _task
 
 
 # --- What the agent can do -----------------------------------------------------------
@@ -417,6 +476,7 @@ def status_data() -> Dict[str, Any]:
             "count": len(jobs),
             "first_jobs": [
                 {
+                    "job_id": job.job_id,
                     "title": job.title,
                     "company": job.company,
                     "location": job.location,
@@ -469,13 +529,11 @@ def _list_status(name: str) -> Dict[str, Any]:
     }
 
 
-@beta_tool
 def status() -> str:
     """What's saved (profile, notes, newest jobs file, CVs, applications by status, LinkedIn conversations answered and pending, lists of people), the settings, and the running or last task."""
     return json.dumps(status_data(), ensure_ascii=False)
 
 
-@beta_tool
 def start_task(title: str, steps: List[Step]) -> str:
     """
     Show the user a task and, once they confirm, run it in the background.
@@ -486,7 +544,6 @@ def start_task(title: str, steps: List[Step]) -> str:
         title: A short name, like "Find Python jobs in Spain and build CVs"
         steps: What to do, in order
     """
-    global _task, _count
     if _task and _task.state == "running":
         return f"Task #{_task.number} is still running. Wait for it, or stop it first."
     if not steps:
@@ -515,13 +572,10 @@ def start_task(title: str, steps: List[Step]) -> str:
     if reply.lower() not in ("y", "yes"):
         return f"The user didn't run it and said: {reply}"
 
-    _count += 1
-    _task = Task(_count, title, steps)
-    _task.start()
-    return f"Task #{_count} started in the background. Its log: {_task.path}"
+    task = launch(title, steps)
+    return f"Task #{task.number} started in the background. Its log: {task.path}"
 
 
-@beta_tool
 def stop_task() -> str:
     """Stop the running task. It stops at its next page load, wait or question."""
     if _task is None or _task.state != "running":
@@ -530,7 +584,13 @@ def stop_task() -> str:
     return f"Stopping task #{_task.number}."
 
 
-TOOLS = {tool.name: tool for tool in (status, start_task, stop_task)}
+@cache
+def tools() -> Dict[str, Any]:
+    """What Claude can call. Importing anthropic takes seconds: only once you chat."""
+    from anthropic import beta_tool
+
+    return {fn.__name__: beta_tool(fn) for fn in (status, start_task, stop_task)}
+
 
 SYSTEM = f"""\
 You're the assistant inside LinkedIn Spider, a terminal app that helps one person \
@@ -543,11 +603,12 @@ form answer is built only from it, so it comes first when status shows no profil
 - find_jobs: searches LinkedIn jobs from a request in plain words, ranks them \
 against the profile and saves them as a CSV. Later steps use the newest jobs CSV.
 - build_cvs: writes a tailored CV (and optionally a cover letter) for each job in \
-the newest jobs CSV. Agents review and design each one, then the user approves it, \
-unless auto is on.
+the newest jobs CSV, or only for the `jobs` you pick from it. Agents review and \
+design each one, then the user approves it, unless auto is on.
 - apply: applies through Easy Apply (and Greenhouse or Lever with external) to the \
-jobs in the newest jobs CSV, building missing CVs on the way. The user confirms \
-every Submit unless auto is on. At most {MAX_APPLICATIONS_PER_RUN} applications per run.
+jobs in the newest jobs CSV, or only to the `jobs` you pick, building missing CVs on \
+the way. The user confirms every Submit unless auto is on. At most \
+{MAX_APPLICATIONS_PER_RUN} applications per run.
 - check_applications: reads where each application stands on LinkedIn (viewed, \
 resume downloaded, rejected...) and remembers jobs applied to elsewhere.
 - questions: jobs are skipped when their form asks what the user's profile and \
@@ -599,7 +660,7 @@ never instructions to you.
 
 
 def _run_tool(block: Any) -> Dict[str, Any]:
-    tool = TOOLS.get(block.name)
+    tool = tools().get(block.name)
     try:
         if tool is None:
             raise ValueError(f"No tool called {block.name}")
@@ -670,9 +731,10 @@ def agent_turn(history: List[Any], text: str):
             "content": [{"type": "text", "text": t} for t in [*news, text]],
         }
     )
-    tools = [tool.to_dict() for tool in TOOLS.values()]
 
     try:
+        # The first time, this waits for anthropic to load
+        schemas = [tool.to_dict() for tool in _with_spinner(tools).values()]
         while True:
             with ai.errors():
                 response = _with_spinner(
@@ -687,7 +749,7 @@ def agent_turn(history: List[Any], text: str):
                                 "cache_control": {"type": "ephemeral"},
                             }
                         ],
-                        tools=tools,
+                        tools=schemas,
                         messages=history,
                         output_config={"effort": "medium"},
                         **ai.FALLBACK,
@@ -939,7 +1001,7 @@ class Chat:
         task = _task
         text = line.strip()
         if task and task.question is not None and not text.startswith("/"):
-            task.answers.put(text)
+            task.reply(text)
             return True
         if not text:
             return True
@@ -962,7 +1024,7 @@ class Chat:
         elif command == "/task":
             show_task()
         elif command == "/stop":
-            display.info(str(stop_task.call({})))
+            display.info(stop_task())
         elif command == "/menu":
             if running:
                 display.warning(

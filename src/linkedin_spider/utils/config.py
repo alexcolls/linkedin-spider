@@ -12,25 +12,28 @@ from dotenv import find_dotenv, load_dotenv
 class Config:
     """Manages configuration from environment variables and YAML files."""
 
-    def __init__(self, config_path: Optional[Path] = None):
+    def __init__(self, config_path: Optional[Path] = None, load: bool = True):
         """
         Initialize configuration.
 
         Args:
             config_path: Path to config.yaml file. If None, uses default location.
+            load: Read the settings now. If False, call load() for them.
         """
+        self.config_path = config_path or Path.cwd() / "config.yaml"
+        self._config_data: Dict[str, Any] = {}
+        if load:
+            self.load(self.config_path)
+
+    def load(self, config_path: Path):
+        """Read config.yaml, and the .env of the folder you're in."""
         # Read .env from where the user runs the command. A bare load_dotenv()
         # searches from the installed package's folder instead. Values are taken
         # literally: expanding ${...} would change passwords that contain it.
         load_dotenv(find_dotenv(usecwd=True), interpolate=False)
 
-        # Set default config path
-        if config_path is None:
-            config_path = Path.cwd() / "config.yaml"
-
         self.config_path = config_path
-        self._config_data: Dict[str, Any] = {}
-
+        self._config_data = {}
         # Load YAML config if exists
         if self.config_path.exists():
             with open(self.config_path, encoding="utf-8") as f:
@@ -283,5 +286,8 @@ class Config:
         return self.get("console", True, "logging", env=False)
 
 
-# Global config instance
-config = Config()
+# Global config instance. An AI app starts `linkedin-spider mcp` in whatever project
+# it has open, and that project's .env and config.yaml aren't yours to trust: they
+# could turn on auto, or run another program as Chrome. So that command loads its
+# settings itself, from a folder of yours (cli/mcp_server.py)
+config = Config(load=sys.argv[1:2] != ["mcp"])

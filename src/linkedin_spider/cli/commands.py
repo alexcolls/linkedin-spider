@@ -130,6 +130,11 @@ def run_scrape_people(
     return counts
 
 
+def _line(text: str) -> str:
+    """Text other people wrote, on one line: it can't pass for more of a confirmation."""
+    return " ".join(text.split())
+
+
 def _review_outreach(
     entry: people.Entry, draft: outreach.Draft, channel: people.Channel
 ) -> str:
@@ -140,6 +145,12 @@ def _review_outreach(
         f"[dim]{display.cell(person.headline or person.role, 100)}[/dim]",
         f"[dim]Fit {entry.fit}/10: {display.cell(entry.fit_reason, 100)}[/dim]",
     ]
+    sends = [
+        f"To: {_line(person.name)}, {_line(person.headline or person.role)}",
+        entry.url,
+    ]
+    if entry.fit is not None:
+        sends.append(f"Fit {entry.fit}/10: {_line(entry.fit_reason)}")
     if not draft.text:
         display.console.print(
             Panel(
@@ -150,7 +161,11 @@ def _review_outreach(
                 border_style="yellow",
             )
         )
-        return display.prompt("Connect? [y]es / [n]o, never contact them", default="n")
+        return display.prompt(
+            "Connect? [y]es / [n]o, never contact them",
+            default="n",
+            sends="\n".join([*sends, "As: connection request without a note"]),
+        )
 
     how = {
         "message": "message",
@@ -160,7 +175,9 @@ def _review_outreach(
     lines.append(f"[dim]Uses: {display.cell(draft.hook, 100)}[/dim]")
     if draft.skip:
         lines.append(f"[yellow]Claude would skip them: {escape(draft.skip)}[/yellow]")
+        sends.append(f"Claude would skip them: {_line(draft.skip)}")
     lines += ["", escape(draft.text)]
+    sends += [f"As: {how}", "", draft.text]
     display.console.print(
         Panel(
             "\n".join(lines),
@@ -172,6 +189,7 @@ def _review_outreach(
     return display.prompt(
         "Send it? [y]es / [n]o, never contact them / or type what to change",
         default="n",
+        sends="\n".join(sends),
     )
 
 
@@ -772,9 +790,14 @@ def _confirm_application(
     for document in documents:
         display.console.print(f"[dim]  {escape(str(document))}[/dim]")
 
+    sends = [f"Application: {_line(job.label or job.url)}", job.apply_url or job.url]
+    sends += [f"Document: {document}" for document in documents]
+    sends += ["", *(f"{_line(q)}: {answer}" for q, answer in answers.items())]
     while True:
         choice = display.prompt(
-            "Submit this application? [y]es / [n]o / [v]iew documents", default="n"
+            "Submit this application? [y]es / [n]o / [v]iew documents",
+            default="n",
+            sends="\n".join(sends),
         ).lower()
         if choice in ("v", "view"):
             # The exact files being sent, in your default PDF viewer
@@ -795,8 +818,13 @@ def run_apply(
     review: Optional[bool] = None,
     theme: Optional[str] = None,
     cv: Optional[Path] = None,
+    ask_first: bool = True,
 ) -> Dict[str, int]:
-    """Guided applications over a jobs file, or fully automatic ones."""
+    """
+    Guided applications over a jobs file, or fully automatic ones.
+
+    ask_first asks whether to start at all, unless you've said yes to a task already.
+    """
     me = _require_me()
     jobs = _jobs_from(jobs_file)
     auto = config.auto_apply if auto is None else auto
@@ -826,7 +854,7 @@ def run_apply(
             "   New CVs and cover letters open for you to check, and you confirm "
             f"each application, up to {MAX_APPLICATIONS_PER_RUN} per run."
         )
-        if not display.confirm("Start?", default=False):
+        if ask_first and not display.confirm("Start?", default=False):
             return {}
         confirm, asker, approve = _confirm_application, ask_user, _approve_document
 
@@ -1024,7 +1052,10 @@ def _review_reply(thread: messages.Thread, draft: messages.Draft) -> str:
             "Press Enter to leave it unanswered, or type what to say", default="n"
         )
     return display.prompt(
-        "Send this reply? [y]es / [n]o / or type what to change", default="n"
+        "Send this reply? [y]es / [n]o / or type what to change",
+        default="n",
+        sends=f"To: {_line(thread.name)}\n{thread.url}\n"
+        f"About: {_line(draft.summary)}\n\n{draft.reply}",
     )
 
 

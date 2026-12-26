@@ -23,7 +23,7 @@ export default defineConfig({
 			// src/pages/404.astro is the spider's own
 			disable404Route: true,
 			sidebar: [
-				{ label: 'Start here', items: ['docs', 'docs/install', 'docs/quick-start', 'docs/chat'] },
+				{ label: 'Start here', items: ['docs', 'docs/install', 'docs/quick-start', 'docs/chat', 'docs/mcp'] },
 				{ label: 'Examples', items: ['docs/first-job-hunt', 'docs/recipes'] },
 				{ label: 'Job hunter', items: ['docs/jobs', 'docs/cv', 'docs/apply'] },
 				{ label: 'People and outreach', items: ['docs/profiles'] },
