@@ -1,6 +1,6 @@
 ---
 title: Introduction
-description: LinkedIn Spider finds jobs and people on LinkedIn, writes a tailored CV for every job, and applies, from your terminal.
+description: LinkedIn Spider finds jobs and people on LinkedIn, writes a tailored CV for every job, and applies, from your terminal or your AI app.
 ---
 
 import { Card, CardGrid, LinkCard } from '@astrojs/starlight/components';
@@ -9,7 +9,7 @@ LinkedIn Spider is a command-line tool that runs on your machine (macOS, Linux o
 
 <CardGrid>
 	<Card title="Chat" icon="comment">
-		Say what you're after. It sets up the steps as a task, and runs it in the background once you confirm.
+		Say what you're after. It sets up the steps as a task, and runs it in the background once you confirm. Or ask [your AI app](/docs/mcp/), such as Claude Code or Cursor.
 	</Card>
 	<Card title="Job hunter" icon="rocket">
 		Describe the job you want in plain words. It finds the open positions, ranks them, writes a CV and cover letter for each one from your own LinkedIn profile, and fills in the applications. You confirm every one before it's sent, unless you turn on automatic mode.
@@ -31,13 +31,13 @@ linkedin-spider cv --cover-letters       # a tailored CV and letter per job, for
 linkedin-spider apply                    # fill each form; you confirm every Submit
 ```
 
-Or say the same in [the chat](/docs/chat/): *"Find remote senior Python backend jobs in Spain from this week, write CVs and cover letters, then apply."*
+Or say the same in [the chat](/docs/chat/), or to [your AI app](/docs/mcp/): *"Find remote senior Python backend jobs in Spain from this week, write CVs and cover letters, then apply."*
 
 ## How it works
 
 - **A real browser.** linkedin-spider drives Chrome on your machine, with a profile of its own that keeps your LinkedIn login. It waits 10 to 25 seconds between pages, and you can watch it work and step in for a CAPTCHA or 2FA.
 - **Claude does the thinking.** It turns your request into searches, ranks jobs and people by fit, and writes, reviews and designs every CV, letter, answer and message. It uses your own API account and only the facts in your profile and notes.
-- **You decide what's sent.** Every document opens for your approval, every application waits for your yes, and every message is shown to you first. Only automatic mode skips that, if you turn it on.
+- **You decide what's sent.** Every document opens for your approval, every application waits for your yes, and every message is shown to you first, in the terminal or in your AI app. Only automatic mode skips that, if you turn it on.
 - **Your data stays with you.** Your profile, jobs, CVs, applications and lists are plain files in [one folder](/docs/files/), readable only by you, which you can edit.
 
 ## Requirements
@@ -57,6 +57,7 @@ The package is published on PyPI as **`linkedin-spider-package`**, because `link
 <CardGrid>
 	<LinkCard title="Install it" description="One line for macOS, Linux or Windows." href="/docs/install/" />
 	<LinkCard title="Quick start" description="A folder of its own, init, doctor, and the chat." href="/docs/quick-start/" />
+	<LinkCard title="AI apps (MCP)" description="Use it from Claude Code, Cursor, VS Code or Codex." href="/docs/mcp/" />
 	<LinkCard title="Walkthrough" description="Your first job hunt, from an empty folder to sent applications." href="/docs/first-job-hunt/" />
 	<LinkCard title="Recipes" description="Copy-and-paste answers to “how do I…”." href="/docs/recipes/" />
 	<LinkCard title="Command reference" description="Every command, option and default." href="/docs/commands/" />

@@ -27,9 +27,11 @@ For TestPyPI, add the same publisher at [test.pypi.org](https://test.pypi.org/ma
 
 ### Method 1: Automatic (on every push to `main`) ⭐ Recommended
 
-Merge `dev` into `main`. The workflow runs the tests, and python-semantic-release works out the version from the Conventional Commits since the last tag, bumps `pyproject.toml` and `uv.lock`, writes `CHANGELOG.md`, tags `v<version>` and creates the GitHub release. The build is then published to PyPI. Pushes with only `build`, `chore`, `ci`, `docs`, `refactor`, `style` or `test` commits release nothing. See [CONTRIBUTING.md](../CONTRIBUTING.md#releasing).
+Merge `dev` into `main`. The workflow runs the tests, and python-semantic-release works out the version from the Conventional Commits since the last tag, bumps `pyproject.toml`, `uv.lock` and `server.json`, writes `CHANGELOG.md`, tags `v<version>` and creates the GitHub release. The build is then published to PyPI, and the release is listed in the [MCP Registry](#-mcp-registry). Pushes with only `build`, `chore`, `ci`, `docs`, `refactor`, `style` or `test` commits release nothing. See [CONTRIBUTING.md](../CONTRIBUTING.md#releasing).
 
 ### Method 2: Manual Workflow Trigger
+
+This publishes the current version again, and doesn't touch the MCP Registry.
 
 1. Go to **Actions** → **📦 Release**
 2. Click **"Run workflow"**
@@ -43,6 +45,28 @@ Build and publish with a PyPI token:
 uv build
 uv publish --token pypi-YOUR_TOKEN_HERE
 ```
+
+---
+
+## 🔌 MCP Registry
+
+After each release's PyPI upload, the workflow's last job lists the new version in the [MCP Registry](https://registry.modelcontextprotocol.io), where AI apps look for servers. The entry is [`server.json`](../server.json): `io.github.alexcolls/linkedin-spider`, started with `uvx linkedin-spider-package mcp`.
+
+There's nothing to set up:
+
+- **Sign-in:** the job signs in with GitHub's OIDC token, which the registry trusts for `io.github.alexcolls/*`. No secret is stored.
+- **Ownership:** the registry checks that the package's README on PyPI contains `<!-- mcp-name: io.github.alexcolls/linkedin-spider -->`. Keep that line in `README.md`.
+- **Version:** python-semantic-release sets both versions in `server.json` in the release commit, and the job publishes the file from the release tag.
+- **The publisher:** `mcp-publisher` is pinned in the workflow and its Sigstore signature is checked before it runs.
+
+The job waits for the new version to show up on PyPI, and tries 5 times, a minute apart. If it still fails, the release and PyPI are already done: re-run the job from the Actions page. By hand, from the release tag, with [mcp-publisher](https://github.com/modelcontextprotocol/registry/releases):
+
+```bash
+mcp-publisher login github
+mcp-publisher publish
+```
+
+To check what's listed: `curl "https://registry.modelcontextprotocol.io/v0/servers?search=io.github.alexcolls/linkedin-spider"`.
 
 ---
 
